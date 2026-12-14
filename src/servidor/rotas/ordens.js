@@ -218,7 +218,7 @@ router.get('/:id/historico-status', (req, res) => {
 // POST /api/ordens - abre nova OS
 router.post('/', exigirPermissao('ordens','criar'), (req, res) => {
   const {
-    cliente_id, equipamento_id, tecnico_id,
+    cliente_id, equipamento_id, tecnico_id, criado_por_id,
     problema_descrito, data_previsao, observacoes,
     // Equipamento inline (cria junto se não tem id)
     equip_tipo, equip_marca, equip_modelo, equip_serie, equip_imei, equip_cor,
@@ -247,7 +247,7 @@ router.post('/', exigirPermissao('ordens','criar'), (req, res) => {
   const result = db.prepare(`
     INSERT INTO ordens_servico (numero, cliente_id, equipamento_id, tecnico_id, criado_por_id, problema_descrito, data_previsao, observacoes)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-  `).run(numero, cliente_id, equipId, tecnico_id || req.usuario.id, req.usuario.id, problema_descrito, data_previsao, observacoes);
+  `).run(numero, cliente_id, equipId, tecnico_id || req.usuario.id, criado_por_id || req.usuario.id, problema_descrito, data_previsao, observacoes);
 
   // 1ª etapa do histórico começa na entrada da OS
   db.prepare(`
@@ -283,7 +283,7 @@ router.put('/:id', exigirPermissao('ordens','editar'), (req, res) => {
   }
 
   const {
-    cliente_id, equipamento_id, tecnico_id, status,
+    cliente_id, equipamento_id, tecnico_id, criado_por_id, status,
     data_previsao, data_saida,
     problema_descrito, diagnostico, solucao,
     observacoes,
@@ -338,6 +338,8 @@ router.put('/:id', exigirPermissao('ordens','editar'), (req, res) => {
     data_pagamento_prometida || null, obs_pagamento_cliente || null, nf_pj ? 1 : 0,
     req.params.id
   );
+  // Versão GitHub: "Aberta por" pode ser trocado na tela (Eduardo ou Mariana)
+  if (criado_por_id) db.prepare('UPDATE ordens_servico SET criado_por_id=? WHERE id=?').run(criado_por_id, req.params.id);
   registrarStatus(req.params.id, statusAnterior, statusFinal, req.usuario.id);
 
   // Atualiza equipamento se vinculado

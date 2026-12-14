@@ -348,14 +348,11 @@ export default function OSDetalhe() {
                 options={STATUSES.map(s => ({value:s, label:STATUS_LABELS[s]}))}/>
               <SelectField label="Técnico Responsável" value={os.tecnico_id||''} onChange={setField('tecnico_id')}
                 options={[{value:'',label:'— selecione —'}, ...tecnicos.map(t => ({value:t.id,label:t.nome}))]}/>
-              {isAdmin && (
-                <div>
-                  <label className="label">Aberta por</label>
-                  <p className="input-field bg-slate-50 text-slate-600 cursor-default">
-                    {os.criado_por_nome || '—'}
-                  </p>
-                </div>
-              )}
+              <SelectField label="Aberta por" value={os.criado_por_id||''} onChange={setField('criado_por_id')}
+                options={[
+                  ...(os.criado_por_id && !tecnicos.some(t => String(t.id) === String(os.criado_por_id))
+                    ? [{value:os.criado_por_id, label:os.criado_por_nome || '—'}] : [{value:'', label:'— selecione —'}]),
+                  ...tecnicos.map(t => ({value:t.id,label:t.nome}))]}/>
               <Field label="Previsão de entrega" value={os.data_previsao||''} onChange={setField('data_previsao')} type="date"/>
               <Field label="Data de saída" value={paraInputLocal(os.data_saida)} onChange={e => {
                 const val = e.target.value;

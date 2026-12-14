@@ -30,7 +30,7 @@ export default function NovaOS() {
   const inputFotoRef = useRef();
 
   const [form, setForm] = useState({
-    cliente_id: '', equipamento_id: '',
+    cliente_id: '', equipamento_id: '', criado_por_id: '',
     problema_descrito: '', data_previsao: '', observacoes: '',
     equip_tipo: 'Notebook', equip_marca: '', equip_modelo: '', equip_serie: '',
     equip_imei: '', equip_cor: '', equip_senha: '', equip_acessorios: '',
@@ -110,6 +110,16 @@ export default function NovaOS() {
   function nextFoto() {
     setCarrosselIdx(i => (i + 1) % fotosSelecionadas.length);
   }
+
+  // "Aberta por": técnicos ativos (Eduardo Rodrigues e Mariana Araujo). Começa no Eduardo.
+  const [tecnicos, setTecnicos] = useState([]);
+  useEffect(() => {
+    api.get('/auth/tecnicos').then(r => {
+      setTecnicos(r.data);
+      const edu = r.data.find(t => t.nome === 'Eduardo Rodrigues') || r.data[0];
+      if (edu) setForm(f => f.criado_por_id ? f : { ...f, criado_por_id: edu.id });
+    }).catch(() => {});
+  }, []);
 
   async function salvar(e) {
     e.preventDefault();
@@ -232,6 +242,8 @@ export default function NovaOS() {
             <div className="grid sm:grid-cols-2 gap-4">
               <Field label="Descrição do Problema *" value={form.problema_descrito} onChange={upd('problema_descrito')} rows={3} span={2} required/>
               <Field label="Previsão de entrega" value={form.data_previsao} onChange={upd('data_previsao')} type="date"/>
+              <SelectField label="Aberta por" value={form.criado_por_id} onChange={upd('criado_por_id')}
+                options={tecnicos.map(t => ({ value: t.id, label: t.nome }))}/>
             </div>
           </div>
         )}
