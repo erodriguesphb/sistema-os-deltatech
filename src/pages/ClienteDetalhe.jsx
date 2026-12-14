@@ -3,6 +3,8 @@ import { useParams, Link } from 'react-router-dom';
 import { ArrowLeft, Phone, Mail, MapPin, ClipboardList } from 'lucide-react';
 import api, { fmt, STATUS_LABELS, STATUS_COLORS, urlUpload } from '../utils/api';
 import CuponsCliente from '../components/CuponsCliente';
+import PagamentosCliente from '../components/PagamentosCliente';
+import SeloPagador, { useSeloCliente } from '../components/SeloPagador';
 
 function Avatar({ foto, nome }) {
   return foto
@@ -15,6 +17,7 @@ function Avatar({ foto, nome }) {
 export default function ClienteDetalhe() {
   const { id } = useParams();
   const [cliente, setCliente] = useState(null);
+  const [selo] = useSeloCliente(id);
 
   useEffect(() => {
     api.get(`/clientes/${id}`).then(r => setCliente(r.data));
@@ -27,6 +30,7 @@ export default function ClienteDetalhe() {
       <div className="flex items-center gap-3">
         <Link to="/clientes" className="text-slate-500 hover:text-slate-700"><ArrowLeft size={20}/></Link>
         <h1 className="text-xl font-bold text-slate-800">{cliente.nome}</h1>
+        {selo && <SeloPagador selo={selo.selo} motivo={selo.motivo} />}
       </div>
 
       <div className="grid lg:grid-cols-3 gap-5">
@@ -52,6 +56,7 @@ export default function ClienteDetalhe() {
           {cliente.observacoes && <p className="text-sm text-slate-500 italic">{cliente.observacoes}</p>}
           <p className="text-xs text-slate-400">Cadastrado em {fmt.data(cliente.created_at)}</p>
         </div>
+        <PagamentosCliente clienteId={id} />
         <CuponsCliente clienteId={id} />
         </div>
 

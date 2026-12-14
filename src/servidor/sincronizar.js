@@ -30,6 +30,8 @@ const LIGACOES = {
   cupons:              { cliente_id: 'clientes', indicador_cliente_id: 'clientes', origem_ordem_id: 'ordens_servico', criado_por_id: 'usuarios' },
   cupom_usos:          { cupom_id: 'cupons', ordem_id: 'ordens_servico', cliente_id: 'clientes', usuario_id: 'usuarios', recompensa_cupom_id: 'cupons' },
   ordens_servico:      { cliente_id: 'clientes', equipamento_id: 'equipamentos', tecnico_id: 'usuarios', criado_por_id: 'usuarios', cupom_id: 'cupons' },
+  os_prazos_pagamento: { ordem_id: 'ordens_servico', usuario_id: 'usuarios' },
+  cliente_selos:       { cliente_id: 'clientes', usuario_id: 'usuarios' },
 };
 
 // ── Estado (a tela de Sincronização e o aviso no topo leem daqui) ──

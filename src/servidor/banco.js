@@ -174,6 +174,9 @@ export function iniciarBanco() {
     if (salvo) {
       banco = new SQL.Database(salvo);
       prepararConexao();
+      // Tabelas novas de versões mais recentes (bancos antigos não têm)
+      const novas = SCHEMA.slice(SCHEMA.indexOf('CREATE TABLE IF NOT EXISTS'));
+      if (novas.startsWith('CREATE')) banco.exec(novas);
     } else {
       banco = new SQL.Database();
       prepararConexao();

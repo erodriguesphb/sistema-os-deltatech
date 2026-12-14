@@ -1,6 +1,7 @@
 import db from '../banco.js';
 import { Router, multer, path, fs, __dirname } from '../roteador.js';
-import { autenticar } from '../middleware.js';
+import { autenticar, apenasAdmin } from '../middleware.js';
+import { selosDeTodos, seloDoCliente } from '../selosClientes.js';
 import { exigirPermissao } from '../middleware.js';
 
 const router = Router();
@@ -46,6 +47,21 @@ router.get('/', (req, res) => {
 });
 
 // GET /api/clientes/:id
+// GET /api/clientes/selos — selo de pagamento de todos os clientes que têm selo
+router.get('/selos', (req, res) => { res.json(selosDeTodos()); });
+
+// GET /api/clientes/:id/selo — selo + histórico de pagamentos e prazos
+router.get('/:id/selo', (req, res) => { res.json(seloDoCliente(Number(req.params.id))); });
+
+// POST /api/clientes/:id/selo — Administrador coloca/tira o selo na mão
+router.post('/:id/selo', apenasAdmin, (req, res) => {
+  const selo = String(req.body?.selo || '');
+  if (!['mau', 'bom', 'nenhum'].includes(selo)) return res.status(400).json({ erro: 'Selo inválido.' });
+  const motivo = String(req.body?.motivo || '').trim().slice(0, 200) || null;
+  db.prepare('INSERT INTO cliente_selos (cliente_id, selo, motivo, usuario_id) VALUES (?, ?, ?, ?)').run(Number(req.params.id), selo, motivo, req.usuario.id);
+  res.json(seloDoCliente(Number(req.params.id)));
+});
+
 router.get('/:id', (req, res) => {
   const cliente = db.prepare('SELECT * FROM clientes WHERE id = ?').get(req.params.id);
   if (!cliente) return res.status(404).json({ erro: 'Cliente não encontrado.' });

@@ -5,6 +5,8 @@ import api, { fmt, urlUpload } from '../utils/api';
 import { Field } from '../components/FormField';
 import { usePermissoes } from '../context/PermissoesContext';
 import ViewToggle, { useViewMode } from '../components/ViewToggle';
+import SeloPagador, { useSelosClientes } from '../components/SeloPagador';
+import PagamentosCliente from '../components/PagamentosCliente';
 
 const EMPTY = { nome:'', telefone:'', email:'', cpf_cnpj:'', cep:'', logradouro:'', numero:'', complemento:'', bairro:'', cidade:'', estado:'', observacoes:'', data_nascimento:'' };
 
@@ -166,6 +168,7 @@ function CropModal({ imageSrc, onConfirm, onCancel }) {
 // ─── Página principal ─────────────────────────────────────────
 export default function Clientes() {
   const { pode } = usePermissoes();
+  const selos = useSelosClientes();
   const [modo, setModo] = useViewMode('clientes');
   const [clientes, setClientes] = useState([]);
   const [busca, setBusca] = useState('');
@@ -309,6 +312,7 @@ export default function Clientes() {
                     <Avatar foto={c.foto} nome={c.nome} grande/>
                     <div className="min-w-0 flex-1">
                       <p className={`font-semibold truncate ${podeEditar ? 'text-blue-700' : 'text-slate-700'}`}>{c.nome}</p>
+                      {selos[c.id] && <div className="mt-0.5"><SeloPagador {...selos[c.id]} pequeno /></div>}
                       {c.cidade && <p className="text-xs text-slate-400 truncate flex items-center gap-1"><MapPin size={10}/> {c.cidade}{c.estado ? `/${c.estado}` : ''}</p>}
                     </div>
                   </div>
@@ -354,6 +358,7 @@ export default function Clientes() {
                           <div className="flex items-center gap-3">
                             <Avatar foto={c.foto} nome={c.nome} />
                             <span className={`font-medium ${podeEditar ? 'text-blue-700' : 'text-slate-700'}`}>{c.nome}</span>
+                            {selos[c.id] && <SeloPagador {...selos[c.id]} pequeno />}
                           </div>
                         </td>
                         <td className="px-4 py-3 text-slate-500 hidden sm:table-cell">{c.telefone || '—'}</td>
@@ -434,6 +439,7 @@ export default function Clientes() {
                 <Field label="Data de nascimento 🎂" value={form.data_nascimento} onChange={upd('data_nascimento')} type="date" />
                 <Field label="Observações" value={form.observacoes} onChange={upd('observacoes')} rows={2} span={2} />
               </div>
+              {editando && <div className="mt-5"><PagamentosCliente clienteId={editando} /></div>}
               <div className="flex items-center justify-between gap-3 mt-6">
                 {editando
                   ? <Link to={`/ordens?cliente_id=${editando}&cliente_nome=${encodeURIComponent(form.nome||'')}`} className="text-sm text-blue-600 hover:underline flex items-center gap-1">🗂️ Ver OS deste cliente</Link>

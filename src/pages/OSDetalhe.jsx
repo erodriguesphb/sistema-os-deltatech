@@ -13,6 +13,7 @@ import { Field, SelectField } from '../components/FormField';
 import GarantiaBadge from '../components/GarantiaBadge';
 import LinhaTempoStatus from '../components/LinhaTempoStatus';
 import LinkAcompanhamento from '../components/LinkAcompanhamento';
+import { SeloDoCliente, PrazosDaOS } from '../components/SeloPagador';
 import { normalizar } from '../utils/texto';
 import { abrirWhatsAppLembrete, tipoTemplatePorSituacao } from '../utils/whatsapp';
 import { calcularDescontoCupom } from '../utils/cupons';
@@ -416,6 +417,7 @@ export default function OSDetalhe() {
                     placeholder="Ex: 'paga no PIX dia 15'"
                   />
                 </div>
+                <PrazosDaOS ordemId={id} versao={os.updated_at} />
                 {os.cliente_telefone ? (
                   <div className="mt-4 flex flex-wrap gap-2">
                     <button
@@ -861,6 +863,7 @@ export default function OSDetalhe() {
               )}
             </div>
             <p className="font-medium text-slate-800">{os.cliente_nome}</p>
+            <SeloDoCliente clienteId={os.cliente_id} />
             {os.cliente_telefone && <p className="text-sm text-slate-500">📞 {os.cliente_telefone}</p>}
             {os.cliente_email && <p className="text-sm text-slate-500">✉️ {os.cliente_email}</p>}
             {os.cliente_cpf_cnpj && <p className="text-sm text-slate-500">CPF/CNPJ: {os.cliente_cpf_cnpj}</p>}

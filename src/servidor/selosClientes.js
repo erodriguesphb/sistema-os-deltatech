@@ -1,0 +1,161 @@
+// Selos de pagamento dos clientes (só dentro do sistema; nunca vão para a página do cliente).
+// - "mau"  = Mau pagador: chegou a 5 dias de atraso da data prometida sem pagar, ou pagou com 5 dias ou mais de atraso.
+// - "bom"  = Cumpre o que promete: pagou até a data prometida.
+// - Quem está como "mau" só volta a "bom" depois de 3 pagamentos seguidos em dia.
+// - O Administrador pode colocar/tirar o selo na mão (tabela cliente_selos); os acontecimentos
+//   depois disso continuam valendo normalmente.
+// O atraso conta sempre a partir do ÚLTIMO prazo dado (data_pagamento_prometida atual).
+import db from './banco.js';
+
+export const DIAS_TOLERANCIA = 5;
+export const PAGAMENTOS_PARA_LIMPAR = 3;
+
+const dia = v => (v ? String(v).slice(0, 10) : '');
+function hojeLocal() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+function somarDias(iso, n) {
+  const [a, m, d] = iso.split('-').map(Number);
+  const x = new Date(Date.UTC(a, m - 1, d + n));
+  return x.toISOString().slice(0, 10);
+}
+function diasEntre(de, ate) {
+  const [a1, m1, d1] = de.split('-').map(Number), [a2, m2, d2] = ate.split('-').map(Number);
+  return Math.round((Date.UTC(a2, m2 - 1, d2) - Date.UTC(a1, m1 - 1, d1)) / 86400000);
+}
+// "2026-12-10 18:30:00" (UTC do SQLite) → dia local "2026-12-10"
+function diaLocalDeSQLite(v) {
+  if (!v) return '';
+  const t = String(v);
+  const dt = new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(t) ? t : t.replace(' ', 'T') + 'Z');
+  if (isNaN(dt)) return dia(t);
+  return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+}
+
+// Situação de pagamento de cada OS que teve data prometida
+function situacoesDasOS(clienteId) {
+  const filtro = clienteId ? 'AND o.cliente_id = ?' : '';
+  const ordens = db.prepare(`
+    SELECT o.id, o.numero, o.cliente_id, o.status, o.valor_total, o.data_pagamento_prometida
+      FROM ordens_servico o
+     WHERE COALESCE(o.data_pagamento_prometida, '') <> '' AND o.status <> 'cancelado' ${filtro}
+  `).all(...(clienteId ? [clienteId] : []));
+  if (!ordens.length) return [];
+
+  const ids = ordens.map(o => o.id);
+  const marcas = ids.map(() => '?').join(',');
+  const hist = {};
+  for (const h of db.prepare(`SELECT ordem_id, status, inicio FROM os_status_historico WHERE ordem_id IN (${marcas}) ORDER BY inicio, id`).all(...ids)) {
+    (hist[h.ordem_id] ||= []).push(h);
+  }
+  const prazos = {};
+  for (const p of db.prepare(`SELECT ordem_id, data_prometida, registrado_em FROM os_prazos_pagamento WHERE ordem_id IN (${marcas}) ORDER BY registrado_em, id`).all(...ids)) {
+    (prazos[p.ordem_id] ||= []).push({ data: dia(p.data_prometida), em: p.registrado_em });
+  }
+
+  const hoje = hojeLocal();
+  return ordens.map(o => {
+    const prometida = dia(o.data_pagamento_prometida);
+    const limite = somarDias(prometida, DIAS_TOLERANCIA);
+    // Pago = saiu de "aguardando pagamento" para outro status (o 1º status depois do último "aguardando")
+    const h = hist[o.id] || [];
+    let pagoEm = null, pagoEmTs = null;
+    const ultAguard = h.map(x => x.status).lastIndexOf('aguardando_pagamento');
+    if (o.status !== 'aguardando_pagamento') {
+      if (ultAguard >= 0 && h[ultAguard + 1]) { pagoEm = diaLocalDeSQLite(h[ultAguard + 1].inicio); pagoEmTs = String(h[ultAguard + 1].inicio); }
+      else if (['entregue', 'finalizado'].includes(o.status) && ultAguard < 0) pagoEm = null; // sem registro: não dá para saber
+    }
+    let lista = prazos[o.id] || [];
+    if (!lista.length || lista[lista.length - 1].data !== prometida) lista = [...lista, { data: prometida, em: null }];
+
+    let resultado, quando, diasAtraso = 0;
+    if (pagoEm) {
+      diasAtraso = Math.max(0, diasEntre(prometida, pagoEm));
+      // 'quando' = momento do pagamento (data e hora), para contar só os pagamentos em dia DEPOIS de quitar um atraso
+      if (pagoEm <= prometida) { resultado = 'em_dia'; quando = pagoEmTs; }
+      else if (diasAtraso >= DIAS_TOLERANCIA) { resultado = 'atrasou'; quando = pagoEmTs; }
+      else { resultado = 'pouco_atraso'; quando = pagoEmTs; }
+    } else if (o.status === 'aguardando_pagamento') {
+      diasAtraso = Math.max(0, diasEntre(prometida, hoje));
+      if (hoje >= limite) { resultado = 'atrasado'; quando = limite + ' 03:00:00'; }
+      else if (hoje > prometida) { resultado = 'vencido'; quando = null; }
+      else { resultado = 'no_prazo'; quando = null; }
+    } else {
+      resultado = 'sem_info'; quando = null;
+    }
+    return {
+      ordem_id: o.id, numero: o.numero, cliente_id: o.cliente_id, valor: o.valor_total || 0,
+      prometida, prazos: lista, pagoEm, diasAtraso, resultado, quando,
+      diasParaSelo: resultado === 'vencido' ? diasEntre(hoje, limite) : null,
+    };
+  });
+}
+
+// Junta os acontecimentos em ordem e decide o selo
+function decidir(eventos, situacoes = []) {
+  let selo = 'nenhum', seguidos = 0, motivo = '', manual = null;
+  eventos.sort((a, b) => (a.data < b.data ? -1 : a.data > b.data ? 1 : 0));
+  for (const e of eventos) {
+    if (e.tipo === 'manual') {
+      selo = e.selo; seguidos = 0; manual = e;
+      motivo = e.motivo ? `Definido pelo Administrador: ${e.motivo}` : 'Definido pelo Administrador';
+    } else if (e.tipo === 'mau') {
+      selo = 'mau'; seguidos = 0;
+      motivo = `${e.numero}: ${e.texto}`;
+    } else if (e.tipo === 'bom') {
+      if (selo === 'mau') {
+        seguidos++;
+        if (seguidos >= PAGAMENTOS_PARA_LIMPAR) { selo = 'bom'; seguidos = 0; motivo = `Pagou ${PAGAMENTOS_PARA_LIMPAR} vezes seguidas em dia`; }
+      } else { selo = 'bom'; motivo = `${e.numero}: pagou em dia`; }
+    }
+  }
+  // Enquanto houver dívida com 5+ dias de atraso em aberto, continua "mau" (a não ser que o Administrador mude depois)
+  const aberta = situacoes.find(x => x.resultado === 'atrasado');
+  const forcar = aberta && !(manual && manual.data >= aberta.quando);
+  if (forcar) {
+    if (selo !== 'mau') motivo = `${aberta.numero}: ${aberta.diasAtraso} dias de atraso, ainda sem pagar`;
+    selo = 'mau'; seguidos = 0;
+  }
+  return { selo, motivo, pagamentosEmDiaParaLimpar: selo === 'mau' ? PAGAMENTOS_PARA_LIMPAR - seguidos : 0, manual, dividaAberta: forcar ? aberta.numero : null };
+}
+
+function eventosDe(situacoes, manuais) {
+  const ev = [];
+  for (const s of situacoes) {
+    if (s.resultado === 'em_dia') ev.push({ tipo: 'bom', data: s.quando, numero: s.numero });
+    if (s.resultado === 'atrasou') ev.push({ tipo: 'mau', data: s.quando, numero: s.numero, texto: `pagou com ${s.diasAtraso} dias de atraso` });
+    if (s.resultado === 'atrasado') ev.push({ tipo: 'mau', data: s.quando, numero: s.numero, texto: `${s.diasAtraso} dias de atraso, ainda sem pagar` });
+  }
+  for (const m of manuais) ev.push({ tipo: 'manual', data: String(m.criado_em), selo: m.selo, motivo: m.motivo, em: m.criado_em });
+  return ev;
+}
+
+// { cliente_id: { selo, motivo } } de todos os clientes que têm selo
+export function selosDeTodos() {
+  const porCliente = {};
+  for (const s of situacoesDasOS()) (porCliente[s.cliente_id] ||= { sit: [], man: [] }).sit.push(s);
+  for (const m of db.prepare('SELECT * FROM cliente_selos ORDER BY criado_em, id').all()) (porCliente[m.cliente_id] ||= { sit: [], man: [] }).man.push(m);
+  const out = {};
+  for (const [id, { sit, man }] of Object.entries(porCliente)) {
+    const r = decidir(eventosDe(sit, man), sit);
+    if (r.selo !== 'nenhum') out[id] = { selo: r.selo, motivo: r.motivo };
+  }
+  return out;
+}
+
+// Detalhe de um cliente: selo + histórico de pagamentos com os prazos
+export function seloDoCliente(clienteId) {
+  const sit = situacoesDasOS(clienteId);
+  const man = db.prepare('SELECT s.*, u.nome AS usuario_nome FROM cliente_selos s LEFT JOIN usuarios u ON u.id = s.usuario_id WHERE s.cliente_id = ? ORDER BY s.criado_em, s.id').all(clienteId);
+  const r = decidir(eventosDe(sit, man), sit);
+  return {
+    selo: r.selo, motivo: r.motivo, pagamentosEmDiaParaLimpar: r.pagamentosEmDiaParaLimpar, dividaAberta: r.dividaAberta,
+    pagamentos: sit.sort((a, b) => (a.prometida < b.prometida ? 1 : -1)),
+    manuais: man,
+  };
+}
+
+export function prazosDaOS(ordemId) {
+  return situacoesDasOS(null).find(s => s.ordem_id === Number(ordemId)) || null;
+}

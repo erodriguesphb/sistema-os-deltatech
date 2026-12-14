@@ -12,6 +12,7 @@ const CONDICOES = [
   {value:'N/A', label:'N/A (Não se aplica)'},
 ];
 import { juntarTipos } from '../utils/tiposEquipamento';
+import { SeloDoCliente } from '../components/SeloPagador';
 
 export default function NovaOS() {
   const navigate = useNavigate();
@@ -202,6 +203,7 @@ export default function NovaOS() {
             <div className="bg-blue-50 rounded-lg px-4 py-3 text-sm">
               <p className="font-semibold text-blue-800">{clienteSelecionado.nome}</p>
               <p className="text-blue-600">{clienteSelecionado.telefone}{clienteSelecionado.email && ` · ${clienteSelecionado.email}`}</p>
+              <SeloDoCliente clienteId={clienteSelecionado.id} aviso />
             </div>
           )}
           {!clienteSelecionado && (

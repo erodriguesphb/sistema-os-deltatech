@@ -1,4 +1,5 @@
 import db from '../banco.js';
+import { prazosDaOS } from '../selosClientes.js';
 import { Router, multer, path, fs, __dirname } from '../roteador.js';
 import { autenticar } from '../middleware.js';
 import { exigirPermissao, temPermissao } from '../middleware.js';
@@ -215,6 +216,22 @@ router.get('/:id/historico-status', (req, res) => {
   }));
 });
 
+// Guarda cada prazo de pagamento dado ao cliente (1º prazo, 2º prazo...).
+// Se a OS já tinha uma data de antes desta função existir, registra ela primeiro.
+function registrarPrazoPagamento(ordemId, anterior, nova, atualizadoEm, usuarioId) {
+  const d = v => (v ? String(v).slice(0, 10) : '');
+  if (!d(nova) || d(nova) === d(anterior)) return;
+  const temRegistro = db.prepare('SELECT 1 FROM os_prazos_pagamento WHERE ordem_id=? LIMIT 1').get(ordemId);
+  if (!temRegistro && d(anterior)) {
+    db.prepare('INSERT INTO os_prazos_pagamento (ordem_id, data_prometida, registrado_em, usuario_id) VALUES (?, ?, ?, NULL)')
+      .run(ordemId, d(anterior), atualizadoEm || null);
+  }
+  db.prepare('INSERT INTO os_prazos_pagamento (ordem_id, data_prometida, usuario_id) VALUES (?, ?, ?)').run(ordemId, d(nova), usuarioId || null);
+}
+
+// GET /api/ordens/:id/prazos-pagamento — prazos dados e situação do pagamento
+router.get('/:id/prazos-pagamento', (req, res) => { res.json(prazosDaOS(req.params.id)); });
+
 // POST /api/ordens - abre nova OS
 router.post('/', exigirPermissao('ordens','criar'), (req, res) => {
   const {
@@ -341,6 +358,7 @@ router.put('/:id', exigirPermissao('ordens','editar'), (req, res) => {
   // Versão GitHub: "Aberta por" pode ser trocado na tela (Eduardo ou Mariana)
   if (criado_por_id) db.prepare('UPDATE ordens_servico SET criado_por_id=? WHERE id=?').run(criado_por_id, req.params.id);
   registrarStatus(req.params.id, statusAnterior, statusFinal, req.usuario.id);
+  registrarPrazoPagamento(req.params.id, atual.data_pagamento_prometida, data_pagamento_prometida, atual.updated_at, req.usuario.id);
 
   // Atualiza equipamento se vinculado
   if (equipamento_id) {

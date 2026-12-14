@@ -182,3 +182,20 @@ CREATE INDEX idx_cupons_cliente ON cupons(cliente_id);
 CREATE INDEX idx_cupons_indicador ON cupons(indicador_cliente_id);
 
 CREATE INDEX idx_cupom_usos_cupom ON cupom_usos(cupom_id);
+
+CREATE TABLE IF NOT EXISTS os_prazos_pagamento (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    ordem_id       INTEGER REFERENCES ordens_servico(id) ON DELETE CASCADE,
+    data_prometida DATE NOT NULL,
+    registrado_em  DATETIME DEFAULT CURRENT_TIMESTAMP,
+    usuario_id     INTEGER
+  );
+
+CREATE TABLE IF NOT EXISTS cliente_selos (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    cliente_id  INTEGER REFERENCES clientes(id) ON DELETE CASCADE,
+    selo        TEXT NOT NULL CHECK(selo IN ('mau','bom','nenhum')),
+    motivo      TEXT,
+    usuario_id  INTEGER,
+    criado_em   DATETIME DEFAULT CURRENT_TIMESTAMP
+  );
