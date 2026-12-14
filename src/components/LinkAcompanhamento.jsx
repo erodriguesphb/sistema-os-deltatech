@@ -47,7 +47,8 @@ export default function LinkAcompanhamento({ os }) {
   ].join('\n');
   let tel = String(os.cliente_telefone || '').replace(/\D/g, '');
   if (tel && tel.length <= 11) tel = '55' + tel;
-  const zap = tel ? `https://wa.me/${tel}?text=${encodeURIComponent(msg)}` : null;
+  // Sem telefone no cadastro: abre o WhatsApp com a mensagem pronta e você escolhe o contato
+  const zap = `https://wa.me/${tel}?text=${encodeURIComponent(msg)}`;
 
   return (
     <div className="card space-y-3">
@@ -58,7 +59,7 @@ export default function LinkAcompanhamento({ os }) {
         <button type="button" onClick={copiar} className="btn-secondary flex items-center gap-1.5 text-sm">
           {copiado ? <><Check size={15} className="text-emerald-600" /> Copiado!</> : <><Copy size={15} /> Copiar link</>}
         </button>
-        {zap && (
+        {(
           <a href={zap} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1.5 text-sm font-semibold bg-green-600 hover:bg-green-700 text-white rounded-lg px-3 py-2">
             <MessageCircle size={15} /> Enviar pelo WhatsApp
           </a>
@@ -67,6 +68,9 @@ export default function LinkAcompanhamento({ os }) {
           <ExternalLink size={15} /> Ver como o cliente
         </a>
       </div>
+      {!tel && (
+        <p className="text-xs text-slate-500">Cliente sem telefone no cadastro: o WhatsApp vai abrir para você escolher o contato.</p>
+      )}
       {estadoLink.erro && (
         <p className="text-xs text-amber-700 flex items-start gap-1.5"><AlertTriangle size={14} className="mt-0.5 shrink-0" /> {estadoLink.erro}</p>
       )}
