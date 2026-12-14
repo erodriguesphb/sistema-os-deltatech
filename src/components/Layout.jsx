@@ -364,6 +364,17 @@ const navItemsAdmin = [
 
 /* ─── Layout principal ───────────────────────────────────── */
 export default function Layout() {
+  // Atualização suave quando chegam dados de outro aparelho (sem recarregar a página)
+  const mainRef = useRef(null);
+  const [versaoDados, setVersaoDados] = useState(0);
+  const atualizarConteudo = () => {
+    const el = mainRef.current, topo = el?.scrollTop || 0;
+    if (el) el.style.minHeight = el.scrollHeight + 'px';
+    setVersaoDados(v => v + 1);
+    const voltar = () => { if (el) el.scrollTop = topo; };
+    requestAnimationFrame(voltar); setTimeout(voltar, 150);
+    setTimeout(() => { voltar(); if (el) el.style.minHeight = ''; }, 600);
+  };
   const { usuario, logout }  = useAuth();
   const { pode }             = usePermissoes();
   const { empresa }          = useEmpresa();
@@ -626,12 +637,13 @@ export default function Layout() {
         </header>
 
         {/* Conteúdo das páginas */}
-        <main className="flex-1 overflow-y-auto overscroll-contain p-4 lg:p-6">
+        <main ref={mainRef} className="flex-1 overflow-y-auto overscroll-contain p-4 lg:p-6">
           {verContas && (
             <AlertasContas alertas={alertasContas} onAtualizado={d => setAlertasContas(d.alertas || [])} />
           )}
-          <Outlet />
-          <AtualizarSozinho />
+          {/* key muda quando chegam dados de outro aparelho: a página relê os dados sem recarregar tudo */}
+          <Outlet key={versaoDados} />
+          <AtualizarSozinho onAtualizar={atualizarConteudo} />
         </main>
       </div>
 

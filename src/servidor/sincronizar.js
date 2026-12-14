@@ -358,15 +358,15 @@ let ouvindo = false;
 export function iniciarSincronizacao() {
   if (!ouvindo) {
     ouvindo = true;
-    aoGravar(() => { sujo = true; if (conectado()) agendar(2500); });
+    aoGravar(() => { sujo = true; if (conectado()) agendar(1000); });
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') sincronizar('voltou'); });
     window.addEventListener('online', () => sincronizar('internet'));
   }
   if (!conectado()) { mudar({ situacao: 'desligado' }); return; }
   sincronizar('abriu');
   clearInterval(intervalo);
-  // Confere a cada 10 s se outro aparelho mandou algo (só com o sistema na tela)
-  intervalo = setInterval(() => { if (document.visibilityState === 'visible') sincronizar('relogio'); }, 10 * 1000);
+  // Confere a cada 5 s se outro aparelho mandou algo (só com o sistema na tela)
+  intervalo = setInterval(() => { if (document.visibilityState === 'visible') sincronizar('relogio'); }, 5 * 1000);
 }
 
 export async function conectar(token) {

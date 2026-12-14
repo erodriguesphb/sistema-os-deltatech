@@ -1,4 +1,4 @@
-// Quando chegam dados novos de outro aparelho, atualiza a tela sozinho.
+// Quando chegam dados novos de outro aparelho, atualiza a tela sozinho (só o conteúdo, sem piscar).
 // Só espera se a pessoa estiver no meio de um cadastro (digitando, janela aberta ou tela "Nova OS"),
 // para não perder o que estava sendo digitado. Nesse caso mostra o aviso e atualiza assim que puder.
 import { useEffect, useState } from 'react';
@@ -16,7 +16,7 @@ function estaEditando() {
   return false;
 }
 
-export default function AtualizarSozinho() {
+export default function AtualizarSozinho({ onAtualizar }) {
   const [pendente, setPendente] = useState(false);
 
   useEffect(() => {
@@ -34,18 +34,18 @@ export default function AtualizarSozinho() {
   useEffect(() => {
     if (!pendente) return;
     const tentar = () => {
-      if (document.visibilityState === 'visible' && !estaEditando()) location.reload();
+      if (document.visibilityState === 'visible' && !estaEditando()) { setPendente(false); onAtualizar?.(); }
     };
     tentar();
     const t = setInterval(tentar, 3000);
     return () => clearInterval(t);
-  }, [pendente]);
+  }, [pendente, onAtualizar]);
 
   if (!pendente) return null;
   return (
     <div className="fixed bottom-10 left-1/2 -translate-x-1/2 z-[9998] bg-slate-900 text-white text-sm rounded-xl shadow-xl px-4 py-3 flex items-center gap-3">
       <span>🔄 Chegaram dados novos. A tela atualiza quando você terminar o que está fazendo.</span>
-      <button className="bg-blue-600 hover:bg-blue-700 rounded-lg px-3 py-1 font-semibold" onClick={() => location.reload()}>Atualizar agora</button>
+      <button className="bg-blue-600 hover:bg-blue-700 rounded-lg px-3 py-1 font-semibold" onClick={() => { setPendente(false); onAtualizar?.(); }}>Atualizar agora</button>
     </div>
   );
 }
