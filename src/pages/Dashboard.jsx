@@ -175,7 +175,7 @@ function WeatherCard() {
 /* ──────────────────────────────────────────
    KPI card padrão
 ────────────────────────────────────────── */
-/* Linha do equipamento nos cards: "Marca Modelo · Tipo".
+/* Linha do equipamento nos cards: "Tipo · Marca Modelo" (mesma ordem da tela da OS).
    Ignora campos vazios e não repete o tipo quando é igual à marca/modelo (ex.: XBOX / xbox). */
 function textoEquipamento(os) {
   const limpa = v => String(v || '').trim();
@@ -183,7 +183,7 @@ function textoEquipamento(os) {
   const tipo = limpa(os.equip_tipo);
   if (!marcaModelo) return tipo;
   if (!tipo || marcaModelo.toLowerCase().includes(tipo.toLowerCase())) return marcaModelo;
-  return `${marcaModelo} · ${tipo}`;
+  return `${tipo} · ${marcaModelo}`;
 }
 
 /* ──────────────────────────────────────────
