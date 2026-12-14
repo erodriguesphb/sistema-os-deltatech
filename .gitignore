@@ -1,0 +1,9 @@
+node_modules/
+dist/
+*.log
+.env
+.claude/
+# Dados de clientes NUNCA entram aqui (ficam só no repositório privado)
+*.db
+*.db-*
+dados/

@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- Fundo arredondado azul escuro -->
+  <rect width="64" height="64" rx="12" fill="#0f172a"/>
+  <!-- Letra D -->
+  <text x="5" y="46" font-family="Arial Black, Arial, sans-serif" font-weight="900" font-size="38" fill="#3b82f6">D</text>
+  <!-- Letra T menor, sobreposta -->
+  <text x="30" y="46" font-family="Arial Black, Arial, sans-serif" font-weight="900" font-size="38" fill="#60a5fa">T</text>
+  <!-- Linha decorativa embaixo -->
+  <rect x="6" y="50" width="52" height="3" rx="1.5" fill="#1d4ed8"/>
+</svg>

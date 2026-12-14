@@ -1,0 +1,378 @@
+import { useEffect, useState, useRef } from 'react';
+import { useNavigate, useSearchParams, Link } from 'react-router-dom';
+import { ArrowLeft, Search, Camera, ImagePlus, X, ChevronLeft, ChevronRight } from 'lucide-react';
+import api from '../utils/api';
+import { Field, SelectField } from '../components/FormField';
+
+const CONDICOES = [
+  {value:'bom', label:'Bom'},
+  {value:'regular', label:'Regular'},
+  {value:'ruim', label:'Ruim'},
+  {value:'quebrado', label:'Quebrado'},
+  {value:'N/A', label:'N/A (Não se aplica)'},
+];
+const TIPOS_EQUIP = ['Celular', 'Notebook', 'Tablet', 'Videogame', 'Xbox', 'PS2', 'PS4', 'PS5', 'Smartwatch', 'TV', 'Monitor', 'Desktop', 'Roteador/ONT', 'Outro'];
+
+export default function NovaOS() {
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const [salvando, setSalvando] = useState(false);
+  const [clientes, setClientes] = useState([]);
+  const [buscaCliente, setBuscaCliente] = useState('');
+  const [clienteSelecionado, setClienteSelecionado] = useState(null);
+  const [equipamentos, setEquipamentos] = useState([]);
+  const [novoEquip, setNovoEquip] = useState(true);
+
+  // Fotos
+  const [fotosSelecionadas, setFotosSelecionadas] = useState([]); // { file, preview }
+  const [carrosselAberto, setCarrosselAberto] = useState(false);
+  const [carrosselIdx, setCarrosselIdx] = useState(0);
+  const inputFotoRef = useRef();
+
+  const [form, setForm] = useState({
+    cliente_id: '', equipamento_id: '',
+    problema_descrito: '', data_previsao: '', observacoes: '',
+    equip_tipo: 'Notebook', equip_marca: '', equip_modelo: '', equip_serie: '',
+    equip_imei: '', equip_cor: '', equip_senha: '', equip_acessorios: '',
+    equip_tela: 'bom', equip_carcaca: 'bom', equip_bateria: 'bom',
+    equip_carregador: 'nao_informado', equip_obs: ''
+  });
+
+  function upd(name) { return e => setForm(f => ({ ...f, [name]: e.target.value })); }
+
+  useEffect(() => {
+    const cid = searchParams.get('cliente_id');
+    if (cid) carregarCliente(cid);
+  }, []);
+
+  useEffect(() => {
+    if (buscaCliente.length >= 2) {
+      api.get(`/clientes?busca=${buscaCliente}`).then(r => setClientes(r.data));
+    } else setClientes([]);
+  }, [buscaCliente]);
+
+  // Limpar previews ao desmontar
+  useEffect(() => {
+    return () => fotosSelecionadas.forEach(f => URL.revokeObjectURL(f.preview));
+  }, []);
+
+  function carregarCliente(id) {
+    api.get(`/clientes/${id}`).then(r => {
+      setClienteSelecionado(r.data);
+      setForm(f => ({ ...f, cliente_id: id }));
+      setBuscaCliente(r.data.nome);
+      setClientes([]);
+    });
+  }
+
+  function selecionarCliente(c) {
+    setClienteSelecionado(c);
+    setForm(f => ({ ...f, cliente_id: c.id, equipamento_id: '' }));
+    setBuscaCliente(c.nome);
+    setClientes([]);
+    api.get(`/clientes/${c.id}`).then(r => {
+      const equips = [];
+      const seen = new Set();
+      r.data.ordens?.forEach(os => {
+        if (os.equipamento_id && !seen.has(os.equipamento_id)) {
+          seen.add(os.equipamento_id);
+          equips.push({ id: os.equipamento_id, label: `${os.equip_tipo || ''} ${os.equip_marca || ''} ${os.equip_modelo || ''}`.trim() });
+        }
+      });
+      setEquipamentos(equips);
+    });
+  }
+
+  function adicionarFotos(e) {
+    const arquivos = Array.from(e.target.files);
+    if (!arquivos.length) return;
+    const novas = arquivos.map(file => ({ file, preview: URL.createObjectURL(file) }));
+    setFotosSelecionadas(prev => [...prev, ...novas]);
+    e.target.value = '';
+  }
+
+  function removerFoto(idx) {
+    setFotosSelecionadas(prev => {
+      URL.revokeObjectURL(prev[idx].preview);
+      return prev.filter((_, i) => i !== idx);
+    });
+  }
+
+  function abrirCarrossel(idx) {
+    setCarrosselIdx(idx);
+    setCarrosselAberto(true);
+  }
+
+  function prevFoto() {
+    setCarrosselIdx(i => (i - 1 + fotosSelecionadas.length) % fotosSelecionadas.length);
+  }
+
+  function nextFoto() {
+    setCarrosselIdx(i => (i + 1) % fotosSelecionadas.length);
+  }
+
+  async function salvar(e) {
+    e.preventDefault();
+    if (!form.cliente_id) { alert('Selecione um cliente.'); return; }
+    setSalvando(true);
+    try {
+      const payload = { ...form };
+      if (!novoEquip) { delete payload.equip_tipo; }
+      const r = await api.post('/ordens', payload);
+      const novaId = r.data.id;
+
+      // Upload das fotos selecionadas (se houver)
+      if (fotosSelecionadas.length > 0) {
+        const fd = new FormData();
+        fotosSelecionadas.forEach(f => fd.append('fotos', f.file));
+        await api.post(`/ordens/${novaId}/fotos`, fd, {
+          headers: { 'Content-Type': 'multipart/form-data' }
+        });
+      }
+
+      // Notifica todos os componentes (sino, dashboard, etc) que há nova OS
+      window.dispatchEvent(new Event('os-atualizada'));
+      navigate(`/ordens/${novaId}`);
+    } catch (err) {
+      alert(err.response?.data?.erro || 'Erro ao criar OS.');
+      setSalvando(false);
+    }
+  }
+
+  return (
+    <div className="space-y-5 max-w-3xl">
+      <div className="flex items-center gap-3">
+        <Link to="/ordens" className="text-slate-500 hover:text-slate-700"><ArrowLeft size={20}/></Link>
+        <h1 className="text-xl font-bold text-slate-800">Nova Ordem de Serviço</h1>
+      </div>
+
+      <form onSubmit={salvar} className="space-y-5">
+        {/* 1. Cliente */}
+        <div className="card space-y-4">
+          <h2 className="font-semibold text-slate-700">1. Cliente</h2>
+          <div className="relative">
+            <label className="label">Buscar cliente *</label>
+            <div className="relative">
+              <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"/>
+              <input
+                className="input-field pl-9"
+                placeholder="Digite o nome do cliente..."
+                value={buscaCliente}
+                onChange={e => { setBuscaCliente(e.target.value); setClienteSelecionado(null); setForm(f => ({ ...f, cliente_id: '' })); }}
+              />
+            </div>
+            {clientes.length > 0 && !clienteSelecionado && (
+              <div className="absolute z-10 w-full bg-white border border-slate-200 rounded-lg shadow-lg mt-1">
+                {clientes.map(c => (
+                  <button key={c.id} type="button"
+                    className="w-full text-left px-4 py-2.5 hover:bg-blue-50 text-sm border-b border-slate-100 last:border-0"
+                    onClick={() => selecionarCliente(c)}>
+                    <span className="font-medium">{c.nome}</span> <span className="text-slate-400">{c.telefone}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+          {clienteSelecionado && (
+            <div className="bg-blue-50 rounded-lg px-4 py-3 text-sm">
+              <p className="font-semibold text-blue-800">{clienteSelecionado.nome}</p>
+              <p className="text-blue-600">{clienteSelecionado.telefone}{clienteSelecionado.email && ` · ${clienteSelecionado.email}`}</p>
+            </div>
+          )}
+          {!clienteSelecionado && (
+            <p className="text-xs text-slate-400">Cliente não cadastrado? <Link to="/clientes" className="text-blue-600 hover:underline">Cadastrar agora →</Link></p>
+          )}
+        </div>
+
+        {/* 2. Equipamento */}
+        {clienteSelecionado && (
+          <div className="card space-y-4">
+            <h2 className="font-semibold text-slate-700">2. Equipamento</h2>
+            {equipamentos.length > 0 && (
+              <div className="flex gap-3">
+                <button type="button" onClick={() => setNovoEquip(false)}
+                  className={`flex-1 border rounded-lg py-2 text-sm font-medium transition-colors ${!novoEquip ? 'border-blue-600 bg-blue-50 text-blue-700' : 'border-slate-200 text-slate-600'}`}>
+                  Equipamento existente
+                </button>
+                <button type="button" onClick={() => setNovoEquip(true)}
+                  className={`flex-1 border rounded-lg py-2 text-sm font-medium transition-colors ${novoEquip ? 'border-blue-600 bg-blue-50 text-blue-700' : 'border-slate-200 text-slate-600'}`}>
+                  Novo equipamento
+                </button>
+              </div>
+            )}
+            {!novoEquip && (
+              <SelectField label="Selecione o equipamento" value={form.equipamento_id} onChange={upd('equipamento_id')}
+                options={[{value:'',label:'— selecione —'}, ...equipamentos.map(e => ({value:e.id, label:e.label}))]}/>
+            )}
+            {novoEquip && (
+              <div className="grid sm:grid-cols-2 gap-4">
+                <SelectField label="Tipo *"     value={form.equip_tipo}     onChange={upd('equip_tipo')}     options={TIPOS_EQUIP}/>
+                <Field label="Marca"            value={form.equip_marca}    onChange={upd('equip_marca')}/>
+                <Field label="Modelo"           value={form.equip_modelo}   onChange={upd('equip_modelo')}/>
+                <Field label="Nº de Série"      value={form.equip_serie}    onChange={upd('equip_serie')}/>
+                <Field label="IMEI"             value={form.equip_imei}     onChange={upd('equip_imei')}/>
+                <Field label="Cor"              value={form.equip_cor}      onChange={upd('equip_cor')}/>
+                <Field label="Senha / PIN"      value={form.equip_senha}    onChange={upd('equip_senha')}/>
+                <Field label="Acessórios"       value={form.equip_acessorios} onChange={upd('equip_acessorios')}/>
+                <SelectField label="Condição da Tela"    value={form.equip_tela}       onChange={upd('equip_tela')}       options={CONDICOES}/>
+                <SelectField label="Condição da Carcaça" value={form.equip_carcaca}    onChange={upd('equip_carcaca')}    options={CONDICOES}/>
+                <SelectField label="Condição da Bateria" value={form.equip_bateria}    onChange={upd('equip_bateria')}    options={CONDICOES}/>
+                <SelectField label="Carregador"          value={form.equip_carregador} onChange={upd('equip_carregador')}
+                  options={[{value:'nao_informado',label:'Não informado'},{value:'acompanha',label:'Acompanha'},{value:'nao_acompanha',label:'Não acompanha'}]}/>
+                <Field label="Obs. do aparelho" value={form.equip_obs} onChange={upd('equip_obs')} rows={2} span={2}/>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* 3. Problema */}
+        {clienteSelecionado && (
+          <div className="card space-y-4">
+            <h2 className="font-semibold text-slate-700">3. Problema e Detalhes</h2>
+            <div className="grid sm:grid-cols-2 gap-4">
+              <Field label="Descrição do Problema *" value={form.problema_descrito} onChange={upd('problema_descrito')} rows={3} span={2} required/>
+              <Field label="Previsão de entrega" value={form.data_previsao} onChange={upd('data_previsao')} type="date"/>
+            </div>
+          </div>
+        )}
+
+        {/* 4. Fotos do Equipamento */}
+        {clienteSelecionado && (
+          <div className="card space-y-4">
+            <div className="flex items-center justify-between">
+              <h2 className="font-semibold text-slate-700 flex items-center gap-2">
+                <Camera size={16}/> 4. Fotos do Equipamento
+              </h2>
+              <div className="flex gap-2">
+                {fotosSelecionadas.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => abrirCarrossel(0)}
+                    className="btn-secondary py-1.5 text-xs"
+                  >
+                    <ChevronLeft size={13}/><ChevronRight size={13}/>
+                    Ver fotos ({fotosSelecionadas.length})
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => inputFotoRef.current?.click()}
+                  className="btn-secondary py-1.5 text-xs"
+                >
+                  <ImagePlus size={14}/> Adicionar Fotos
+                </button>
+              </div>
+              <input
+                ref={inputFotoRef}
+                type="file"
+                accept="image/*"
+                multiple
+                className="hidden"
+                onChange={adicionarFotos}
+              />
+            </div>
+
+            {fotosSelecionadas.length === 0 ? (
+              <p className="text-slate-400 text-sm text-center py-4">
+                Opcional — adicione fotos do equipamento. As fotos não aparecem na impressão.
+              </p>
+            ) : (
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                {fotosSelecionadas.map((f, idx) => (
+                  <div key={idx} className="relative group rounded-lg overflow-hidden border border-slate-200">
+                    <img
+                      src={f.preview}
+                      alt={f.file.name}
+                      className="w-full h-32 object-cover cursor-pointer hover:opacity-90 transition-opacity"
+                      onClick={() => abrirCarrossel(idx)}
+                    />
+                    <div className="absolute inset-x-0 bottom-0 bg-black/50 text-white text-xs px-2 py-1 truncate opacity-0 group-hover:opacity-100 transition-opacity">
+                      {f.file.name}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => removerFoto(idx)}
+                      className="absolute top-1 right-1 bg-red-500 hover:bg-red-600 text-white rounded-full p-0.5 opacity-0 group-hover:opacity-100 transition-opacity"
+                    >
+                      <X size={12}/>
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        <div className="flex justify-end gap-3">
+          <Link to="/ordens" className="btn-secondary">Cancelar</Link>
+          <button type="submit" disabled={salvando || !form.cliente_id} className="btn-primary">
+            {salvando ? 'Criando OS...' : 'Criar Ordem de Serviço'}
+          </button>
+        </div>
+      </form>
+
+      {/* Carrossel de fotos */}
+      {carrosselAberto && fotosSelecionadas.length > 0 && (
+        <div
+          className="fixed inset-0 z-50 bg-black/90 flex items-center justify-center p-4"
+          onClick={() => setCarrosselAberto(false)}
+        >
+          <div className="relative max-w-3xl w-full" onClick={e => e.stopPropagation()}>
+            {/* Botão fechar */}
+            <button
+              onClick={() => setCarrosselAberto(false)}
+              className="absolute -top-3 -right-3 z-10 bg-white text-slate-800 rounded-full p-1 shadow hover:bg-slate-100"
+            >
+              <X size={18}/>
+            </button>
+
+            {/* Imagem atual */}
+            <img
+              src={fotosSelecionadas[carrosselIdx].preview}
+              alt={fotosSelecionadas[carrosselIdx].file.name}
+              className="w-full rounded-lg shadow-2xl max-h-[75vh] object-contain"
+            />
+
+            {/* Contador */}
+            <p className="text-white text-sm text-center mt-3 opacity-70">
+              {fotosSelecionadas[carrosselIdx].file.name} &nbsp;·&nbsp; {carrosselIdx + 1} / {fotosSelecionadas.length}
+            </p>
+
+            {/* Navegação prev/next */}
+            {fotosSelecionadas.length > 1 && (
+              <>
+                <button
+                  onClick={prevFoto}
+                  className="absolute left-0 top-1/2 -translate-y-1/2 -translate-x-12 bg-white/20 hover:bg-white/40 text-white rounded-full p-2 transition-colors"
+                >
+                  <ChevronLeft size={24}/>
+                </button>
+                <button
+                  onClick={nextFoto}
+                  className="absolute right-0 top-1/2 -translate-y-1/2 translate-x-12 bg-white/20 hover:bg-white/40 text-white rounded-full p-2 transition-colors"
+                >
+                  <ChevronRight size={24}/>
+                </button>
+              </>
+            )}
+
+            {/* Miniaturas */}
+            {fotosSelecionadas.length > 1 && (
+              <div className="flex gap-2 justify-center mt-4 flex-wrap">
+                {fotosSelecionadas.map((f, idx) => (
+                  <button
+                    key={idx}
+                    onClick={() => setCarrosselIdx(idx)}
+                    className={`w-14 h-14 rounded overflow-hidden border-2 transition-colors flex-shrink-0 ${idx === carrosselIdx ? 'border-blue-400' : 'border-transparent opacity-60 hover:opacity-100'}`}
+                  >
+                    <img src={f.preview} alt="" className="w-full h-full object-cover"/>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

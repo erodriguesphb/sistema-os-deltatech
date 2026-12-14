@@ -1,0 +1,221 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ════════════════════════════════════════════════════════════
+   CSS VARIABLES — valores padrão (modo claro)
+   Sobrescritas dinamicamente pelo ThemeContext via JS
+   ════════════════════════════════════════════════════════════ */
+:root {
+  --sidebar-bg:    #0f172a;
+  --accent:        #1d4ed8;
+  --content-bg:    #f1f5f9;
+  --card-bg:       #ffffff;
+  --font-family:   'Inter', system-ui, -apple-system, sans-serif;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-family);
+    /* font-size controlada pelo ThemeContext via JS */
+  }
+  body {
+    background-color: var(--content-bg);
+    font-family: var(--font-family);
+    @apply text-slate-800;
+  }
+}
+
+/* ════════════════════════════════════════════════════════════
+   MODO ESCURO — class "dark" no <html> (Tailwind darkMode: class)
+   Sobrescreve as classes Tailwind mais comuns sem precisar
+   alterar cada componente individualmente
+   ════════════════════════════════════════════════════════════ */
+
+/* Backgrounds */
+html.dark body                  { background-color: var(--content-bg, #111827); color: #e2e8f0; }
+html.dark .bg-white             { background-color: var(--card-bg, #1f2937) !important; }
+html.dark .bg-slate-50          { background-color: #1e293b !important; }
+html.dark .bg-slate-100         { background-color: #111827 !important; }
+html.dark .bg-slate-200         { background-color: #1e293b !important; }
+html.dark .bg-gray-50           { background-color: #1e293b !important; }
+html.dark .bg-gray-100          { background-color: #111827 !important; }
+
+/* Bordas */
+html.dark .border-slate-200     { border-color: #374151 !important; }
+html.dark .border-slate-300     { border-color: #4b5563 !important; }
+html.dark .border-b             { border-color: #374151 !important; }
+html.dark .border-t             { border-color: #374151 !important; }
+html.dark .divide-slate-200 > * + * { border-color: #374151 !important; }
+
+/* Textos */
+html.dark .text-slate-900       { color: #f1f5f9 !important; }
+html.dark .text-slate-800       { color: #e2e8f0 !important; }
+html.dark .text-slate-700       { color: #cbd5e1 !important; }
+html.dark .text-slate-600       { color: #94a3b8 !important; }
+html.dark .text-slate-500       { color: #64748b !important; }
+
+/* Inputs, selects, textareas */
+html.dark input:not([type="checkbox"]):not([type="radio"]):not([type="color"]),
+html.dark select,
+html.dark textarea {
+  background-color: #1f2937 !important;
+  border-color: #374151 !important;
+  color: #e2e8f0 !important;
+}
+html.dark input::placeholder,
+html.dark textarea::placeholder  { color: #6b7280 !important; }
+
+/* Tabelas */
+html.dark thead,
+html.dark .bg-slate-50           { background-color: #1e293b !important; }
+html.dark th                    { color: #94a3b8 !important; border-color: #374151 !important; }
+html.dark td                    { color: #e2e8f0 !important; border-color: #374151 !important; }
+html.dark tr:hover               { background-color: #1e293b !important; }
+
+/* Header mobile */
+html.dark header.bg-white        { background-color: #1f2937 !important; }
+
+/* Dropdowns / menus */
+html.dark .hover\:bg-slate-50:hover   { background-color: #1e293b !important; }
+html.dark .hover\:bg-slate-100:hover  { background-color: #1e293b !important; }
+
+/* ════════════════════════════════════════════════════════════
+   COMPONENTES — classes customizadas (modo claro + escuro)
+   ════════════════════════════════════════════════════════════ */
+@layer components {
+  .btn-primary {
+    @apply bg-blue-700 hover:bg-blue-800 text-white font-medium px-4 py-2 rounded-lg transition-colors duration-150 flex items-center gap-2 text-sm;
+  }
+  .btn-secondary {
+    @apply bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 font-medium px-4 py-2 rounded-lg transition-colors duration-150 flex items-center gap-2 text-sm;
+  }
+  .btn-danger {
+    @apply bg-red-600 hover:bg-red-700 text-white font-medium px-4 py-2 rounded-lg transition-colors duration-150 flex items-center gap-2 text-sm;
+  }
+  .input-field {
+    @apply w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent bg-white;
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+  /* Fix iOS Safari (iPhone/iPad) e Android: inputs date/datetime-local
+     têm largura intrínseca nativa que estoura o grid. appearance:none
+     resolve o tamanho. font-size 16px evita o zoom do Safari ao focar.
+     O ícone de calendário/relógio é desenhado como background-image SVG
+     no próprio input — funciona idêntico em iPad, iPhone, Android e
+     desktop (não tem problema de z-index nem da camada de toque nativa
+     do iOS Safari que esconde botões sobrepostos). */
+  input.input-field[type="date"],
+  input.input-field[type="datetime-local"],
+  input.input-field[type="time"] {
+    /* CRÍTICO: position:relative confina o ::-webkit-calendar-picker-indicator
+       (que tem width:100%/height:100% absolute) DENTRO do input.
+       Sem isso, o picker indicator cobre a janela inteira e qualquer clique
+       no app abre o calendário deste campo. */
+    position: relative;
+    min-width: 0;
+    max-width: 100%;
+    width: 100%;
+    -webkit-appearance: none;
+    appearance: none;
+    font-size: 16px;
+    line-height: 1.25;
+    min-height: 42px;
+    display: block;
+    text-align: left;
+    background-repeat: no-repeat;
+    background-position: right 10px center;
+    background-size: 18px 18px;
+    padding-right: 34px;
+  }
+  /* Ícone de calendário (SVG inline cor slate-400 = #94a3b8) */
+  input.input-field[type="date"],
+  input.input-field[type="datetime-local"] {
+    background-image: url("data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='4' width='18' height='18' rx='2' ry='2'/%3E%3Cline x1='16' y1='2' x2='16' y2='6'/%3E%3Cline x1='8' y1='2' x2='8' y2='6'/%3E%3Cline x1='3' y1='10' x2='21' y2='10'/%3E%3C/svg%3E");
+  }
+  /* Ícone de relógio (SVG inline cor slate-400 = #94a3b8) */
+  input.input-field[type="time"] {
+    background-image: url("data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cpolyline points='12 6 12 12 16 14'/%3E%3C/svg%3E");
+  }
+  /* iOS: o miolo do controle (texto da data) precisa ocupar a linha toda
+     pra não aparecer minúsculo quando o campo está vazio. */
+  input.input-field[type="date"]::-webkit-date-and-time-value,
+  input.input-field[type="datetime-local"]::-webkit-date-and-time-value,
+  input.input-field[type="time"]::-webkit-date-and-time-value {
+    text-align: left;
+    min-height: 1.25em;
+    font-size: 16px;
+  }
+  /* Desktop (Chrome/Edge): o indicador nativo fica invisível mas cobre o
+     input inteiro (width/height 100%) — assim qualquer clique no campo
+     abre o calendário, e o ícone visual fica por trás (background-image). */
+  input.input-field[type="date"]::-webkit-calendar-picker-indicator,
+  input.input-field[type="datetime-local"]::-webkit-calendar-picker-indicator,
+  input.input-field[type="time"]::-webkit-calendar-picker-indicator {
+    opacity: 0;
+    position: absolute;
+    right: 0;
+    width: 100%;
+    height: 100%;
+    cursor: pointer;
+  }
+  /* Modo escuro: ícone com cor slate-500 (#64748b) para manter contraste */
+  html.dark input.input-field[type="date"],
+  html.dark input.input-field[type="datetime-local"] {
+    background-image: url("data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='4' width='18' height='18' rx='2' ry='2'/%3E%3Cline x1='16' y1='2' x2='16' y2='6'/%3E%3Cline x1='8' y1='2' x2='8' y2='6'/%3E%3Cline x1='3' y1='10' x2='21' y2='10'/%3E%3C/svg%3E");
+  }
+  html.dark input.input-field[type="time"] {
+    background-image: url("data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cpolyline points='12 6 12 12 16 14'/%3E%3C/svg%3E");
+  }
+  .label {
+    @apply block text-xs font-semibold text-slate-600 mb-1 uppercase tracking-wide;
+  }
+  .card {
+    @apply bg-white rounded-xl shadow-sm border border-slate-200 p-5;
+  }
+  .badge-aberto             { @apply bg-blue-100   text-blue-800   text-xs font-semibold px-2 py-0.5 rounded-full; }
+  .badge-em_andamento       { @apply bg-amber-100  text-amber-800  text-xs font-semibold px-2 py-0.5 rounded-full; }
+  .badge-aguardando_peca    { @apply bg-orange-100 text-orange-800 text-xs font-semibold px-2 py-0.5 rounded-full; }
+  .badge-orcamento          { @apply bg-cyan-100 text-cyan-800 text-xs font-semibold px-2 py-0.5 rounded-full; }
+  .badge-aguardando_cliente { @apply bg-purple-100 text-purple-800 text-xs font-semibold px-2 py-0.5 rounded-full; }
+  .badge-finalizado         { @apply bg-green-100  text-green-800  text-xs font-semibold px-2 py-0.5 rounded-full; }
+  .badge-aguardando_pagamento { @apply bg-yellow-100 text-yellow-800 text-xs font-semibold px-2 py-0.5 rounded-full; }
+  .badge-entregue           { @apply bg-slate-100  text-slate-700  text-xs font-semibold px-2 py-0.5 rounded-full; }
+  .badge-cancelado          { @apply bg-red-100    text-red-800    text-xs font-semibold px-2 py-0.5 rounded-full; }
+  .badge-sem_reparo         { @apply bg-stone-200  text-stone-700  text-xs font-semibold px-2 py-0.5 rounded-full; }
+}
+
+/* Modo escuro para componentes customizados */
+html.dark .btn-secondary {
+  background-color: #1f2937 !important;
+  border-color: #374151 !important;
+  color: #e2e8f0 !important;
+}
+html.dark .btn-secondary:hover {
+  background-color: #374151 !important;
+}
+html.dark .input-field {
+  background-color: #1f2937 !important;
+  border-color: #374151 !important;
+  color: #e2e8f0 !important;
+}
+html.dark .input-field:focus {
+  border-color: var(--accent) !important;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 30%, transparent) !important;
+}
+html.dark .card {
+  background-color: var(--card-bg, #1f2937) !important;
+  border-color: #374151 !important;
+}
+html.dark .label {
+  color: #94a3b8 !important;
+}
+
+/* ════════════════════════════════════════════════════════════
+   PRINT
+   ════════════════════════════════════════════════════════════ */
+@media print {
+  .no-print { display: none !important; }
+  body { background: white !important; }
+}

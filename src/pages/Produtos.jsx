@@ -1,0 +1,334 @@
+import { useEffect, useState } from 'react';
+import { Plus, Search, Edit, Trash2, Package, AlertTriangle, X, Tag, DollarSign, Layers } from 'lucide-react';
+import api, { fmt } from '../utils/api';
+import { Field, SelectField } from '../components/FormField';
+import { usePermissoes } from '../context/PermissoesContext';
+import { useAuth } from '../context/AuthContext';
+import ViewToggle, { useViewMode } from '../components/ViewToggle';
+
+const EMPTY = { nome:'', descricao:'', categoria:'', preco_custo:0, preco_venda:0, estoque:0, estoque_minimo:0, unidade:'un' };
+
+function ModalVisualizacao({ produto, onFechar, onEditar, podeEditar }) {
+  const critico = produto.estoque <= produto.estoque_minimo;
+
+  return (
+    <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4" onClick={onFechar}>
+      <div className="bg-white rounded-2xl w-full max-w-md shadow-2xl overflow-hidden" onClick={e => e.stopPropagation()}>
+        {/* Cabeçalho */}
+        <div className={`px-6 py-5 flex items-start justify-between ${critico ? 'bg-gradient-to-r from-orange-500 to-orange-600' : 'bg-gradient-to-r from-blue-600 to-blue-700'}`}>
+          <div className="flex items-center gap-3">
+            <div className="p-2 bg-white/20 rounded-xl">
+              <Package size={22} className="text-white"/>
+            </div>
+            <div>
+              <h2 className="text-white font-bold text-lg leading-tight">{produto.nome}</h2>
+              <div className="flex items-center gap-2 mt-0.5">
+                {produto.categoria && <span className="text-white/70 text-xs">{produto.categoria}</span>}
+              </div>
+            </div>
+          </div>
+          <button onClick={onFechar} className="text-white/70 hover:text-white transition-colors ml-4 mt-0.5">
+            <X size={20}/>
+          </button>
+        </div>
+
+        {/* Corpo */}
+        <div className="p-6 space-y-4">
+          {/* Estoque em destaque */}
+          <div className={`flex items-center justify-between rounded-xl px-5 py-4 ${critico ? 'bg-orange-50 border border-orange-200' : 'bg-blue-50'}`}>
+            <div className={`flex items-center gap-2 ${critico ? 'text-orange-700' : 'text-blue-700'}`}>
+              {critico && <AlertTriangle size={17}/>}
+              <Layers size={18}/>
+              <span className="font-semibold text-sm">{critico ? 'Estoque crítico!' : 'Estoque disponível'}</span>
+            </div>
+            <div className="text-right">
+              <span className={`text-2xl font-bold ${critico ? 'text-orange-600' : 'text-blue-700'}`}>
+                {produto.estoque}
+              </span>
+              <span className={`text-sm ml-1 ${critico ? 'text-orange-500' : 'text-blue-500'}`}>{produto.unidade}</span>
+            </div>
+          </div>
+
+          {/* Grid de info */}
+          <div className="grid grid-cols-2 gap-3">
+            <div className="bg-slate-50 rounded-xl p-3">
+              <p className="text-xs text-slate-400 font-medium mb-1">Valor de Venda</p>
+              <p className="text-slate-800 font-bold text-base">{fmt.moeda(produto.preco_venda)}</p>
+            </div>
+            <div className="bg-slate-50 rounded-xl p-3">
+              <p className="text-xs text-slate-400 font-medium mb-1">Estoque mínimo</p>
+              <p className="text-slate-700 font-semibold">{produto.estoque_minimo} {produto.unidade}</p>
+            </div>
+            <div className="bg-slate-50 rounded-xl p-3 col-span-2">
+              <p className="text-xs text-slate-400 font-medium mb-1">Categoria</p>
+              <p className="text-slate-700 font-semibold text-sm">{produto.categoria || '—'}</p>
+            </div>
+          </div>
+
+          {produto.descricao && (
+            <div className="bg-slate-50 rounded-xl p-4">
+              <p className="text-xs text-slate-400 font-medium mb-2">Descrição</p>
+              <p className="text-slate-700 text-sm leading-relaxed">{produto.descricao}</p>
+            </div>
+          )}
+        </div>
+
+        {/* Rodapé */}
+        <div className="px-6 pb-5 flex gap-3">
+          <button onClick={onFechar} className="btn-secondary flex-1 justify-center">Fechar</button>
+          {podeEditar && onEditar && (
+            <button onClick={onEditar} className="btn-primary flex-1 justify-center">
+              <Edit size={14}/> Editar
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export default function Produtos() {
+  const { pode } = usePermissoes();
+  const { usuario } = useAuth();
+  const isAdmin = usuario?.perfil === 'admin';
+  const [modo, setModo] = useViewMode('produtos');
+  const [lista, setLista] = useState([]);
+  const [busca, setBusca] = useState('');
+  const [apenasEsgotados, setApenasEsgotados] = useState(false);
+  const [modal, setModal] = useState(false);
+  const [editando, setEditando] = useState(null);
+  const [form, setForm] = useState(EMPTY);
+  const [ajusteModal, setAjusteModal] = useState(null);
+  const [ajusteQtd, setAjusteQtd] = useState(0);
+  const [ajusteOp, setAjusteOp] = useState('add');
+  const [visualizando, setVisualizando] = useState(null);
+
+  function load() {
+    const params = new URLSearchParams();
+    if (busca) params.set('busca', busca);
+    if (apenasEsgotados) params.set('baixo_estoque', '1');
+    api.get(`/produtos?${params}`).then(r => setLista(r.data));
+  }
+
+  useEffect(() => { load(); }, [busca, apenasEsgotados]);
+
+  function abrirNovo() { setForm(EMPTY); setEditando(null); setModal(true); }
+  function abrirEditar(p) { setForm(p); setEditando(p.id); setModal(true); }
+
+  // Clicar na linha sempre abre o modal de informações (admin e técnico)
+  function handleRowClick(p) {
+    setVisualizando(p);
+  }
+
+  async function salvar(e) {
+    e.preventDefault();
+    try {
+      if (editando) await api.put(`/produtos/${editando}`, form);
+      else await api.post('/produtos', form);
+      setModal(false); load();
+    } catch (err) { alert(err.response?.data?.erro || 'Erro ao salvar o produto.'); }
+  }
+
+  async function excluir(id) {
+    if (!confirm('Excluir este produto?')) return;
+    await api.delete(`/produtos/${id}`); load();
+  }
+
+  async function ajustarEstoque() {
+    await api.patch(`/produtos/${ajusteModal}/estoque`, { quantidade: parseFloat(ajusteQtd), operacao: ajusteOp });
+    setAjusteModal(null); setAjusteQtd(0); load();
+  }
+
+  function upd(name) { return e => setForm(f => ({ ...f, [name]: e.target.value })); }
+
+  return (
+    <div className="space-y-5">
+      <div className="flex items-center justify-between">
+        <h1 className="text-xl font-bold text-slate-800">Peças & Estoque</h1>
+        {pode('produtos','criar') && <button onClick={abrirNovo} className="btn-primary"><Plus size={16}/> Novo Produto</button>}
+      </div>
+
+      <div className="flex gap-3 flex-wrap items-stretch">
+        <div className="relative flex-1 min-w-48">
+          <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"/>
+          <input className="input-field pl-9" placeholder="Buscar produto..." value={busca} onChange={e => setBusca(e.target.value)}/>
+        </div>
+        <button onClick={() => setApenasEsgotados(v => !v)} className={`btn-secondary ${apenasEsgotados ? 'border-orange-400 text-orange-600' : ''}`}>
+          <AlertTriangle size={15}/> {apenasEsgotados ? 'Todos' : 'Estoque crítico'}
+        </button>
+        <ViewToggle modo={modo} onChange={setModo}/>
+      </div>
+
+      {lista.length === 0 ? (
+        <div className="card text-center py-12"><Package size={40} className="text-slate-300 mx-auto mb-3"/><p className="text-slate-400">Nenhum produto encontrado.</p></div>
+      ) : modo === 'blocos' ? (
+        /* ── MODO BLOCOS ─────────────────────────────────────────── */
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+          {lista.map(p => {
+            const critico = p.estoque <= p.estoque_minimo;
+            return (
+              <div
+                key={p.id}
+                onClick={() => handleRowClick(p)}
+                className={`card flex flex-col gap-3 overflow-hidden min-w-0 cursor-pointer hover:shadow-md transition-all ${critico ? 'border-orange-300 bg-orange-50/40 hover:border-orange-400' : 'hover:border-blue-300'}`}
+                title="Clique para ver detalhes"
+              >
+                <div className="flex items-start gap-3 min-w-0">
+                  <div className={`p-2 rounded-xl flex-shrink-0 ${critico ? 'bg-orange-100' : 'bg-blue-50'}`}>
+                    <Package size={18} className={critico ? 'text-orange-600' : 'text-blue-600'}/>
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="font-semibold text-slate-700 break-words">{p.nome}</p>
+                    {p.categoria && <p className="text-xs text-slate-400 truncate">{p.categoria}</p>}
+                  </div>
+                </div>
+
+                <div className={`flex items-center justify-between rounded-lg px-3 py-2 ${critico ? 'bg-orange-100/60' : 'bg-slate-50'}`}>
+                  <span className={`text-xs font-medium flex items-center gap-1 ${critico ? 'text-orange-700' : 'text-slate-500'}`}>
+                    {critico && <AlertTriangle size={12}/>} Estoque
+                  </span>
+                  <span className={`font-bold text-lg ${critico ? 'text-orange-600' : 'text-slate-700'}`}>{p.estoque} <span className="text-xs font-normal">{p.unidade}</span></span>
+                </div>
+
+                <div className="flex items-end justify-between gap-2">
+                  <div>
+                    <p className="text-xs text-slate-400">Vl. Venda</p>
+                    <p className="font-bold text-blue-700">{fmt.moeda(p.preco_venda)}</p>
+                  </div>
+                  {isAdmin && (
+                    <div className="text-right">
+                      <p className="text-xs text-slate-400">Vl. Custo</p>
+                      <p className="text-sm text-slate-600">{fmt.moeda(p.preco_custo)}</p>
+                    </div>
+                  )}
+                </div>
+
+                <div className="flex items-center justify-end gap-1 pt-2 border-t border-slate-100 mt-auto">
+                  {pode('produtos','editar') && <button onClick={e => { e.stopPropagation(); setAjusteModal(p.id); setAjusteQtd(0); setAjusteOp('add'); }} className="text-xs text-blue-600 hover:underline px-1" title="Ajustar estoque">ajustar</button>}
+                  {pode('produtos','editar')  && <button onClick={e => { e.stopPropagation(); abrirEditar(p); }} className="p-1.5 hover:bg-blue-50 rounded text-blue-600" title="Editar"><Edit size={14}/></button>}
+                  {pode('produtos','excluir') && <button onClick={e => { e.stopPropagation(); excluir(p.id); }} className="p-1.5 hover:bg-red-50 rounded text-red-500" title="Excluir"><Trash2 size={14}/></button>}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      ) : (
+        /* ── MODO LISTA ──────────────────────────────────────────── */
+        <div className="card p-0 overflow-hidden">
+          <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead className="bg-slate-50 border-b border-slate-200">
+                  <tr>
+                    <th className="text-left px-4 py-3 font-semibold text-slate-600">Produto</th>
+
+                    <th className="text-left px-4 py-3 font-semibold text-slate-600 hidden lg:table-cell">Categoria</th>
+                    <th className="text-right px-4 py-3 font-semibold text-slate-600">Estoque</th>
+                    <th className="text-right px-4 py-3 font-semibold text-slate-600 hidden sm:table-cell">Vl. Custo</th>
+                    <th className="text-right px-4 py-3 font-semibold text-slate-600">Vl. Venda</th>
+                    <th className="px-4 py-3"></th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {lista.map(p => (
+                    <tr
+                      key={p.id}
+                      onClick={() => handleRowClick(p)}
+                      className={`cursor-pointer hover:bg-blue-50 transition-colors ${p.estoque <= p.estoque_minimo ? 'bg-orange-50/50' : ''}`}
+                      title="Clique para ver detalhes"
+                    >
+                      <td className="px-4 py-3">
+                        <p className="font-medium text-slate-700">{p.nome}</p>
+                        {p.descricao && <p className="text-xs text-slate-400">{p.descricao}</p>}
+                      </td>
+
+                      <td className="px-4 py-3 text-slate-500 hidden lg:table-cell">{p.categoria || '—'}</td>
+                      <td className="px-4 py-3 text-right">
+                        <div className="flex items-center justify-end gap-1">
+                          {p.estoque <= p.estoque_minimo && <AlertTriangle size={12} className="text-orange-500"/>}
+                          <span className={`font-bold ${p.estoque <= p.estoque_minimo ? 'text-orange-600' : 'text-slate-700'}`}>{p.estoque} {p.unidade}</span>
+                        </div>
+                        {pode('produtos','editar') && <button onClick={e => { e.stopPropagation(); setAjusteModal(p.id); setAjusteQtd(0); setAjusteOp('add'); }} className="text-xs text-blue-600 hover:underline">ajustar</button>}
+                      </td>
+                      <td className="px-4 py-3 text-right text-slate-500 hidden sm:table-cell">{fmt.moeda(p.preco_custo)}</td>
+                      <td className="px-4 py-3 text-right font-semibold text-slate-700">{fmt.moeda(p.preco_venda)}</td>
+                      <td className="px-4 py-3">
+                        <div className="flex gap-1 justify-end">
+                          {pode('produtos','editar')  && <button onClick={e => { e.stopPropagation(); abrirEditar(p); }} className="p-1.5 hover:bg-blue-50 rounded text-blue-600"><Edit size={15}/></button>}
+                          {pode('produtos','excluir') && <button onClick={e => { e.stopPropagation(); excluir(p.id); }} className="p-1.5 hover:bg-red-50 rounded text-red-500"><Trash2 size={15}/></button>}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+          </div>
+        </div>
+      )}
+
+      {/* Modal visualização (todos os usuários) */}
+      {visualizando && (
+        <ModalVisualizacao
+          produto={visualizando}
+          onFechar={() => setVisualizando(null)}
+          podeEditar={isAdmin && pode('produtos','editar')}
+          onEditar={() => { const p = visualizando; setVisualizando(null); abrirEditar(p); }}
+        />
+      )}
+
+      {/* Modal edição (admin) */}
+      {modal && (
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-start justify-center p-4 overflow-y-auto">
+          <div className="bg-white rounded-2xl w-full max-w-lg my-8 shadow-2xl">
+            <div className="flex items-center justify-between px-6 py-4 border-b">
+              <h2 className="font-bold text-slate-800">{editando ? 'Editar Produto' : 'Novo Produto'}</h2>
+              <button onClick={() => setModal(false)} className="text-slate-400 hover:text-slate-600 text-2xl leading-none">×</button>
+            </div>
+            <form onSubmit={salvar} className="p-6">
+              <div className="grid sm:grid-cols-2 gap-4">
+                <div className="sm:col-span-2">
+                  <label className="label">Nome *</label>
+                  <input required className="input-field" value={form.nome||''} onChange={upd('nome')}/>
+                </div>
+                <Field label="Categoria"           value={form.categoria}      onChange={upd('categoria')} />
+                <Field label="Preço de Custo (R$)" value={form.preco_custo}    onChange={upd('preco_custo')} type="number" />
+                <Field label="Preço de Venda (R$)" value={form.preco_venda}    onChange={upd('preco_venda')} type="number" />
+                <Field label="Estoque atual"        value={form.estoque}        onChange={upd('estoque')} type="number" />
+                <Field label="Estoque mínimo"       value={form.estoque_minimo} onChange={upd('estoque_minimo')} type="number" />
+                <SelectField label="Unidade" value={form.unidade||'un'} onChange={upd('unidade')}
+                  options={['un','pc','kg','m','L','cx']}/>
+                {editando && (
+                  <SelectField label="Status" value={form.ativo ?? 1} onChange={upd('ativo')}
+                    options={[{value:1,label:'Ativo'},{value:0,label:'Inativo'}]}/>
+                )}
+                <Field label="Descrição" value={form.descricao} onChange={upd('descricao')} rows={2} span={2}/>
+              </div>
+              <div className="flex justify-end gap-3 mt-6">
+                <button type="button" onClick={() => setModal(false)} className="btn-secondary">Cancelar</button>
+                <button type="submit" className="btn-primary">Salvar</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal ajuste estoque */}
+      {ajusteModal && (
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl w-full max-w-sm shadow-2xl p-6 space-y-4">
+            <h2 className="font-bold text-slate-800">Ajustar Estoque</h2>
+            <SelectField label="Operação" value={ajusteOp} onChange={e => setAjusteOp(e.target.value)}
+              options={[{value:'add',label:'Entrada (adicionar)'},{value:'sub',label:'Saída (subtrair)'},{value:'set',label:'Definir quantidade'}]}/>
+            <div>
+              <label className="label">Quantidade</label>
+              <input type="number" min="0" className="input-field" value={ajusteQtd} onChange={e => setAjusteQtd(e.target.value)}/>
+            </div>
+            <div className="flex gap-3 justify-end">
+              <button onClick={() => setAjusteModal(null)} className="btn-secondary">Cancelar</button>
+              <button onClick={ajustarEstoque} className="btn-primary">Confirmar</button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
