@@ -19,10 +19,9 @@ export default function SeloVersao() {
   return (
     <div
       style={{
-        position: 'fixed', bottom: 6, right: 8, zIndex: 9999, pointerEvents: 'none',
-        display: 'flex', alignItems: 'center', gap: 6,
-        background: e.cor, color: '#fff', font: '600 11px system-ui, sans-serif',
-        padding: '4px 9px', borderRadius: 999, opacity: 0.95,
+        display: 'inline-flex', alignItems: 'center', gap: 6,
+        background: e.cor, color: '#fff', font: '600 10px system-ui, sans-serif',
+        padding: '2px 8px', borderRadius: 999, opacity: 0.95,
         boxShadow: e.pulsa ? undefined : '0 1px 3px rgba(0,0,0,.2)',
         animation: e.pulsa ? 'selo-pulso 2s ease-in-out infinite' : 'none',
       }}

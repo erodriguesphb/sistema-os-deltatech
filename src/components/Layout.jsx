@@ -17,6 +17,7 @@ import { usePermissoes } from '../context/PermissoesContext';
 import { abrirWhatsAppLembrete, tipoTemplatePorSituacao } from '../utils/whatsapp';
 import LembreteCupomModal from './LembreteCupomModal';
 import IndicadorSync from './IndicadorSync';
+import SeloVersao from './SeloVersao';
 
 /* ─── Sino de Cobranças ──────────────────────────────────── */
 function SinoCobrancas({ empresa }) {
@@ -448,6 +449,7 @@ export default function Layout() {
           <div>
             <p className="text-white font-bold text-base leading-tight tracking-wide">{nomeExibicao}</p>
             <p className="text-white/50 text-xs mt-0.5" style={{ marginLeft: '11px' }}>{segmento}</p>
+            <div style={{ marginLeft: '11px', marginTop: '5px' }}><SeloVersao /></div>
           </div>
         </div>
       </div>
