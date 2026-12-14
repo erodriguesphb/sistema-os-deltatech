@@ -2,10 +2,12 @@
 import { useEffect, useState } from 'react';
 import { Link2, Copy, Check, MessageCircle, ExternalLink, AlertTriangle } from 'lucide-react';
 import { linkDaOS, estadoLink } from '../servidor/linkStatus';
+import { useEmpresa } from '../context/EmpresaContext';
 
 export default function LinkAcompanhamento({ os }) {
   const [info, setInfo] = useState(null);
   const [copiado, setCopiado] = useState(false);
+  const ctxEmpresa = useEmpresa();
 
   useEffect(() => {
     let vivo = true;
@@ -32,7 +34,17 @@ export default function LinkAcompanhamento({ os }) {
 
   const primeiro = String(os.cliente_nome || '').trim().split(' ')[0];
   const equip = [os.equip_tipo, os.equip_marca, os.equip_modelo].filter(Boolean).join(' ');
-  const msg = `Olá${primeiro ? `, ${primeiro}` : ''}! Acompanhe o andamento ${equip ? `do seu ${equip} ` : ''}(${os.numero}) por este link:\n${info.url}`;
+  const emp = ctxEmpresa?.empresa || ctxEmpresa || {};
+  const loja = String(emp.nome_fantasia || emp.nome_sistema || emp.razao_social || 'DELTATECHPHB').trim();
+  const segmento = String(emp.segmento || 'Assistência Técnica').trim();
+  const msg = [
+    `Olá${primeiro ? `, ${primeiro}` : ''}! Aqui é da *${loja} ${segmento}* 🔧`,
+    '',
+    `Acompanhe o andamento ${equip ? `do seu *${equip}* ` : ''}(*${os.numero}*) pelo nosso link oficial:`,
+    info.url,
+    '',
+    'Qualquer dúvida, é só responder esta mensagem.',
+  ].join('\n');
   let tel = String(os.cliente_telefone || '').replace(/\D/g, '');
   if (tel && tel.length <= 11) tel = '55' + tel;
   const zap = tel ? `https://wa.me/${tel}?text=${encodeURIComponent(msg)}` : null;
