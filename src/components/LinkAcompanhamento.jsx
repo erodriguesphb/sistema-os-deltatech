@@ -38,7 +38,7 @@ export default function LinkAcompanhamento({ os }) {
   const loja = String(emp.nome_fantasia || emp.nome_sistema || emp.razao_social || 'DELTATECHPHB').trim();
   const segmento = String(emp.segmento || 'Assistência Técnica').trim();
   const msg = [
-    `Olá${primeiro ? `, ${primeiro}` : ''}! Aqui é da *${loja} ${segmento}* 🔧`,
+    `Olá${primeiro ? `, ${primeiro}` : ''}! Aqui é da *${loja} ${segmento}*.`,
     '',
     `Acompanhe o andamento ${equip ? `do seu *${equip}* ` : ''}(*${os.numero}*) pelo nosso link oficial:`,
     info.url,
