@@ -18,20 +18,6 @@ import { abrirWhatsAppLembrete, tipoTemplatePorSituacao } from '../utils/whatsap
 import LembreteCupomModal from './LembreteCupomModal';
 import IndicadorSync from './IndicadorSync';
 
-// Foto (ou inicial) e nome de quem fez login, no topo da tela
-function UsuarioTopo({ comNome = false }) {
-  const { usuario } = useAuth();
-  if (!usuario) return null;
-  return (
-    <span className="flex items-center gap-2 pl-1" title={`Logado como ${usuario.nome}`}>
-      {usuario.foto
-        ? <img src={urlUpload('avatares', usuario.foto)} alt={usuario.nome} className="w-7 h-7 rounded-full object-cover ring-2 ring-blue-500/40" />
-        : <span className="w-7 h-7 rounded-full flex items-center justify-center text-white font-bold text-xs" style={{ backgroundColor: 'var(--accent)' }}>{usuario.nome?.[0]?.toUpperCase()}</span>}
-      {comNome && <span className="text-sm font-medium text-slate-700 max-w-[10rem] truncate">{usuario.nome}</span>}
-    </span>
-  );
-}
-
 /* ─── Sino de Cobranças ──────────────────────────────────── */
 function SinoCobrancas({ empresa }) {
   const [aberto, setAberto] = useState(false);
@@ -628,7 +614,6 @@ export default function Layout() {
             >
               <Palette size={18} />
             </button>
-            <UsuarioTopo />
           </div>
         </header>
 
@@ -644,7 +629,6 @@ export default function Layout() {
               <Link to="/ordens/nova" className="btn-primary py-1.5"><Plus size={16} /> Nova OS</Link>
             )}
             <SinoCobrancas empresa={empresa} />
-            <UsuarioTopo comNome />
           </div>
         </header>
 
