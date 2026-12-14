@@ -3,7 +3,7 @@ import { X, CalendarClock, AlertTriangle, Check } from 'lucide-react';
 import api, { fmt } from '../utils/api';
 
 // Visível só para admin e para o Eduardo Rodrigues (o backend faz a mesma checagem)
-const EMAILS_LIBERADOS = ['erodrigues@deltatechphb.com'];
+const EMAILS_LIBERADOS = []; // Lembretes de contas: só o Administrador
 export function podeVerLembretesContas(usuario) {
   return usuario?.perfil === 'admin' || EMAILS_LIBERADOS.includes(String(usuario?.email || '').toLowerCase());
 }
