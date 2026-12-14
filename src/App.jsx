@@ -21,6 +21,7 @@ import MensagensWhatsApp from './pages/MensagensWhatsApp';
 import Cupons from './pages/Cupons';
 import Sincronizacao from './pages/Sincronizacao';
 import { conectado } from './servidor/sincronizar';
+import SeloVersao from './components/SeloVersao';
 
 function RotaProtegida({ children }) {
   const { usuario, carregando: authCarregando } = useAuth();
@@ -61,6 +62,7 @@ export default function App() {
     <AuthProvider>
       <EmpresaProvider>
         <PermissoesProvider>
+          <SeloVersao />
           <HashRouter>
             <Routes>
               <Route path="/login" element={<Login />} />
