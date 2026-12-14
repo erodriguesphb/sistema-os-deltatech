@@ -7,3 +7,6 @@ dist/
 *.db
 *.db-*
 dados/
+
+# Conferência da migração (dados reais, nunca enviar)
+.migracao/

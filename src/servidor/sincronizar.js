@@ -378,6 +378,16 @@ export async function conectar(token) {
   await sincronizar('conectou');
   if (estado.situacao === 'erro') throw new Error(estado.erro);
 }
+// Troca os dados deste aparelho pelos que estão no GitHub (mantém a chave).
+// Com a base esquecida, a rodada trata como "primeira vez": o GitHub vale.
+export async function receberTudo() {
+  if (!conectado()) throw new Error('Este aparelho não está conectado.');
+  if (rodando) await rodando;
+  await esquecerBase();
+  sujo = false;
+  await sincronizar('receber_tudo');
+  if (estado.situacao === 'erro') throw new Error(estado.erro);
+}
 export async function desconectar() {
   localStorage.removeItem(CHAVE_TOKEN);
   await esquecerBase();

@@ -4,6 +4,8 @@
 //  são registradas aqui e atendidas sem rede, direto no aparelho.
 // ============================================================
 
+import db from "./banco.js";
+
 // ── Router (imita express.Router) ───────────────────────────
 export function Router() {
   const rotas = [];      // { metodo, partes, handlers }
@@ -94,7 +96,14 @@ async function executar(cadeia, { metodo, params, query, corpo }) {
 }
 
 // ── Usuário: versão GitHub tem um só (Eduardo Rodrigues, admin) ──
-let usuarioFn = () => ({ id: 1, nome: 'Eduardo Rodrigues', perfil: 'admin', email: '' });
+// Usa o usuário admin ativo do banco (nos dados reais é o id 3), para as OS novas saírem no nome dele.
+let usuarioFn = () => {
+  try {
+    const u = db.prepare("SELECT id, nome, perfil, email FROM usuarios WHERE perfil = 'admin' AND ativo = 1 ORDER BY id LIMIT 1").get();
+    if (u) return u;
+  } catch { /* banco ainda abrindo */ }
+  return { id: 1, nome: 'Eduardo Rodrigues', perfil: 'admin', email: '' };
+};
 export function definirUsuario(fn) { usuarioFn = fn; }
 function usuarioAtual() { return usuarioFn(); }
 

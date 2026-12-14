@@ -1,7 +1,7 @@
 // Tela de Sincronização: ligar este aparelho ao repositório privado de dados no GitHub
 import { useEffect, useState } from 'react';
-import { Cloud, CloudOff, RefreshCw, KeyRound, LogOut, ExternalLink } from 'lucide-react';
-import { aoMudarEstado, conectar, desconectar, sincronizar, conectado, REPO } from '../servidor/sincronizar';
+import { Cloud, CloudOff, RefreshCw, KeyRound, LogOut, ExternalLink, Download } from 'lucide-react';
+import { aoMudarEstado, conectar, desconectar, sincronizar, receberTudo, conectado, REPO } from '../servidor/sincronizar';
 
 const TEXTO = {
   desligado: 'Este aparelho ainda não está ligado ao GitHub. Os dados ficam só aqui.',
@@ -25,6 +25,16 @@ export default function Sincronizacao() {
       await conectar(chave);
       setChave('');
       setMsg({ ok: true, texto: 'Aparelho conectado! A partir de agora os dados sincronizam sozinhos.' });
+    } catch (e) {
+      setMsg({ ok: false, texto: e.message });
+    } finally { setOcupado(false); }
+  }
+  async function baixarTudo() {
+    if (!confirm('Trocar os dados deste aparelho pelos que estão no GitHub?\n\nUse só se este aparelho estiver com dados errados. O que ainda não foi enviado daqui é perdido.')) return;
+    setOcupado(true); setMsg(null);
+    try {
+      await receberTudo();
+      setMsg({ ok: true, texto: 'Pronto! Este aparelho agora tem exatamente os dados do GitHub.' });
     } catch (e) {
       setMsg({ ok: false, texto: e.message });
     } finally { setOcupado(false); }
@@ -56,6 +66,9 @@ export default function Sincronizacao() {
             <a className="btn-secondary" href={`https://github.com/${REPO.dono}/${REPO.nome}/commits/${REPO.ramo}`} target="_blank" rel="noreferrer">
               <ExternalLink size={16} /> Ver histórico (backup)
             </a>
+            <button className="btn-secondary" onClick={baixarTudo} disabled={ocupado || st.situacao === 'sincronizando'}>
+              <Download size={16} /> Baixar tudo de novo do GitHub
+            </button>
             <button className="btn-secondary" onClick={desligar}><LogOut size={16} /> Desconectar</button>
           </div>
         )}
