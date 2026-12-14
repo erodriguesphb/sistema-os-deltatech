@@ -247,7 +247,7 @@ router.post('/', exigirPermissao('ordens','criar'), (req, res) => {
   const result = db.prepare(`
     INSERT INTO ordens_servico (numero, cliente_id, equipamento_id, tecnico_id, criado_por_id, problema_descrito, data_previsao, observacoes)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-  `).run(numero, cliente_id, equipId, tecnico_id || req.usuario.id, criado_por_id || req.usuario.id, problema_descrito, data_previsao, observacoes);
+  `).run(numero, cliente_id, equipId, tecnico_id || criado_por_id || req.usuario.id, criado_por_id || req.usuario.id, problema_descrito, data_previsao, observacoes);
 
   // 1ª etapa do histórico começa na entrada da OS
   db.prepare(`

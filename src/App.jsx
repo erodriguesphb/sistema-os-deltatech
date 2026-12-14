@@ -21,6 +21,7 @@ import DadosEmpresa from './pages/DadosEmpresa';
 import MensagensWhatsApp from './pages/MensagensWhatsApp';
 import Cupons from './pages/Cupons';
 import Sincronizacao from './pages/Sincronizacao';
+import { conectado } from './servidor/sincronizar';
 
 function RotaProtegida({ children }) {
   const { usuario, carregando: authCarregando } = useAuth();
@@ -64,6 +65,12 @@ export default function App() {
           <HashRouter>
             <Routes>
               <Route path="/login" element={<Login />} />
+              {/* Aparelho novo (sem dados ainda): conecta ao GitHub antes do login */}
+              <Route path="/conectar" element={conectado() ? <Navigate to="/login" replace /> : (
+                <div className="min-h-screen bg-slate-50 p-4 sm:p-8"><div className="max-w-2xl mx-auto space-y-4">
+                  <a href="#/login" className="text-sm text-blue-700 underline">← Voltar para o login</a>
+                  <Sincronizacao />
+                </div></div>)} />
               <Route path="/" element={<RotaProtegida><Layout /></RotaProtegida>}>
                 <Route index element={<Dashboard />} />
                 <Route path="clientes" element={<Clientes />} />
@@ -78,7 +85,7 @@ export default function App() {
                 <Route path="backup"         element={<RotaAdmin><Backup /></RotaAdmin>} />
                 <Route path="usuarios"       element={<RotaAdmin><Usuarios /></RotaAdmin>} />
                 <Route path="permissoes"     element={<RotaAdmin><Permissoes /></RotaAdmin>} />
-                <Route path="sincronizacao" element={<Sincronizacao />} />
+                <Route path="sincronizacao" element={<RotaAdmin><Sincronizacao /></RotaAdmin>} />
                 <Route path="dados-empresa"  element={<RotaAdmin><DadosEmpresa /></RotaAdmin>} />
                 <Route path="mensagens-whatsapp" element={<RotaAdmin><MensagensWhatsApp /></RotaAdmin>} />
               </Route>

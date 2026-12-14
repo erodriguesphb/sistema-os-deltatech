@@ -4,11 +4,16 @@
 //  - Etapa 1: alguns clientes e OS INVENTADOS, só para testar as telas.
 //    Na Etapa 4 eles são trocados pelos dados de verdade do sistema antigo.
 // ============================================================
+import bcrypt from 'bcryptjs';
+
 export function semear(db) {
   const ins = (sql, ...p) => db.prepare(sql).run(...p).lastInsertRowid;
 
-  // Usuário principal (sem senha nesta versão)
-  ins("INSERT INTO usuarios (id, nome, email, senha, perfil) VALUES (1, 'Eduardo Rodrigues', 'eduardo@local', '', 'admin')");
+  // Usuários de TESTE (só valem antes de conectar ao GitHub; os dados reais trazem os usuários de verdade).
+  // Senhas de teste: admin@local / admin  ·  eduardo@local / 1234  ·  mariana@local / 1234
+  ins("INSERT INTO usuarios (id, nome, email, senha, perfil) VALUES (1, 'Administrador', 'admin@local', ?, 'admin')", bcrypt.hashSync('admin', 10));
+  ins("INSERT INTO usuarios (id, nome, email, senha, perfil) VALUES (2, 'Eduardo Rodrigues', 'eduardo@local', ?, 'tecnico')", bcrypt.hashSync('1234', 10));
+  ins("INSERT INTO usuarios (id, nome, email, senha, perfil) VALUES (3, 'Mariana Araujo', 'mariana@local', ?, 'tecnico')", bcrypt.hashSync('1234', 10));
 
   ins("INSERT INTO configuracoes (chave, valor) VALUES ('dados_empresa', ?)", JSON.stringify({
     nome_fantasia: 'DELTATECHPHB', razao_social: 'DELTATECHPHB', segmento: 'Assistência Técnica', nome_sistema: '',

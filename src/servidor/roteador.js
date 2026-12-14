@@ -95,14 +95,16 @@ async function executar(cadeia, { metodo, params, query, corpo }) {
   });
 }
 
-// ── Usuário: versão GitHub tem um só (Eduardo Rodrigues, admin) ──
-// Usa o usuário admin ativo do banco (nos dados reais é o id 3), para as OS novas saírem no nome dele.
+// ── Usuário: quem fez login neste aparelho ──
+// A sessão (id do usuário) fica no sessionStorage: fechou o sistema, pede login de novo.
+// O perfil é lido do banco a cada chamada: usuário desativado perde o acesso na hora.
+export const CHAVE_SESSAO = 'deltatech_usuario';
 let usuarioFn = () => {
   try {
-    const u = db.prepare("SELECT id, nome, perfil, email FROM usuarios WHERE perfil = 'admin' AND ativo = 1 ORDER BY id LIMIT 1").get();
-    if (u) return u;
-  } catch { /* banco ainda abrindo */ }
-  return { id: 1, nome: 'Eduardo Rodrigues', perfil: 'admin', email: '' };
+    const s = JSON.parse(sessionStorage.getItem(CHAVE_SESSAO) || 'null');
+    if (!s?.id) return null;
+    return db.prepare('SELECT id, nome, perfil, email FROM usuarios WHERE id = ? AND ativo = 1').get(s.id) || null;
+  } catch { return null; }
 };
 export function definirUsuario(fn) { usuarioFn = fn; }
 function usuarioAtual() { return usuarioFn(); }

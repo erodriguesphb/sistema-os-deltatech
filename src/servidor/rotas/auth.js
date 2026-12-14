@@ -1,4 +1,5 @@
 import db from '../banco.js';
+import bcrypt from 'bcryptjs';
 import { Router, multer, path, fs, __dirname } from '../roteador.js';
 import { autenticar, apenasAdmin } from '../middleware.js';
 
@@ -32,9 +33,12 @@ function adminOuProprio(req, res, next) {
 
 // ── POST /api/auth/login ──────────────────────────────────────
 router.post('/login', (req, res) => {
-  // Versão GitHub: sem senha. Entra sempre o usuário principal (Eduardo Rodrigues, admin).
-  const usuario = db.prepare("SELECT * FROM usuarios WHERE perfil = 'admin' AND ativo = 1 ORDER BY id LIMIT 1").get();
-  if (!usuario) return res.status(401).json({ erro: 'Usuário principal não encontrado.' });
+  const { email, senha } = req.body;
+  if (!email || !senha) return res.status(400).json({ erro: 'Email e senha são obrigatórios.' });
+
+  const usuario = db.prepare('SELECT * FROM usuarios WHERE lower(email) = lower(?) AND ativo = 1').get(String(email).trim());
+  if (!usuario || !usuario.senha) return res.status(401).json({ erro: 'Credenciais inválidas.' });
+  if (!bcrypt.compareSync(senha, usuario.senha)) return res.status(401).json({ erro: 'Credenciais inválidas.' });
 
   res.json({
     token: 'local',
@@ -58,7 +62,8 @@ router.get('/me', autenticar, (req, res) => {
 // Acessível a qualquer usuário autenticado (para popular dropdowns de técnico)
 router.get('/tecnicos', autenticar, (req, res) => {
   const tecnicos = db.prepare(
-    "SELECT id, nome, perfil, foto FROM usuarios WHERE ativo = 1 ORDER BY nome"
+    // Versão GitHub: só os técnicos (Eduardo e Mariana) aparecem nas listas de técnico / "Aberta por"
+    "SELECT id, nome, perfil, foto FROM usuarios WHERE ativo = 1 AND perfil = 'tecnico' ORDER BY nome"
   ).all();
   res.json(tecnicos);
 });
@@ -77,7 +82,7 @@ router.post('/usuarios', autenticar, apenasAdmin, (req, res) => {
   const existe = db.prepare('SELECT id FROM usuarios WHERE email = ?').get(email);
   if (existe) return res.status(409).json({ erro: 'Email já cadastrado.' });
 
-  const senhaHash = '' /* versão GitHub: sem senha */;
+  const senhaHash = bcrypt.hashSync(senha, 10);
   const result = db.prepare('INSERT INTO usuarios (nome, email, senha, perfil) VALUES (?, ?, ?, ?)').run(nome, email, senhaHash, perfil || 'tecnico');
   res.status(201).json({ id: result.lastInsertRowid, mensagem: 'Usuário criado com sucesso.' });
 });
@@ -88,7 +93,7 @@ router.put('/usuarios/:id', autenticar, apenasAdmin, (req, res) => {
   const { id } = req.params;
 
   if (senha) {
-    const senhaHash = '' /* versão GitHub: sem senha */;
+    const senhaHash = bcrypt.hashSync(senha, 10);
     db.prepare('UPDATE usuarios SET nome=?, email=?, senha=?, perfil=?, ativo=? WHERE id=?').run(nome, email, senhaHash, perfil, ativo ?? 1, id);
   } else {
     db.prepare('UPDATE usuarios SET nome=?, email=?, perfil=?, ativo=? WHERE id=?').run(nome, email, perfil, ativo ?? 1, id);

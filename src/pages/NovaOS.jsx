@@ -111,12 +111,13 @@ export default function NovaOS() {
     setCarrosselIdx(i => (i + 1) % fotosSelecionadas.length);
   }
 
-  // "Aberta por": técnicos ativos (Eduardo Rodrigues e Mariana Araujo). Começa no Eduardo.
+  // "Aberta por": técnicos ativos (Eduardo e Mariana). Começa em quem fez login (admin → Eduardo).
   const [tecnicos, setTecnicos] = useState([]);
   useEffect(() => {
     api.get('/auth/tecnicos').then(r => {
       setTecnicos(r.data);
-      const edu = r.data.find(t => t.nome === 'Eduardo Rodrigues') || r.data[0];
+      const eu = JSON.parse(sessionStorage.getItem('deltatech_usuario') || 'null');
+      const edu = r.data.find(t => t.id === eu?.id) || r.data.find(t => t.nome === 'Eduardo Rodrigues') || r.data[0];
       if (edu) setForm(f => f.criado_por_id ? f : { ...f, criado_por_id: edu.id });
     }).catch(() => {});
   }, []);

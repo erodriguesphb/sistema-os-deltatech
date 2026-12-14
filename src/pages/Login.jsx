@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, Link } from 'react-router-dom';
+import { conectado } from '../servidor/sincronizar';
 import { useAuth } from '../context/AuthContext';
 import { useEmpresa } from '../context/EmpresaContext';
-import { Eye, EyeOff, LogIn } from 'lucide-react';
+import { Eye, EyeOff, LogIn, Cloud } from 'lucide-react';
 
 function LogoEmpresa({ src, size = 110 }) {
   if (src) {
@@ -128,6 +129,11 @@ export default function Login() {
               }
             </button>
           </form>
+          {!conectado() && (
+            <Link to="/conectar" className="mt-6 flex items-center justify-center gap-2 text-sm text-blue-200 hover:text-white underline underline-offset-4">
+              <Cloud size={16}/> Aparelho novo? Conectar ao GitHub para receber os dados
+            </Link>
+          )}
         </div>
       </div>
     </div>

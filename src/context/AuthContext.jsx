@@ -13,12 +13,16 @@ export function AuthProvider({ children }) {
   const [usuario, setUsuario] = useState(null);
   const [carregando, setCarregando] = useState(true);
 
-  // Versão GitHub: sem tela de login. Entra direto com o usuário principal
-  // (Eduardo Rodrigues). Quem protege os dados é o repositório privado do GitHub.
+  // Restaura a sessão desta aba (sessionStorage). Fechou o sistema → tela de login.
+  // Confere no banco se o usuário ainda existe e está ativo.
   useEffect(() => {
-    api.post('/auth/login', {})
-      .then(({ data }) => setUsuario(data.usuario))
-      .catch(e => console.error('Falha ao abrir o banco:', e))
+    localStorage.removeItem('deltatech_token');
+    localStorage.removeItem('deltatech_usuario');
+    const userData = storage.getItem(USUARIO_KEY);
+    if (!userData) { setCarregando(false); return; }
+    api.get('/auth/me')
+      .then(({ data }) => { if (data?.id) setUsuario({ ...JSON.parse(userData), ...data }); else logout(); })
+      .catch(() => logout())
       .finally(() => setCarregando(false));
   }, []);
 
