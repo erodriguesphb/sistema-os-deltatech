@@ -12,6 +12,7 @@ import LembreteCupomModal from '../components/LembreteCupomModal';
 import { Field, SelectField } from '../components/FormField';
 import GarantiaBadge from '../components/GarantiaBadge';
 import LinhaTempoStatus from '../components/LinhaTempoStatus';
+import LinkAcompanhamento from '../components/LinkAcompanhamento';
 import { normalizar } from '../utils/texto';
 import { abrirWhatsAppLembrete, tipoTemplatePorSituacao } from '../utils/whatsapp';
 import { calcularDescontoCupom } from '../utils/cupons';
@@ -865,6 +866,7 @@ export default function OSDetalhe() {
             {os.cliente_cpf_cnpj && <p className="text-sm text-slate-500">CPF/CNPJ: {os.cliente_cpf_cnpj}</p>}
             <Link to={`/clientes/${os.cliente_id}`} className="text-blue-600 text-xs hover:underline">Ver cliente →</Link>
           </div>
+          <LinkAcompanhamento os={os} />
           <div className="card space-y-3">
             <h2 className="font-semibold text-slate-700 border-b pb-2">Equipamento</h2>
             <div className="grid grid-cols-2 gap-3">

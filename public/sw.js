@@ -11,6 +11,8 @@ self.addEventListener("fetch", e => {
   if (req.method !== "GET") return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
+  // Página de status do cliente: sempre direto do site (não mistura com o sistema)
+  if (url.pathname.endsWith("/status.html")) return;
   if (req.mode === "navigate") {
     e.respondWith(
       fetch(req.url, { cache: "no-store", credentials: "same-origin" })
