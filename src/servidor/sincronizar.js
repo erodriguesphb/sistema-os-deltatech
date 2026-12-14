@@ -250,7 +250,8 @@ export function sincronizar(motivo = '') {
   if (!conectado()) { mudar({ situacao: 'desligado' }); return Promise.resolve(); }
   if (rodando) { sujo = sujo || motivo === 'gravou'; return rodando; }
   rodando = (async () => {
-    mudar({ situacao: 'sincronizando', erro: null });
+    // A conferência do relógio é silenciosa, para o aviso do topo não ficar piscando a cada 10 s
+    if (motivo !== 'relogio' || estado.situacao !== 'ok') mudar({ situacao: 'sincronizando', erro: null });
     try {
       await iniciarBanco();
       for (let tentativa = 0; tentativa < 4; tentativa++) {
@@ -364,7 +365,8 @@ export function iniciarSincronizacao() {
   if (!conectado()) { mudar({ situacao: 'desligado' }); return; }
   sincronizar('abriu');
   clearInterval(intervalo);
-  intervalo = setInterval(() => sincronizar('relogio'), 60 * 1000);
+  // Confere a cada 10 s se outro aparelho mandou algo (só com o sistema na tela)
+  intervalo = setInterval(() => { if (document.visibilityState === 'visible') sincronizar('relogio'); }, 10 * 1000);
 }
 
 export async function conectar(token) {

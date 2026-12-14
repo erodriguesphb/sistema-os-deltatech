@@ -18,6 +18,7 @@ import { abrirWhatsAppLembrete, tipoTemplatePorSituacao } from '../utils/whatsap
 import LembreteCupomModal from './LembreteCupomModal';
 import IndicadorSync from './IndicadorSync';
 import SeloVersao from './SeloVersao';
+import AtualizarSozinho from './AtualizarSozinho';
 
 /* ─── Sino de Cobranças ──────────────────────────────────── */
 function SinoCobrancas({ empresa }) {
@@ -630,6 +631,7 @@ export default function Layout() {
             <AlertasContas alertas={alertasContas} onAtualizado={d => setAlertasContas(d.alertas || [])} />
           )}
           <Outlet />
+          <AtualizarSozinho />
         </main>
       </div>
 

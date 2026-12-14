@@ -14,13 +14,7 @@ const VISUAL = {
 
 export default function IndicadorSync({ compacto = false }) {
   const [st, setSt] = useState({ situacao: 'desligado' });
-  const [aviso, setAviso] = useState(false);
   useEffect(() => aoMudarEstado(setSt), []);
-  useEffect(() => {
-    const f = () => setAviso(true);
-    window.addEventListener('dados-sincronizados', f);
-    return () => window.removeEventListener('dados-sincronizados', f);
-  }, []);
 
   const v = VISUAL[st.situacao] || VISUAL.desligado;
   const Icone = v.icone;
@@ -31,13 +25,6 @@ export default function IndicadorSync({ compacto = false }) {
         <Icone size={compacto ? 16 : 14} className={v.girar ? 'animate-spin' : ''} />
         {!compacto && <span>{v.texto}</span>}
       </Link>
-      {aviso && (
-        <div className="fixed bottom-10 left-1/2 -translate-x-1/2 z-[9998] bg-slate-900 text-white text-sm rounded-xl shadow-xl px-4 py-3 flex items-center gap-3">
-          <span>🔄 Chegaram dados novos de outro aparelho.</span>
-          <button className="bg-blue-600 hover:bg-blue-700 rounded-lg px-3 py-1 font-semibold" onClick={() => window.location.reload()}>Atualizar tela</button>
-          <button className="text-slate-300 hover:text-white" onClick={() => setAviso(false)}>✕</button>
-        </div>
-      )}
     </>
   );
 }
