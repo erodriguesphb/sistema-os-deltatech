@@ -305,7 +305,10 @@ export default function Dashboard() {
   // Pesquisa: número, cliente, telefone, aparelho, problema ou status (sem ligar para acentos)
   const semAcento = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
   const termos = semAcento(buscaOS).trim().split(/\s+/).filter(Boolean);
-  const osFiltradas = !termos.length ? ultimas_os : ultimas_os.filter(os => {
+  // Só um número (ex.: "37" ou "0037") → mostra a OS com esse número, se existir
+  const soNumero = termos.length === 1 && /^\d+$/.test(termos[0]);
+  const porNumero = soNumero ? ultimas_os.filter(os => Number(String(os.numero || '').split('-').pop()) === Number(termos[0])) : [];
+  const osFiltradas = porNumero.length ? porNumero : !termos.length ? ultimas_os : ultimas_os.filter(os => {
     const texto = semAcento([os.numero, os.cliente_nome, os.cliente_telefone, String(os.cliente_telefone || '').replace(/\D/g, ''), os.equip_tipo, os.equip_marca, os.equip_modelo, os.problema_descrito, STATUS_LABELS[os.status]].join(' '));
     return termos.every(t => texto.includes(t));
   });
