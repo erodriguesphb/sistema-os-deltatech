@@ -20,6 +20,7 @@ import Permissoes from './pages/Permissoes';
 import DadosEmpresa from './pages/DadosEmpresa';
 import MensagensWhatsApp from './pages/MensagensWhatsApp';
 import Cupons from './pages/Cupons';
+import Sincronizacao from './pages/Sincronizacao';
 
 function RotaProtegida({ children }) {
   const { usuario, carregando: authCarregando } = useAuth();
@@ -77,6 +78,7 @@ export default function App() {
                 <Route path="backup"         element={<RotaAdmin><Backup /></RotaAdmin>} />
                 <Route path="usuarios"       element={<RotaAdmin><Usuarios /></RotaAdmin>} />
                 <Route path="permissoes"     element={<RotaAdmin><Permissoes /></RotaAdmin>} />
+                <Route path="sincronizacao" element={<Sincronizacao />} />
                 <Route path="dados-empresa"  element={<RotaAdmin><DadosEmpresa /></RotaAdmin>} />
                 <Route path="mensagens-whatsapp" element={<RotaAdmin><MensagensWhatsApp /></RotaAdmin>} />
               </Route>

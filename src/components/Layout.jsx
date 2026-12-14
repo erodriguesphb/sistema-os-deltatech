@@ -7,6 +7,7 @@ import api, { urlUpload } from '../utils/api';
 import PainelPersonalizacao from './PainelPersonalizacao';
 import { PainelLembretesContas, AlertasContas, podeVerLembretesContas } from './LembretesContas';
 import {
+  Cloud,
   LayoutDashboard, Users, ClipboardList, Wrench, Package,
   BarChart2, LogOut, Menu, X, UserCog, ShieldCheck, DatabaseBackup,
   Building2, Palette, Bell, MessageCircle, MessageSquare, ImagePlus, CalendarClock, TicketPercent, Cake, Gift, Plus, Clock,
@@ -15,6 +16,7 @@ import { enviarWhatsApp } from '../utils/cupons';
 import { usePermissoes } from '../context/PermissoesContext';
 import { abrirWhatsAppLembrete, tipoTemplatePorSituacao } from '../utils/whatsapp';
 import LembreteCupomModal from './LembreteCupomModal';
+import IndicadorSync from './IndicadorSync';
 
 /* ─── Sino de Cobranças ──────────────────────────────────── */
 function SinoCobrancas({ empresa }) {
@@ -483,6 +485,7 @@ export default function Layout() {
             <NavItem to="/permissoes"        label="Permissões"          icon={ShieldCheck}    />
             <NavItem to="/mensagens-whatsapp" label="Mensagens WhatsApp" icon={MessageSquare}  />
             <NavItem to="/dados-empresa"     label="Dados da Empresa"    icon={Building2}      />
+            <NavItem to="/sincronizacao"     label="Sincronização"       icon={Cloud}          />
           </>
         )}
 
@@ -599,6 +602,7 @@ export default function Layout() {
           {/* Hora, Nova OS, sino e tema no mobile header */}
           <div className="ml-auto flex items-center gap-1">
             <span className="mr-1"><RelogioTopo compacto /></span>
+            <IndicadorSync compacto />
             {pode('ordens', 'criar') && (
               <Link to="/ordens/nova" title="Nova OS" className="p-1.5 rounded-lg bg-blue-700 text-white hover:bg-blue-800"><Plus size={18} /></Link>
             )}
@@ -620,6 +624,7 @@ export default function Layout() {
         >
           <RelogioTopo />
           <div className="flex items-center gap-2">
+            <IndicadorSync />
             {pode('ordens', 'criar') && (
               <Link to="/ordens/nova" className="btn-primary py-1.5"><Plus size={16} /> Nova OS</Link>
             )}

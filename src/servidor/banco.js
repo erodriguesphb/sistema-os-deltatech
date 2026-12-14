@@ -89,7 +89,7 @@ function abrirIDB() {
     r.onerror = () => erro(r.error);
   });
 }
-async function lerIDB(chave) {
+export async function lerIDB(chave) {
   const idb = await abrirIDB();
   return new Promise((ok, erro) => {
     const r = idb.transaction(IDB_LOJA).objectStore(IDB_LOJA).get(chave);
@@ -97,7 +97,7 @@ async function lerIDB(chave) {
     r.onerror = () => erro(r.error);
   });
 }
-async function gravarIDB(chave, valor) {
+export async function gravarIDB(chave, valor) {
   const idb = await abrirIDB();
   return new Promise((ok, erro) => {
     const t = idb.transaction(IDB_LOJA, 'readwrite');
@@ -107,9 +107,53 @@ async function gravarIDB(chave, valor) {
   });
 }
 
+// Avisos de "o banco mudou" (a sincronização usa para enviar ao GitHub)
+const ouvintes = new Set();
+export function aoGravar(fn) { ouvintes.add(fn); return () => ouvintes.delete(fn); }
+
 function agendarSalvar() {
   clearTimeout(salvarTimer);
   salvarTimer = setTimeout(salvarAgora, 400);
+  ouvintes.forEach(fn => { try { fn(); } catch (_) {} });
+}
+
+// ── Leitura/escrita de tabelas inteiras (usado pela sincronização) ──
+export function nomesTabelas() {
+  const r = banco.exec("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name");
+  return r.length ? r[0].values.map(v => v[0]) : [];
+}
+export function chaveDe(tabela) {
+  const r = banco.exec(`PRAGMA table_info("${tabela}")`);
+  const col = r[0].values.find(v => v[5] === 1);   // [cid, name, type, notnull, dflt, pk]
+  return col ? col[1] : 'rowid';
+}
+export function lerTabela(tabela) {
+  const st = banco.prepare(`SELECT * FROM "${tabela}"`);
+  const linhas = [];
+  try { while (st.step()) linhas.push(st.getAsObject()); } finally { st.free(); }
+  return linhas;
+}
+// Troca o conteúdo das tabelas indicadas (tudo ou nada). Não dispara "aoGravar".
+export async function substituirTabelas(mapa) {
+  banco.exec('PRAGMA foreign_keys = OFF');
+  banco.exec('BEGIN');
+  try {
+    for (const [tabela, linhas] of Object.entries(mapa)) {
+      banco.exec(`DELETE FROM "${tabela}"`);
+      for (const l of linhas) {
+        const cols = Object.keys(l);
+        banco.run(`INSERT INTO "${tabela}" (${cols.map(c => `"${c}"`).join(',')}) VALUES (${cols.map(() => '?').join(',')})`,
+          cols.map(c => valor(l[c])));
+      }
+    }
+    banco.exec('COMMIT');
+  } catch (e) {
+    banco.exec('ROLLBACK');
+    throw e;
+  } finally {
+    banco.exec('PRAGMA foreign_keys = ON');
+  }
+  await salvarAgora();
 }
 export async function salvarAgora() {
   clearTimeout(salvarTimer);
