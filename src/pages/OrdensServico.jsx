@@ -9,8 +9,9 @@ import ViewToggle, { useViewMode } from '../components/ViewToggle';
 
 const STATUSES = ['', 'orcamento', 'aberto', 'em_andamento', 'aguardando_peca', 'aguardando_cliente', 'finalizado', 'aguardando_pagamento', 'entregue', 'sem_reparo', 'cancelado'];
 
-function NfPjBadge({ ativo }) {
-  if (!ativo) return null;
+// Versão GitHub: nota fiscal retirada do sistema — etiqueta "NF PJ" não aparece mais
+function NfPjBadge() {
+  return null;
   return (
     <span className="inline-flex items-center gap-1 text-xs font-semibold px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-700 whitespace-nowrap" title="Possui Nota Fiscal PJ">
       <FileText size={11}/> NF PJ
@@ -76,11 +77,6 @@ export default function OrdensServico() {
           <option value="">Todos os status</option>
           <option value="ativas">Em aberto (todas ativas)</option>
           {STATUSES.slice(1).map(s => <option key={s} value={s}>{STATUS_LABELS[s]}</option>)}
-        </select>
-        <select className="input-field w-auto" value={nfPj} onChange={e => setNfPj(e.target.value)}>
-          <option value="">Nota fiscal: todas</option>
-          <option value="1">Com NF PJ</option>
-          <option value="0">Sem NF PJ</option>
         </select>
         <ViewToggle modo={modo} onChange={setModo}/>
       </div>

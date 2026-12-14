@@ -358,7 +358,6 @@ const navItems = [
 
 const navItemsAdmin = [
   { to: '/relatorios', label: 'Relatórios', icon: BarChart2      },
-  { to: '/backup',     label: 'Backup',      icon: DatabaseBackup },
 ];
 
 /* ─── Layout principal ───────────────────────────────────── */
@@ -413,16 +412,7 @@ export default function Layout() {
   const nomeExibicao = empresa?.nome_sistema || empresa?.nome_fantasia || 'DELTATECHPHB';
   const segmento     = empresa?.segmento     || 'Assistência Técnica';
 
-  // Alerta de backup vencido (só admin)
-  useEffect(() => {
-    if (usuario?.perfil !== 'admin') return;
-    api.get('/backup/status').then(r => {
-      const ultimo = r.data?.ultimo_backup;
-      if (!ultimo) { setAlertaBackup(true); return; }
-      const dias = Math.floor((Date.now() - new Date(ultimo).getTime()) / 86400000);
-      setAlertaBackup(dias >= 28);
-    }).catch(() => {});
-  }, [usuario]);
+  // Versão GitHub: sem tela de Backup (o histórico do GitHub é o backup).
 
   function handleLogout() {
     logout();

@@ -38,7 +38,19 @@ router.get('/:id/notas-fiscais', (req, res) => {
   res.json(notas);
 });
 
-// POST /api/ordens/:id/notas-fiscais  (campo "notas", até 10 arquivos)
+// POST /api/ordens/:id/notas-fiscais/numero  { numero }  — versão GitHub: guarda só o número da NF
+router.post('/:id/notas-fiscais/numero', exigirPermissao('ordens','editar'), (req, res) => {
+  const numero = String(req.body?.numero || '').trim();
+  if (!numero) return res.status(400).json({ erro: 'Digite o número da nota fiscal.' });
+  if (numero.length > 60) return res.status(400).json({ erro: 'Número da nota muito grande.' });
+  const repetida = db.prepare('SELECT 1 FROM os_notas_fiscais WHERE ordem_id = ? AND nome = ?').get(req.params.id, numero);
+  if (repetida) return res.status(400).json({ erro: 'Essa nota já está nesta OS.' });
+  const r = db.prepare("INSERT INTO os_notas_fiscais (ordem_id, nome, arquivo, tamanho) VALUES (?, ?, '', NULL)").run(req.params.id, numero);
+  db.prepare('UPDATE ordens_servico SET nf_pj = 1 WHERE id = ?').run(req.params.id);
+  res.status(201).json({ id: r.lastInsertRowid, nome: numero });
+});
+
+// POST /api/ordens/:id/notas-fiscais  (antigo: anexar arquivo — não usado na versão GitHub)
 router.post('/:id/notas-fiscais', exigirPermissao('ordens','editar'), (req, res) => {
   upload.array('notas', 10)(req, res, (err) => {
     if (err) return res.status(400).json({ erro: err.message });
@@ -68,8 +80,7 @@ router.delete('/:id/notas-fiscais/:nfId', exigirPermissao('ordens','editar'), (r
 
   if (!nf) return res.status(404).json({ erro: 'Nota fiscal não encontrada.' });
 
-  const filePath = path.join(NF_DIR, nf.arquivo);
-  if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
+  if (nf.arquivo) { const filePath = path.join(NF_DIR, nf.arquivo); if (fs.existsSync(filePath)) fs.unlinkSync(filePath); }
 
   db.prepare('DELETE FROM os_notas_fiscais WHERE id = ?').run(nf.id);
   res.json({ mensagem: 'Nota fiscal excluída.' });

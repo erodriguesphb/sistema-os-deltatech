@@ -121,22 +121,20 @@ export default function OSDetalhe() {
     });
   }
 
-  async function uploadNotasFiscais(e) {
-    const arquivos = Array.from(e.target.files);
-    if (!arquivos.length) return;
+  // Versão GitHub: guarda só o número da NF (sem arquivo)
+  const [numeroNF, setNumeroNF] = useState('');
+  async function adicionarNumeroNF() {
+    const numero = numeroNF.trim();
+    if (!numero) return;
     setEnviandoNF(true);
     try {
-      const form = new FormData();
-      arquivos.forEach(f => form.append('notas', f));
-      await api.post(`/ordens/${id}/notas-fiscais`, form, {
-        headers: { 'Content-Type': 'multipart/form-data' }
-      });
+      await api.post(`/ordens/${id}/notas-fiscais/numero`, { numero });
+      setNumeroNF('');
       loadNotasFiscais();
     } catch (err) {
-      alert(err.response?.data?.erro || 'Erro ao enviar nota fiscal.');
+      alert(err.response?.data?.erro || 'Erro ao salvar o número da nota.');
     } finally {
       setEnviandoNF(false);
-      e.target.value = '';
     }
   }
 
@@ -153,7 +151,7 @@ export default function OSDetalhe() {
   function toggleNfPj(e) {
     const marcado = e.target.checked;
     if (!marcado && notasFiscais.length > 0) {
-      alert('Exclua as notas fiscais anexadas antes de desmarcar esta opção.');
+      alert('Exclua os números de nota fiscal antes de desmarcar esta opção.');
       return;
     }
     setOs(o => ({ ...o, nf_pj: marcado ? 1 : 0 }));
@@ -561,76 +559,6 @@ export default function OSDetalhe() {
           </fieldset>
 
           <LinhaTempoStatus ordemId={id}/>
-
-          {/* Nota Fiscal PJ */}
-          <div className="card space-y-4">
-            <div className="flex items-center justify-between gap-3 flex-wrap">
-              <label className="flex items-center gap-2 cursor-pointer select-none">
-                <input
-                  type="checkbox"
-                  className="w-4 h-4 accent-blue-600"
-                  checked={!!os.nf_pj}
-                  onChange={toggleNfPj}
-                />
-                <span className="font-semibold text-slate-700 flex items-center gap-2">
-                  <FileText size={16}/> Possui Nota Fiscal PJ
-                </span>
-              </label>
-              {!!os.nf_pj && (
-                <button
-                  type="button"
-                  onClick={() => inputNFRef.current?.click()}
-                  disabled={enviandoNF}
-                  className="btn-secondary py-1.5 text-xs"
-                >
-                  <Upload size={14}/>
-                  {enviandoNF ? 'Enviando...' : 'Anexar NF'}
-                </button>
-              )}
-              <input
-                ref={inputNFRef}
-                type="file"
-                accept=".pdf,.xml,.jpg,.jpeg,.png,.webp"
-                multiple
-                className="hidden"
-                onChange={uploadNotasFiscais}
-              />
-            </div>
-
-            {!!os.nf_pj && (
-              notasFiscais.length === 0 ? (
-                <p className="text-slate-400 text-sm text-center py-4">
-                  Nenhuma nota fiscal anexada. Envie o PDF, XML ou foto da NF.
-                </p>
-              ) : (
-                <ul className="divide-y divide-slate-100 border border-slate-200 rounded-lg">
-                  {notasFiscais.map(nf => (
-                    <li key={nf.id} className="flex items-center gap-3 px-3 py-2">
-                      <FileText size={18} className="text-blue-600 flex-shrink-0"/>
-                      <a
-                        href={urlUpload('notas-fiscais', nf.arquivo)}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="flex-1 min-w-0 text-sm text-blue-700 hover:underline truncate"
-                        title="Abrir nota fiscal"
-                      >
-                        {nf.nome}
-                      </a>
-                      <span className="text-xs text-slate-400 hidden sm:inline">{fmt.dataHora(nf.criado_em)}</span>
-                      <button
-                        type="button"
-                        onClick={() => deletarNotaFiscal(nf.id)}
-                        className="p-1 hover:bg-red-50 rounded text-red-500"
-                        title="Excluir nota fiscal"
-                      >
-                        <Trash2 size={14}/>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              )
-            )}
-          </div>
 
           {/* Fotos do Equipamento */}
           <div className="card space-y-4">

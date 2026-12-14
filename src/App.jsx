@@ -14,7 +14,6 @@ import NovaOS from './pages/NovaOS';
 import Servicos from './pages/Servicos';
 import Produtos from './pages/Produtos';
 import Relatorios from './pages/Relatorios';
-import Backup from './pages/Backup';
 import Usuarios from './pages/Usuarios';
 import Permissoes from './pages/Permissoes';
 import DadosEmpresa from './pages/DadosEmpresa';
@@ -82,7 +81,6 @@ export default function App() {
                 <Route path="produtos" element={<Produtos />} />
                 <Route path="relatorios" element={<Relatorios />} />
                 <Route path="cupons" element={<Cupons />} />
-                <Route path="backup"         element={<RotaAdmin><Backup /></RotaAdmin>} />
                 <Route path="usuarios"       element={<RotaAdmin><Usuarios /></RotaAdmin>} />
                 <Route path="permissoes"     element={<RotaAdmin><Permissoes /></RotaAdmin>} />
                 <Route path="sincronizacao" element={<RotaAdmin><Sincronizacao /></RotaAdmin>} />
