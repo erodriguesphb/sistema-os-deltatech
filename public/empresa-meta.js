@@ -1,1 +1,1 @@
-window.__EMPRESA_META__={"nome_sistema":"","nome_fantasia":"DELTATECHPHB","razao_social":"DELTATECHPHB","segmento":"Assitência Técnica"};
+window.__EMPRESA_META__={"nome_sistema":"","nome_fantasia":"DELTATECHPHB","razao_social":"DELTATECHPHB","segmento":"Assistência Técnica"};
