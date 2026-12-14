@@ -10,7 +10,7 @@ import {
   Cloud,
   LayoutDashboard, Users, ClipboardList, Wrench, Package,
   BarChart2, LogOut, Menu, X, UserCog, ShieldCheck, DatabaseBackup,
-  Building2, Palette, Bell, Gauge, MessageCircle, MessageSquare, ImagePlus, CalendarClock, TicketPercent, Cake, Gift, Plus, Clock,
+  Building2, Palette, Bell, Gauge, ChevronDown, MessageCircle, MessageSquare, ImagePlus, CalendarClock, TicketPercent, Cake, Gift, Plus, Clock,
 } from 'lucide-react';
 import { enviarWhatsApp } from '../utils/cupons';
 import { usePermissoes } from '../context/PermissoesContext';
@@ -393,6 +393,10 @@ export default function Layout() {
   // Aviso vermelho do "Uso do GitHub" quando algum limite passa de 80% (só admin)
   const ehAdmin = usuario?.perfil === 'admin';
   const [alertaGithub, setAlertaGithub] = useState(false);
+  // Seção "Administração" do menu: aberta/fechada (lembrado neste aparelho)
+  const [adminAberto, setAdminAberto] = useState(() => localStorage.getItem('menu_admin_aberto') !== '0');
+  const alternarAdmin = () => setAdminAberto(v => { localStorage.setItem('menu_admin_aberto', v ? '0' : '1'); return !v; });
+  const mostrarAbaixo = !ehAdmin || adminAberto;   // técnico não tem a seção: vê tudo normal
   useEffect(() => {
     if (!ehAdmin) return;
     const f = e => setAlertaGithub(!!e.detail?.alerta);
@@ -487,9 +491,21 @@ export default function Layout() {
         {/* Itens admin */}
         {usuario?.perfil === 'admin' && (
           <>
-            <div className="pt-2 pb-1 px-1">
-              <p className="text-xs text-white/35 font-semibold uppercase tracking-widest">Administração</p>
-            </div>
+            <button
+              type="button"
+              onClick={alternarAdmin}
+              title={adminAberto ? 'Minimizar' : 'Mostrar'}
+              className="w-full pt-2 pb-1 px-1 flex items-center justify-between text-white/35 hover:text-white/70 transition-colors"
+            >
+              <span className="text-xs font-semibold uppercase tracking-widest flex items-center gap-2">
+                Administração
+                {!adminAberto && (alertaGithub || alertasContas.length > 0) && (
+                  <span className="w-2 h-2 rounded-full bg-red-500" title="Tem aviso aqui dentro" />
+                )}
+              </span>
+              <ChevronDown size={16} className={`transition-transform duration-200 ${adminAberto ? '' : '-rotate-90'}`} />
+            </button>
+            {adminAberto && (<>
             {navItemsAdmin.map(item => (
               <div key={item.to} className="relative">
                 <NavItem {...item} />
@@ -503,20 +519,21 @@ export default function Layout() {
             <NavItem to="/mensagens-whatsapp" label="Mensagens WhatsApp" icon={MessageSquare}  />
             <NavItem to="/dados-empresa"     label="Dados da Empresa"    icon={Building2}      />
             <NavItem to="/sincronizacao"     label="Sincronização"       icon={Cloud}          />
+            </>)}
           </>
         )}
 
         {/* Personalização de tema — disponível para todos os usuários */}
-        <button
+        {mostrarAbaixo && <button
           onClick={() => setPainelAberto(true)}
           className="w-full flex items-center gap-3 px-4 py-2.5 rounded-lg text-sm font-medium transition-all duration-150 text-white/65 hover:bg-white/10 hover:text-white"
         >
           <Palette size={18} />
           <span>Personalizar Tema</span>
-        </button>
+        </button>}
 
         {/* Lembretes de contas — só admin e Eduardo Rodrigues */}
-        {verContas && (
+        {verContas && mostrarAbaixo && (
           <button
             onClick={() => { setPainelContas(true); setAberto(false); }}
             className="w-full flex items-center gap-3 px-4 py-2.5 rounded-lg text-sm font-medium transition-all duration-150 text-white/65 hover:bg-white/10 hover:text-white relative"
@@ -530,7 +547,7 @@ export default function Layout() {
         )}
 
         {/* Uso do GitHub — só admin; bolinha vermelha se algum limite passar de 80% */}
-        {ehAdmin && (
+        {ehAdmin && adminAberto && (
           <NavLink to="/uso-github" onClick={() => setAberto(false)}>
             {({ isActive }) => (
               <div
