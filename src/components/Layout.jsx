@@ -368,13 +368,37 @@ export default function Layout() {
   // Atualização suave quando chegam dados de outro aparelho (sem recarregar a página)
   const mainRef = useRef(null);
   const [versaoDados, setVersaoDados] = useState(0);
+  // Atualiza o conteúdo com dados novos SEM piscar: deixa uma "foto" da tela por cima,
+  // monta o conteúdo novo por baixo e só tira a foto quando ele terminou de carregar.
   const atualizarConteudo = () => {
-    const el = mainRef.current, topo = el?.scrollTop || 0;
-    if (el) el.style.minHeight = el.scrollHeight + 'px';
+    const el = mainRef.current;
+    if (!el) { setVersaoDados(v => v + 1); return; }
+    const topo = el.scrollTop, r = el.getBoundingClientRect();
+    let fundo = 'rgb(241, 245, 249)';
+    for (let p = el; p; p = p.parentElement) {
+      const c = getComputedStyle(p).backgroundColor;
+      if (c && c !== 'transparent' && !/rgba\(.*,\s*0\)$/.test(c)) { fundo = c; break; }
+    }
+    const foto = el.cloneNode(true);
+    foto.removeAttribute('id'); foto.setAttribute('aria-hidden', 'true');
+    Object.assign(foto.style, {
+      position: 'fixed', left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px',
+      margin: '0', zIndex: '25', pointerEvents: 'none', background: fundo, transition: 'opacity .18s ease',
+    });
+    document.body.appendChild(foto);
+    foto.scrollTop = topo;
+    el.style.minHeight = el.scrollHeight + 'px';
     setVersaoDados(v => v + 1);
-    const voltar = () => { if (el) el.scrollTop = topo; };
-    requestAnimationFrame(voltar); setTimeout(voltar, 150);
-    setTimeout(() => { voltar(); if (el) el.style.minHeight = ''; }, 600);
+    const inicio = Date.now();
+    const pronto = () => {
+      const passou = Date.now() - inicio;
+      const carregando = el.querySelector('.animate-spin');
+      if (passou < 250 || (carregando && passou < 2000)) { el.scrollTop = topo; return setTimeout(pronto, 60); }
+      el.scrollTop = topo; el.style.minHeight = '';
+      foto.style.opacity = '0';
+      setTimeout(() => foto.remove(), 220);
+    };
+    setTimeout(pronto, 60);
   };
   const { usuario, logout }  = useAuth();
   const { pode }             = usePermissoes();
