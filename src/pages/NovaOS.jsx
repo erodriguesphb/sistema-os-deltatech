@@ -1,6 +1,6 @@
 import { useEffect, useState, useRef } from 'react';
 import { useNavigate, useSearchParams, Link } from 'react-router-dom';
-import { ArrowLeft, Search, Camera, ImagePlus, X, ChevronLeft, ChevronRight } from 'lucide-react';
+import { ArrowLeft, Search, Camera, ImagePlus, X, ChevronLeft, ChevronRight, Plus, Check } from 'lucide-react';
 import api from '../utils/api';
 import { Field, SelectField } from '../components/FormField';
 
@@ -11,7 +11,7 @@ const CONDICOES = [
   {value:'quebrado', label:'Quebrado'},
   {value:'N/A', label:'N/A (Não se aplica)'},
 ];
-const TIPOS_EQUIP = ['Celular', 'Notebook', 'Tablet', 'Videogame', 'Xbox', 'PS2', 'PS4', 'PS5', 'Smartwatch', 'TV', 'Monitor', 'Desktop', 'Roteador/ONT', 'Outro'];
+import { juntarTipos } from '../utils/tiposEquipamento';
 
 export default function NovaOS() {
   const navigate = useNavigate();
@@ -22,6 +22,20 @@ export default function NovaOS() {
   const [clienteSelecionado, setClienteSelecionado] = useState(null);
   const [equipamentos, setEquipamentos] = useState([]);
   const [novoEquip, setNovoEquip] = useState(true);
+  const [tiposEquip, setTiposEquip] = useState(juntarTipos());
+  const [criandoTipo, setCriandoTipo] = useState(false);
+  const [nomeTipo, setNomeTipo] = useState('');
+  const [erroTipo, setErroTipo] = useState('');
+  useEffect(() => { api.get('/configuracoes/tipos-equipamento').then(r => setTiposEquip(r.data.tipos)).catch(() => {}); }, []);
+  const salvarTipo = async () => {
+    setErroTipo('');
+    try {
+      const r = await api.post('/configuracoes/tipos-equipamento', { nome: nomeTipo });
+      setTiposEquip(r.data.tipos);
+      setForm(f => ({ ...f, equip_tipo: r.data.tipo }));
+      setCriandoTipo(false); setNomeTipo('');
+    } catch (e) { setErroTipo(e.response?.data?.erro || 'Não foi possível criar o tipo.'); }
+  };
 
   // Fotos
   const [fotosSelecionadas, setFotosSelecionadas] = useState([]); // { file, preview }
@@ -217,7 +231,35 @@ export default function NovaOS() {
             )}
             {novoEquip && (
               <div className="grid sm:grid-cols-2 gap-4">
-                <SelectField label="Tipo *"     value={form.equip_tipo}     onChange={upd('equip_tipo')}     options={TIPOS_EQUIP}/>
+                <div>
+                  <div className="flex items-center justify-between">
+                    <label className="label">Tipo *</label>
+                    {!criandoTipo && (
+                      <button type="button" onClick={() => { setCriandoTipo(true); setErroTipo(''); }}
+                        className="text-xs font-semibold text-blue-600 hover:text-blue-800 flex items-center gap-0.5 mb-1">
+                        <Plus size={13}/> Novo tipo
+                      </button>
+                    )}
+                  </div>
+                  {criandoTipo ? (
+                    <div>
+                      <div className="flex gap-1.5">
+                        <input className="input-field" autoFocus placeholder="Ex.: Impressora" value={nomeTipo} maxLength={40}
+                          onChange={e => setNomeTipo(e.target.value)}
+                          onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); salvarTipo(); } if (e.key === 'Escape') setCriandoTipo(false); }}/>
+                        <button type="button" onClick={salvarTipo} title="Criar tipo"
+                          className="shrink-0 px-3 rounded-lg bg-blue-600 hover:bg-blue-700 text-white"><Check size={16}/></button>
+                        <button type="button" onClick={() => { setCriandoTipo(false); setNomeTipo(''); }} title="Cancelar"
+                          className="shrink-0 px-3 rounded-lg border border-slate-300 text-slate-500 hover:bg-slate-50"><X size={16}/></button>
+                      </div>
+                      {erroTipo && <p className="text-xs text-red-600 mt-1">{erroTipo}</p>}
+                    </div>
+                  ) : (
+                    <select className="input-field" value={form.equip_tipo ?? ''} onChange={upd('equip_tipo')}>
+                      {tiposEquip.map(o => <option key={o} value={o}>{o}</option>)}
+                    </select>
+                  )}
+                </div>
                 <Field label="Marca"            value={form.equip_marca}    onChange={upd('equip_marca')}/>
                 <Field label="Modelo"           value={form.equip_modelo}   onChange={upd('equip_modelo')}/>
                 <Field label="Nº de Série"      value={form.equip_serie}    onChange={upd('equip_serie')}/>

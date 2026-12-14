@@ -1,4 +1,5 @@
 import db from '../banco.js';
+import { juntarTipos } from '../../utils/tiposEquipamento.js';
 import { Router, multer, path, fs, __dirname } from '../roteador.js';
 import { autenticar, apenasAdmin } from '../middleware.js';
 
@@ -113,6 +114,35 @@ router.put('/whatsapp-templates', autenticar, apenasAdmin, (req, res) => {
   }
   try { db.exec('PRAGMA wal_checkpoint(PASSIVE)'); } catch (_) {}
   res.json({ mensagem: 'Modelos de mensagem salvos com sucesso.' });
+});
+
+// ── Tipos de equipamento criados pelo usuário ──────────────────────────────
+function lerTiposCriados() {
+  const row = db.prepare("SELECT valor FROM configuracoes WHERE chave = 'tipos_equipamento'").get();
+  try { const l = JSON.parse(row?.valor || '[]'); return Array.isArray(l) ? l : []; } catch (_) { return []; }
+}
+
+// GET /api/configuracoes/tipos-equipamento — lista completa (padrão + criados)
+router.get('/tipos-equipamento', autenticar, (req, res) => {
+  res.json({ tipos: juntarTipos(lerTiposCriados()) });
+});
+
+// POST /api/configuracoes/tipos-equipamento — cria um tipo novo (qualquer usuário logado)
+router.post('/tipos-equipamento', autenticar, (req, res) => {
+  const nome = String(req.body?.nome || '').trim().replace(/\s+/g, ' ');
+  if (!nome) return res.status(400).json({ erro: 'Digite o nome do tipo.' });
+  if (nome.length > 40) return res.status(400).json({ erro: 'Nome muito grande (máximo 40 letras).' });
+  const atuais = juntarTipos(lerTiposCriados());
+  const igual = atuais.find(t => t.toLowerCase() === nome.toLowerCase());
+  if (igual) return res.json({ tipo: igual, tipos: atuais, jaExistia: true });
+  const criados = [...lerTiposCriados(), nome];
+  const valor = JSON.stringify(criados);
+  if (db.prepare("SELECT chave FROM configuracoes WHERE chave = 'tipos_equipamento'").get()) {
+    db.prepare("UPDATE configuracoes SET valor = ? WHERE chave = 'tipos_equipamento'").run(valor);
+  } else {
+    db.prepare("INSERT INTO configuracoes (chave, valor) VALUES ('tipos_equipamento', ?)").run(valor);
+  }
+  res.json({ tipo: nome, tipos: juntarTipos(criados) });
 });
 
 export default router;
