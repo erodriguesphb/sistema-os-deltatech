@@ -13,6 +13,7 @@
 //    internet), o daqui ganha um número novo — nada se perde.
 // ============================================================
 import { aoGravar, nomesTabelas, chaveDe, lerTabela, substituirTabelas, iniciarBanco, lerIDB, gravarIDB } from './banco.js';
+import { registrarGravacao } from './gravacoes';
 
 export const REPO = { dono: 'erodriguesphb', nome: 'sistema-os-dados', ramo: 'main' };
 const CHAVE_TOKEN = 'sistema_os_github_token';
@@ -111,6 +112,7 @@ function api(token) {
       throw Object.assign(new Error('Sem acesso ao repositório de dados. Confira se a chave tem permissão de "Contents: Read and write" no sistema-os-dados.'), { fatal: true });
     }
     if (!r.ok) throw Object.assign(new Error(`GitHub respondeu ${r.status}`), { status: r.status });
+    if (metodo !== 'GET') registrarGravacao();   // conta gravações para a tela Uso do GitHub
     return r.json();
   };
   return {

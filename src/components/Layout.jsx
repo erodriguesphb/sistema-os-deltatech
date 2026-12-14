@@ -10,7 +10,7 @@ import {
   Cloud,
   LayoutDashboard, Users, ClipboardList, Wrench, Package,
   BarChart2, LogOut, Menu, X, UserCog, ShieldCheck, DatabaseBackup,
-  Building2, Palette, Bell, MessageCircle, MessageSquare, ImagePlus, CalendarClock, TicketPercent, Cake, Gift, Plus, Clock,
+  Building2, Palette, Bell, Gauge, MessageCircle, MessageSquare, ImagePlus, CalendarClock, TicketPercent, Cake, Gift, Plus, Clock,
 } from 'lucide-react';
 import { enviarWhatsApp } from '../utils/cupons';
 import { usePermissoes } from '../context/PermissoesContext';
@@ -19,6 +19,7 @@ import LembreteCupomModal from './LembreteCupomModal';
 import IndicadorSync from './IndicadorSync';
 import SeloVersao from './SeloVersao';
 import AtualizarSozinho from './AtualizarSozinho';
+import { lerUsoResumo } from '../servidor/usoGithub';
 
 /* ─── Sino de Cobranças ──────────────────────────────────── */
 function SinoCobrancas({ empresa }) {
@@ -389,6 +390,18 @@ export default function Layout() {
   const asideRef = useRef(null);
   const location = useLocation();
   const verContas = podeVerLembretesContas(usuario);
+  // Aviso vermelho do "Uso do GitHub" quando algum limite passa de 80% (só admin)
+  const ehAdmin = usuario?.perfil === 'admin';
+  const [alertaGithub, setAlertaGithub] = useState(false);
+  useEffect(() => {
+    if (!ehAdmin) return;
+    const f = e => setAlertaGithub(!!e.detail?.alerta);
+    window.addEventListener('uso-github', f);
+    const checar = () => lerUsoResumo().catch(() => {});
+    checar();
+    const t = setInterval(checar, 10 * 60 * 1000);
+    return () => { window.removeEventListener('uso-github', f); clearInterval(t); };
+  }, [ehAdmin]);
 
   // Lembretes de contas (aluguel/luz) — recarrega ao trocar de tela e a cada 30 min
   function carregarAlertasContas() {
@@ -514,6 +527,24 @@ export default function Layout() {
               <span className="absolute top-2 right-3 w-2 h-2 rounded-full bg-red-500 ring-2 ring-slate-900" />
             )}
           </button>
+        )}
+
+        {/* Uso do GitHub — só admin; bolinha vermelha se algum limite passar de 80% */}
+        {ehAdmin && (
+          <NavLink to="/uso-github" onClick={() => setAberto(false)}>
+            {({ isActive }) => (
+              <div
+                className={`relative flex items-center gap-3 px-4 py-2.5 rounded-lg text-sm font-medium transition-all duration-150 ${isActive ? 'text-white shadow-sm' : 'text-white/65 hover:bg-white/10 hover:text-white'}`}
+                style={isActive ? { backgroundColor: 'var(--accent)' } : undefined}
+              >
+                <Gauge size={18} />
+                <span>Uso do GitHub</span>
+                {alertaGithub && (
+                  <span className="ml-auto bg-red-600 text-white text-[10px] font-bold rounded-full px-1.5 py-0.5 animate-pulse" title="Algum limite passou de 80%">!</span>
+                )}
+              </div>
+            )}
+          </NavLink>
         )}
       </nav>
 

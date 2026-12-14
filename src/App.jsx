@@ -20,6 +20,7 @@ import DadosEmpresa from './pages/DadosEmpresa';
 import MensagensWhatsApp from './pages/MensagensWhatsApp';
 import Cupons from './pages/Cupons';
 import Sincronizacao from './pages/Sincronizacao';
+import UsoGithub from './pages/UsoGithub';
 import { conectado } from './servidor/sincronizar';
 
 function RotaProtegida({ children }) {
@@ -84,6 +85,7 @@ export default function App() {
                 <Route path="usuarios"       element={<RotaAdmin><Usuarios /></RotaAdmin>} />
                 <Route path="permissoes"     element={<RotaAdmin><Permissoes /></RotaAdmin>} />
                 <Route path="sincronizacao" element={<RotaAdmin><Sincronizacao /></RotaAdmin>} />
+                <Route path="uso-github"    element={<RotaAdmin><UsoGithub /></RotaAdmin>} />
                 <Route path="dados-empresa"  element={<RotaAdmin><DadosEmpresa /></RotaAdmin>} />
                 <Route path="mensagens-whatsapp" element={<RotaAdmin><MensagensWhatsApp /></RotaAdmin>} />
               </Route>
