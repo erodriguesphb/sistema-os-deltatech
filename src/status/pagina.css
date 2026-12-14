@@ -147,3 +147,10 @@ body {
 @media (max-width: 380px) {
   .cartao { padding: 18px; } .status-titulo { font-size: 18px; } .etapa-nome { font-size: 10.5px; }
 }
+
+/* Detalhes do atendimento */
+.detalhe { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 12px 14px; }
+.detalhe + .detalhe { margin-top: 10px; }
+.detalhe-rot { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #64748b; margin-bottom: 4px; }
+.detalhe-txt { font-size: 15px; line-height: 1.5; color: #0f172a; white-space: pre-wrap; word-break: break-word; }
+.detalhe-txt .vazio { color: #94a3b8; font-style: italic; }

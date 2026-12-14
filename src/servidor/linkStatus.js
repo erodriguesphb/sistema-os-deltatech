@@ -61,6 +61,7 @@ const titulo = t => String(t || '').trim().toLowerCase().replace(/(^|\s)(\p{L})/
 function montarConteudo() {
   const ordens = db.prepare(`
     SELECT o.id, o.numero, o.status, o.created_at, o.data_entrada, o.data_previsao, o.data_saida, o.updated_at,
+           o.problema_descrito, o.diagnostico,
            c.nome AS cliente_nome, e.tipo AS equip_tipo, e.marca AS equip_marca, e.modelo AS equip_modelo
       FROM ordens_servico o
       LEFT JOIN clientes c     ON c.id = o.cliente_id
@@ -94,6 +95,8 @@ function montarConteudo() {
         status: o.status,
         entrada: lerData(o.data_entrada || o.created_at)?.toISOString() || null,
         previsao: o.data_previsao || null,
+        problema: String(o.problema_descrito || '').trim() || null,
+        diagnostico: String(o.diagnostico || '').trim() || null,
         saida: lerData(o.data_saida)?.toISOString() || null,
         garantiaAte: v.garantiaAte,
         expiraEm: v.expiraEm,
