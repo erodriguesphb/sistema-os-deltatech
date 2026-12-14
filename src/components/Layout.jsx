@@ -414,6 +414,8 @@ export default function Layout() {
   const asideRef = useRef(null);
   const location = useLocation();
   const verContas = podeVerLembretesContas(usuario);
+  // Ao trocar de tela, começa sempre do topo (a área de conteúdo guardava a rolagem da tela anterior)
+  useEffect(() => { if (mainRef.current) mainRef.current.scrollTop = 0; window.scrollTo(0, 0); }, [location.pathname]);
   // Aviso vermelho do "Uso do GitHub" quando algum limite passa de 80% (só admin)
   const ehAdmin = usuario?.perfil === 'admin';
   const [alertaGithub, setAlertaGithub] = useState(false);
