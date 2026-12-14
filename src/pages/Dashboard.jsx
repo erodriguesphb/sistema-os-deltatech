@@ -241,6 +241,7 @@ export default function Dashboard() {
   const mesAtualInicial = new Date().toISOString().slice(0, 7);
   const [mesesAbertos, setMesesAbertos] = useState({ [mesAtualInicial]: true });
   const [modoOS, setModoOS] = useViewMode('dashboard_ordens_v2', 'lista');
+  const [buscaOS, setBuscaOS] = useState('');
 
   // Visibilidade do card de faturamento (só admin vê) — persiste em localStorage
   const [faturamentoVisivel, setFaturamentoVisivel] = useState(() => {
@@ -301,7 +302,16 @@ export default function Dashboard() {
   // ── Agrupamento por mês ──────────────────────────────────────────────────
   const mesAtual = mesAtualInicial;
 
-  const gruposMes = ultimas_os.reduce((acc, os) => {
+  // Pesquisa: número, cliente, telefone, aparelho, problema ou status (sem ligar para acentos)
+  const semAcento = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const termos = semAcento(buscaOS).trim().split(/\s+/).filter(Boolean);
+  const osFiltradas = !termos.length ? ultimas_os : ultimas_os.filter(os => {
+    const texto = semAcento([os.numero, os.cliente_nome, os.cliente_telefone, String(os.cliente_telefone || '').replace(/\D/g, ''), os.equip_tipo, os.equip_marca, os.equip_modelo, os.problema_descrito, STATUS_LABELS[os.status]].join(' '));
+    return termos.every(t => texto.includes(t));
+  });
+  const pesquisando = termos.length > 0;
+
+  const gruposMes = osFiltradas.reduce((acc, os) => {
     const chave = os.data_entrada ? os.data_entrada.slice(0, 7) : 'desconhecido';
     if (!acc[chave]) acc[chave] = [];
     acc[chave].push(os);
@@ -356,6 +366,12 @@ export default function Dashboard() {
         <div className="lg:col-span-2 card p-0 overflow-hidden">
           <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-slate-100 flex-wrap">
             <h2 className="font-semibold text-slate-700 flex items-center gap-2"><Clock size={16} /> Ordens por Mês</h2>
+            <div className="relative flex-1 min-w-[180px] max-w-md order-last sm:order-none w-full sm:w-auto">
+              <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+              <input value={buscaOS} onChange={e => setBuscaOS(e.target.value)} placeholder="Pesquisar OS: número, cliente, aparelho, problema…"
+                className="w-full pl-9 pr-8 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-200 focus:border-blue-400" />
+              {buscaOS && <button type="button" onClick={() => setBuscaOS('')} title="Limpar" className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"><X size={14} /></button>}
+            </div>
             <div className="flex items-center gap-3">
               <ViewToggle modo={modoOS} onChange={setModoOS} size={13}/>
               <Link to="/ordens" className="text-blue-600 text-xs flex items-center gap-1 hover:underline whitespace-nowrap">Ver todas <ArrowRight size={12} /></Link>
@@ -365,10 +381,13 @@ export default function Dashboard() {
           {ultimas_os.length === 0 && (
             <p className="text-center text-slate-400 py-8 text-sm">Nenhuma OS registrada.</p>
           )}
+          {ultimas_os.length > 0 && pesquisando && (
+            <p className="px-5 py-2 text-xs text-slate-500 border-b border-slate-100">{osFiltradas.length ? `${osFiltradas.length} OS encontrada${osFiltradas.length > 1 ? 's' : ''}` : 'Nenhuma OS encontrada para essa pesquisa.'}</p>
+          )}
 
           <div className="max-h-[480px] overflow-y-auto overscroll-contain">
           {mesesOrdenados.map(mes => {
-            const aberto = !!mesesAbertos[mes];
+            const aberto = pesquisando || !!mesesAbertos[mes];
             const oss = gruposMes[mes];
             const ehAtual = mes === mesAtual;
             return (

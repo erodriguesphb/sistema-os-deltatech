@@ -148,7 +148,7 @@ router.get('/dashboard', (req, res) => {
 
   const ultimas_os = db.prepare(`
     SELECT os.id, os.numero, os.status, os.data_entrada, os.data_saida, os.updated_at, os.valor_total,
-           c.nome AS cliente_nome, c.foto AS cliente_foto,
+           c.nome AS cliente_nome, c.foto AS cliente_foto, c.telefone AS cliente_telefone, os.problema_descrito,
            e.tipo AS equip_tipo, e.marca AS equip_marca, e.modelo AS equip_modelo
     FROM ordens_servico os
     LEFT JOIN clientes c ON c.id = os.cliente_id
