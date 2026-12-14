@@ -1,4 +1,4 @@
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { HashRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { PermissoesProvider } from './context/PermissoesContext';
 import { EmpresaProvider, useEmpresa } from './context/EmpresaContext';
@@ -33,7 +33,7 @@ function RotaProtegida({ children }) {
     <div className="min-h-screen bg-gradient-to-br from-slate-900 via-blue-950 to-slate-900 flex flex-col items-center justify-center gap-5">
       {/* Usa /logo.png — sempre atualizado pelo backend ao salvar em Dados da Empresa */}
       <img
-        src={`/logo.png?v=${Date.now()}`}
+        src={`logo.png?v=${Date.now()}`}
         alt={nomeExibicao}
         width="90" height="90"
         style={{ objectFit: 'contain', borderRadius: '50%' }}
@@ -60,7 +60,7 @@ export default function App() {
     <AuthProvider>
       <EmpresaProvider>
         <PermissoesProvider>
-          <BrowserRouter>
+          <HashRouter>
             <Routes>
               <Route path="/login" element={<Login />} />
               <Route path="/" element={<RotaProtegida><Layout /></RotaProtegida>}>
@@ -82,7 +82,7 @@ export default function App() {
               </Route>
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
-          </BrowserRouter>
+          </HashRouter>
         </PermissoesProvider>
       </EmpresaProvider>
     </AuthProvider>

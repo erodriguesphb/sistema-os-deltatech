@@ -1,30 +1,52 @@
-import axios from 'axios';
+// ============================================================
+//  "api" da versão GitHub
+//  As telas continuam chamando api.get('/ordens'), api.post(...) como antes,
+//  mas em vez de ir para o servidor do PC, a chamada é atendida aqui mesmo,
+//  no navegador (src/servidor). A resposta tem o mesmo formato do axios:
+//  sucesso → { data, status }; erro → err.response = { status, data }.
+// ============================================================
+import { despachar, iniciarBanco } from '../servidor/index.js';
 
-// Em desenvolvimento usa proxy do Vite; em produção usa a URL da env
-const BASE_URL = import.meta.env.VITE_API_URL || '/api';
+function montarUrl(url, params) {
+  if (!params) return url;
+  const q = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== null) q.append(k, v);
+  const s = q.toString();
+  return s ? url + (url.includes('?') ? '&' : '?') + s : url;
+}
 
-const api = axios.create({
-  baseURL: BASE_URL,
-  timeout: 15000
-});
-
-// Interceptor: redireciona para login APENAS quando o token é inválido/expirado (401)
-// ⚠️ 403 = autenticado mas sem permissão → NÃO faz logout, só rejeita a promise
-// ⚠️ Não redireciona na rota de login (evita loop infinito)
-api.interceptors.response.use(
-  res => res,
-  err => {
-    const isLoginRoute = err.config?.url?.includes('/auth/login');
-    if (!isLoginRoute && err.response?.status === 401) {
-      localStorage.removeItem('deltatech_token');
-      localStorage.removeItem('deltatech_usuario');
-      window.location.href = '/login';
-    }
-    return Promise.reject(err);
+async function chamar(metodo, url, corpo, config = {}) {
+  await iniciarBanco();
+  try {
+    const r = await despachar(metodo, montarUrl(url, config.params), corpo);
+    return { data: r.data, status: r.status, config: { url } };
+  } catch (e) {
+    const err = new Error(e.message);
+    err.config = { url };
+    err.response = { status: e.status || 500, data: e.data || { erro: e.message } };
+    throw err;
   }
-);
+}
+
+const api = {
+  get:    (url, config)        => chamar('GET', url, undefined, config),
+  delete: (url, config)        => chamar('DELETE', url, undefined, config),
+  post:   (url, corpo, config) => chamar('POST', url, corpo, config),
+  put:    (url, corpo, config) => chamar('PUT', url, corpo, config),
+  patch:  (url, corpo, config) => chamar('PATCH', url, corpo, config),
+  defaults: { headers: { common: {} } },
+  interceptors: { response: { use() {} }, request: { use() {} } },
+};
 
 export default api;
+
+// Endereço de uma imagem/arquivo salvo. Na versão GitHub o próprio campo já é
+// a imagem ("data:..."); nomes antigos de arquivo apontam para a pasta uploads.
+export function urlUpload(pasta, valor) {
+  if (!valor) return '';
+  if (/^(data:|blob:|https?:)/.test(valor)) return valor;
+  return `uploads/${pasta}/${valor}`;
+}
 
 // Converte string do SQLite (UTC sem fuso) para Date corretamente
 // SQLite armazena "YYYY-MM-DD HH:MM:SS" em UTC sem indicador de fuso.

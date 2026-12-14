@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { ArrowLeft, Phone, Mail, MapPin, ClipboardList } from 'lucide-react';
-import api, { fmt, STATUS_LABELS, STATUS_COLORS } from '../utils/api';
+import api, { fmt, STATUS_LABELS, STATUS_COLORS, urlUpload } from '../utils/api';
 import CuponsCliente from '../components/CuponsCliente';
 
 function Avatar({ foto, nome }) {
   return foto
-    ? <img src={`/uploads/fotos-clientes/${foto}`} alt={nome} className="w-16 h-16 rounded-full object-cover flex-shrink-0" />
+    ? <img src={urlUpload('fotos-clientes', foto)} alt={nome} className="w-16 h-16 rounded-full object-cover flex-shrink-0" />
     : <div className="w-16 h-16 bg-emerald-600 rounded-full flex items-center justify-center text-white font-bold text-2xl flex-shrink-0">
         {nome?.[0]?.toUpperCase() || '?'}
       </div>;

@@ -6,8 +6,8 @@
     <meta name="description" content="Sistema de Gestão - DELTATECHPHB" />
     <title>DELTATECHPHB — Assistência Técnica</title>
     <!-- PWA manifest -->
-    <link rel="manifest" href="/manifest.json" />
-    <link rel="icon" type="image/png" href="/logo.png" />
+    <link rel="manifest" href="manifest.json" />
+    <link rel="icon" type="image/png" href="logo.png" />
     <!-- Google Fonts preconnect (carregadas dinamicamente pelo ThemeContext) -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -16,9 +16,11 @@
   </head>
   <body>
     <div id="root"></div>
+    <!-- Etapa 1: aviso de versão de teste (sai na virada) -->
+    <div style="position:fixed;bottom:6px;right:8px;z-index:9999;background:#b45309;color:#fff;font:600 11px system-ui,sans-serif;padding:4px 8px;border-radius:6px;opacity:.9;pointer-events:none">VERSÃO DE TESTE · dados inventados, salvos só neste aparelho</div>
     <!-- Metadados da empresa gravados pelo backend ao iniciar/salvar.
          Carregado antes do React para o loading screen ter os valores corretos. -->
-    <script src="/empresa-meta.js"></script>
+    <script src="empresa-meta.js"></script>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

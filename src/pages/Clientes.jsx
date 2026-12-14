@@ -1,7 +1,7 @@
 import { useEffect, useState, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { Plus, Search, ChevronRight, Trash2, Camera, Phone, MapPin, CreditCard } from 'lucide-react';
-import api, { fmt } from '../utils/api';
+import api, { fmt, urlUpload } from '../utils/api';
 import { Field } from '../components/FormField';
 import { usePermissoes } from '../context/PermissoesContext';
 import ViewToggle, { useViewMode } from '../components/ViewToggle';
@@ -16,13 +16,13 @@ function Avatar({ foto, nome, grande = false }) {
   const bg = 'bg-emerald-600'; // cor diferente de usuários (azul) para distinguir
   if (grande) {
     return foto
-      ? <img src={`/uploads/fotos-clientes/${foto}`} alt={nome} className="w-16 h-16 rounded-full object-cover" />
+      ? <img src={urlUpload('fotos-clientes', foto)} alt={nome} className="w-16 h-16 rounded-full object-cover" />
       : <div className={`w-16 h-16 ${bg} rounded-full flex items-center justify-center text-white font-bold text-2xl`}>
           {nome?.[0]?.toUpperCase() || '?'}
         </div>;
   }
   return foto
-    ? <img src={`/uploads/fotos-clientes/${foto}`} alt={nome} className="w-9 h-9 rounded-full object-cover" />
+    ? <img src={urlUpload('fotos-clientes', foto)} alt={nome} className="w-9 h-9 rounded-full object-cover" />
     : <div className={`w-9 h-9 ${bg} rounded-full flex items-center justify-center text-white font-bold text-sm`}>
         {nome?.[0]?.toUpperCase() || '?'}
       </div>;

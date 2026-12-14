@@ -18,7 +18,7 @@ function LogoEmpresa({ src, size = 110 }) {
   }
   return (
     <img
-      src="/logo.png"
+      src="logo.png"
       alt="Logo"
       width={size}
       height={size}

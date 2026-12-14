@@ -40,7 +40,7 @@ const ESTILO_IMPRESSAO = {
 
 // Logo do cupom: versão preto e branco puro (sem cinza, que sai pontilhado na térmica).
 // Já traz o nome da empresa, por isso o cabeçalho não repete o nome em texto.
-const LOGO_CUPOM = '/logo-cupom.png';
+const LOGO_CUPOM = 'logo-cupom.png';
 
 // Largura do preview em px, proporcional à área útil da bobina
 const PREVIEW_PX = { '58': 220, '80': 310 };
@@ -328,7 +328,7 @@ export default function OSCupomTermico({ os, itens, onClose, empresa = {} }) {
 
   // ── Impressão via sistema (window.print) — funciona no iOS/iPad ───────────
   function imprimirSistema() {
-    const logoSrc    = window.location.origin + LOGO_CUPOM;
+    const logoSrc    = new URL(LOGO_CUPOM, document.baseURI).href;
     const nomeEmpresa = empresa?.nome_fantasia || empresa?.razao_social || 'DELTATECH PHB';
 
     const b  = BOBINAS[bobina] || BOBINAS['58'];

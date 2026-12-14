@@ -1,7 +1,7 @@
 import { useEffect, useState, useRef } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import { ArrowLeft, Printer, Save, Trash2, Plus, X, Camera, ImagePlus, ChevronLeft, ChevronRight, Edit2, Search, CalendarClock, MessageCircle, FileText, Upload } from 'lucide-react';
-import api, { fmt, STATUS_LABELS, STATUS_COLORS, parseSQLiteDate } from '../utils/api';
+import api, { fmt, STATUS_LABELS, STATUS_COLORS, parseSQLiteDate, urlUpload } from '../utils/api';
 import { usePermissoes } from '../context/PermissoesContext';
 import { useAuth } from '../context/AuthContext';
 import { useEmpresa } from '../context/EmpresaContext';
@@ -611,7 +611,7 @@ export default function OSDetalhe() {
                     <li key={nf.id} className="flex items-center gap-3 px-3 py-2">
                       <FileText size={18} className="text-blue-600 flex-shrink-0"/>
                       <a
-                        href={`/uploads/notas-fiscais/${nf.arquivo}`}
+                        href={urlUpload('notas-fiscais', nf.arquivo)}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="flex-1 min-w-0 text-sm text-blue-700 hover:underline truncate"
@@ -682,7 +682,7 @@ export default function OSDetalhe() {
               {fotos.map((foto, idx) => (
                 <div key={foto.id} className="relative group rounded-lg overflow-hidden border border-slate-200">
                   <img
-                    src={`/uploads/fotos/${foto.arquivo}`}
+                    src={urlUpload('fotos', foto.arquivo)}
                     alt={foto.nome}
                     loading="lazy"
                     decoding="async"
@@ -723,7 +723,7 @@ export default function OSDetalhe() {
 
                 {/* Imagem atual */}
                 <img
-                  src={`/uploads/fotos/${fotos[carrosselIdx].arquivo}`}
+                  src={urlUpload('fotos', fotos[carrosselIdx].arquivo)}
                   alt={fotos[carrosselIdx].nome}
                   decoding="async"
                   className="w-full rounded-lg shadow-2xl max-h-[75vh] object-contain"
@@ -761,7 +761,7 @@ export default function OSDetalhe() {
                         onClick={() => setCarrosselIdx(idx)}
                         className={`w-14 h-14 rounded overflow-hidden border-2 transition-colors flex-shrink-0 ${idx === carrosselIdx ? 'border-blue-400' : 'border-transparent opacity-60 hover:opacity-100'}`}
                       >
-                        <img src={`/uploads/fotos/${f.arquivo}`} alt="" loading="lazy" decoding="async" width="56" height="56" className="w-full h-full object-cover"/>
+                        <img src={urlUpload('fotos', f.arquivo)} alt="" loading="lazy" decoding="async" width="56" height="56" className="w-full h-full object-cover"/>
                       </button>
                     ))}
                   </div>

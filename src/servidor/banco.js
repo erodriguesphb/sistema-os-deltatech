@@ -1,0 +1,152 @@
+// ============================================================
+//  BANCO DE DADOS NO NAVEGADOR (versão GitHub)
+//  - Usa o mesmo SQLite do sistema antigo, compilado para rodar no navegador (sql.js).
+//  - Imita o jeito de usar do node:sqlite (db.prepare(...).get/all/run, db.exec),
+//    assim as rotas do servidor antigo funcionam quase sem mudança.
+//  - Por enquanto (Etapa 1) o banco fica guardado só neste aparelho (IndexedDB).
+//    Na Etapa 2 ele passa a sincronizar com o repositório privado do GitHub.
+// ============================================================
+import initSqlJs from 'sql.js';
+import wasmUrl from 'sql.js/dist/sql-wasm.wasm?url';
+import SCHEMA from './schema.sql?raw';
+import { semear } from './semente.js';
+
+let SQL = null;
+let banco = null;          // instância do sql.js
+let salvarTimer = null;
+
+// norm(texto) — minúsculo e sem acento (igual ao servidor antigo)
+const norm = v => v == null ? null : String(v).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+
+function prepararConexao() {
+  banco.create_function('norm', norm);
+  banco.exec('PRAGMA foreign_keys = ON');
+}
+
+// Valores aceitos pelo sql.js (undefined vira NULL, true/false viram 1/0)
+function limpar(params) {
+  if (params.length === 1 && params[0] && typeof params[0] === 'object' && !Array.isArray(params[0])
+      && !(params[0] instanceof Uint8Array)) {
+    const o = {};
+    for (const [k, v] of Object.entries(params[0])) o[/^[:@$]/.test(k) ? k : '@' + k] = valor(v);
+    return o;
+  }
+  return params.map(valor);
+}
+function valor(v) {
+  if (v === undefined) return null;
+  if (typeof v === 'boolean') return v ? 1 : 0;
+  if (typeof v === 'bigint') return Number(v);
+  return v;
+}
+
+// Objeto "db" com a mesma cara do node:sqlite
+const db = {
+  prepare(sql) {
+    return {
+      get(...params) {
+        const st = banco.prepare(sql);
+        try {
+          st.bind(limpar(params));
+          return st.step() ? st.getAsObject() : undefined;
+        } finally { st.free(); }
+      },
+      all(...params) {
+        const st = banco.prepare(sql);
+        try {
+          st.bind(limpar(params));
+          const linhas = [];
+          while (st.step()) linhas.push(st.getAsObject());
+          return linhas;
+        } finally { st.free(); }
+      },
+      run(...params) {
+        banco.run(sql, limpar(params));
+        const changes = banco.getRowsModified();
+        const r = banco.exec('SELECT last_insert_rowid()');
+        const lastInsertRowid = r.length ? r[0].values[0][0] : 0;
+        agendarSalvar();
+        return { changes, lastInsertRowid };
+      },
+    };
+  },
+  exec(sql) {
+    banco.exec(sql);
+    if (!/^\s*(PRAGMA|SELECT)/i.test(sql)) agendarSalvar();
+  },
+  function() { /* norm já registrado em prepararConexao */ },
+};
+export default db;
+
+// ── Guardar no aparelho (IndexedDB) ─────────────────────────
+const IDB_NOME = 'sistema-os-deltatech';
+const IDB_LOJA = 'banco';
+function abrirIDB() {
+  return new Promise((ok, erro) => {
+    const r = indexedDB.open(IDB_NOME, 1);
+    r.onupgradeneeded = () => r.result.createObjectStore(IDB_LOJA);
+    r.onsuccess = () => ok(r.result);
+    r.onerror = () => erro(r.error);
+  });
+}
+async function lerIDB(chave) {
+  const idb = await abrirIDB();
+  return new Promise((ok, erro) => {
+    const r = idb.transaction(IDB_LOJA).objectStore(IDB_LOJA).get(chave);
+    r.onsuccess = () => ok(r.result);
+    r.onerror = () => erro(r.error);
+  });
+}
+async function gravarIDB(chave, valor) {
+  const idb = await abrirIDB();
+  return new Promise((ok, erro) => {
+    const t = idb.transaction(IDB_LOJA, 'readwrite');
+    t.objectStore(IDB_LOJA).put(valor, chave);
+    t.oncomplete = () => ok();
+    t.onerror = () => erro(t.error);
+  });
+}
+
+function agendarSalvar() {
+  clearTimeout(salvarTimer);
+  salvarTimer = setTimeout(salvarAgora, 400);
+}
+export async function salvarAgora() {
+  clearTimeout(salvarTimer);
+  if (!banco) return;
+  const bytes = banco.export();   // o export reabre a conexão: registra norm/PRAGMA de novo
+  prepararConexao();
+  await gravarIDB('sqlite', bytes);
+}
+// Garante que nada se perde se a página for fechada logo depois de salvar
+window.addEventListener('pagehide', () => { if (salvarTimer) salvarAgora(); });
+
+// ── Abrir o banco ───────────────────────────────────────────
+let pronto = null;
+export function iniciarBanco() {
+  if (!pronto) pronto = (async () => {
+    SQL = await initSqlJs({ locateFile: () => wasmUrl });
+    const salvo = await lerIDB('sqlite').catch(() => null);
+    if (salvo) {
+      banco = new SQL.Database(salvo);
+      prepararConexao();
+    } else {
+      banco = new SQL.Database();
+      prepararConexao();
+      banco.exec(SCHEMA);
+      semear(db);
+      await salvarAgora();
+    }
+  })();
+  return pronto;
+}
+
+// Apaga o banco deste aparelho e começa de novo com os dados de teste
+export async function zerarBanco() {
+  await iniciarBanco();
+  banco = new SQL.Database();
+  prepararConexao();
+  banco.exec(SCHEMA);
+  semear(db);
+  await salvarAgora();
+}

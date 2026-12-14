@@ -1,7 +1,7 @@
 import { useEffect, useState, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { ClipboardList, Users, DollarSign, AlertTriangle, Plus, ArrowRight, TrendingUp, Clock, Cloud, MapPin, Search, X, Wind, Droplets, ChevronDown, ChevronRight, Eye, EyeOff, CalendarClock, MessageCircle, ImagePlus, Cake, Package } from 'lucide-react';
-import api, { fmt, STATUS_LABELS, STATUS_COLORS } from '../utils/api';
+import api, { fmt, STATUS_LABELS, STATUS_COLORS, urlUpload } from '../utils/api';
 import { useAuth } from '../context/AuthContext';
 import { useEmpresa } from '../context/EmpresaContext';
 import GarantiaBadge from '../components/GarantiaBadge';
@@ -195,7 +195,7 @@ function AvatarCliente({ foto, nome, tamanho = 'w-9 h-9 text-sm' }) {
   if (foto && !falhou) {
     return (
       <img
-        src={`/uploads/fotos-clientes/${foto}`}
+        src={urlUpload('fotos-clientes', foto)}
         alt={nome || 'Cliente'}
         loading="lazy"
         onError={() => setFalhou(true)}

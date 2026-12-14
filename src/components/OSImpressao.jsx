@@ -8,7 +8,7 @@ import { fmt, STATUS_LABELS } from '../utils/api';
  */
 export function imprimirOS(os, itens, empresa = {}) {
   // Logo: usa base64 da empresa → /logo.png (se empresa não tiver logo)
-  const logoSrc = empresa?.logo || (window.location.origin + '/logo.png');
+  const logoSrc = empresa?.logo || new URL('logo.png', document.baseURI).href;
 
   // Nome exibido no cabeçalho
   const nomeEmpresa = empresa?.nome_fantasia || empresa?.razao_social || 'DELTATECHPHB';

@@ -1,0 +1,139 @@
+import db from '../banco.js';
+import { Router, multer, path, fs, __dirname } from '../roteador.js';
+import { autenticar } from '../middleware.js';
+import { exigirPermissao } from '../middleware.js';
+
+const router = Router();
+router.use(autenticar);
+
+// ── Foto de cliente: setup do upload ─────────────────────────
+const FOTOS_CLIENTES_DIR = path.join(__dirname, '..', '..', 'data', 'fotos-clientes');
+if (!fs.existsSync(FOTOS_CLIENTES_DIR)) fs.mkdirSync(FOTOS_CLIENTES_DIR, { recursive: true });
+
+const storage = multer.diskStorage({
+  destination: (_req, _file, cb) => cb(null, FOTOS_CLIENTES_DIR),
+  filename: (_req, file, cb) => {
+    const ext = path.extname(file.originalname).toLowerCase();
+    cb(null, `cliente-${Date.now()}-${Math.random().toString(36).slice(2)}${ext}`);
+  }
+});
+const upload = multer({
+  storage,
+  limits: { fileSize: 5 * 1024 * 1024 },
+  fileFilter: (_req, file, cb) => {
+    cb(null, file.mimetype.startsWith('image/'));
+  }
+});
+
+// Data de nascimento: só aceita YYYY-MM-DD (vazio = sem data)
+const dataNasc = v => /^\d{4}-\d{2}-\d{2}$/.test(v || '') ? v : null;
+
+// GET /api/clientes?busca=texto
+router.get('/', (req, res) => {
+  const { busca } = req.query;
+  let clientes;
+  if (busca) {
+    const like = `%${busca}%`;
+    clientes = db.prepare(`
+      SELECT * FROM clientes
+      WHERE norm(nome) LIKE norm(?) OR telefone LIKE ? OR cpf_cnpj LIKE ? OR norm(email) LIKE norm(?)
+      ORDER BY nome
+    `).all(like, like, like, like);
+  } else {
+    clientes = db.prepare('SELECT * FROM clientes ORDER BY nome').all();
+  }
+  res.json(clientes);
+});
+
+// GET /api/clientes/:id
+router.get('/:id', (req, res) => {
+  const cliente = db.prepare('SELECT * FROM clientes WHERE id = ?').get(req.params.id);
+  if (!cliente) return res.status(404).json({ erro: 'Cliente não encontrado.' });
+
+  // Histórico de OS do cliente
+  const ordens = db.prepare(`
+    SELECT os.id, os.numero, os.status, os.data_entrada, os.valor_total,
+           e.tipo, e.marca, e.modelo
+    FROM ordens_servico os
+    LEFT JOIN equipamentos e ON e.id = os.equipamento_id
+    WHERE os.cliente_id = ?
+    ORDER BY os.data_entrada DESC
+  `).all(req.params.id);
+
+  res.json({ ...cliente, ordens });
+});
+
+// POST /api/clientes
+router.post('/', exigirPermissao('clientes','criar'), (req, res) => {
+  const { nome, telefone, email, cpf_cnpj, cep, logradouro, numero, complemento, bairro, cidade, estado, observacoes } = req.body;
+  if (!nome) return res.status(400).json({ erro: 'Nome é obrigatório.' });
+
+  const result = db.prepare(`
+    INSERT INTO clientes (nome, telefone, email, cpf_cnpj, cep, logradouro, numero, complemento, bairro, cidade, estado, observacoes, data_nascimento)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(nome, telefone, email, cpf_cnpj, cep, logradouro, numero, complemento, bairro, cidade, estado, observacoes, dataNasc(req.body.data_nascimento));
+
+  res.status(201).json({ id: result.lastInsertRowid, mensagem: 'Cliente criado com sucesso.' });
+});
+
+// PUT /api/clientes/:id
+router.put('/:id', exigirPermissao('clientes','editar'), (req, res) => {
+  const { nome, telefone, email, cpf_cnpj, cep, logradouro, numero, complemento, bairro, cidade, estado, observacoes } = req.body;
+  if (!nome) return res.status(400).json({ erro: 'Nome é obrigatório.' });
+
+  db.prepare(`
+    UPDATE clientes SET nome=?, telefone=?, email=?, cpf_cnpj=?, cep=?, logradouro=?, numero=?,
+    complemento=?, bairro=?, cidade=?, estado=?, observacoes=?, updated_at=CURRENT_TIMESTAMP
+    WHERE id=?
+  `).run(nome, telefone, email, cpf_cnpj, cep, logradouro, numero, complemento, bairro, cidade, estado, observacoes, req.params.id);
+  // Só mexe na data de nascimento quando ela vem no pedido
+  if ('data_nascimento' in req.body) {
+    db.prepare('UPDATE clientes SET data_nascimento = ? WHERE id = ?').run(dataNasc(req.body.data_nascimento), req.params.id);
+  }
+
+  res.json({ mensagem: 'Cliente atualizado.' });
+});
+
+// DELETE /api/clientes/:id
+router.delete('/:id', exigirPermissao('clientes','excluir'), (req, res) => {
+  const osVinculada = db.prepare('SELECT id FROM ordens_servico WHERE cliente_id = ? LIMIT 1').get(req.params.id);
+  if (osVinculada) return res.status(409).json({ erro: 'Cliente possui OS vinculadas e não pode ser excluído.' });
+
+  // Remove foto do disco se existir
+  const atual = db.prepare('SELECT foto FROM clientes WHERE id = ?').get(req.params.id);
+  if (atual?.foto) {
+    const fotoPath = path.join(FOTOS_CLIENTES_DIR, atual.foto);
+    if (fs.existsSync(fotoPath)) fs.unlinkSync(fotoPath);
+  }
+
+  db.prepare('DELETE FROM clientes WHERE id = ?').run(req.params.id);
+  res.json({ mensagem: 'Cliente excluído.' });
+});
+
+// ── POST /api/clientes/:id/foto ───────────────────────────────
+router.post('/:id/foto', exigirPermissao('clientes','criar','editar'), upload.single('foto'), (req, res) => {
+  if (!req.file) return res.status(400).json({ erro: 'Nenhuma imagem enviada.' });
+
+  // Remove foto antiga do disco se existir
+  const atual = db.prepare('SELECT foto FROM clientes WHERE id = ?').get(req.params.id);
+  if (atual?.foto) {
+    const fotoAntigaPath = path.join(FOTOS_CLIENTES_DIR, atual.foto);
+    if (fs.existsSync(fotoAntigaPath)) fs.unlinkSync(fotoAntigaPath);
+  }
+
+  db.prepare('UPDATE clientes SET foto = ? WHERE id = ?').run(req.file.filename, req.params.id);
+  res.json({ foto: req.file.filename });
+});
+
+// ── DELETE /api/clientes/:id/foto ────────────────────────────
+router.delete('/:id/foto', exigirPermissao('clientes','editar'), (req, res) => {
+  const atual = db.prepare('SELECT foto FROM clientes WHERE id = ?').get(req.params.id);
+  if (atual?.foto) {
+    const fotoPath = path.join(FOTOS_CLIENTES_DIR, atual.foto);
+    if (fs.existsSync(fotoPath)) fs.unlinkSync(fotoPath);
+    db.prepare('UPDATE clientes SET foto = NULL WHERE id = ?').run(req.params.id);
+  }
+  res.json({ mensagem: 'Foto removida.' });
+});
+
+export default router;

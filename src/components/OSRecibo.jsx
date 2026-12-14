@@ -23,7 +23,7 @@ export function imprimirRecibo(os, itens, empresa = {}) {
     return;
   }
 
-  const logoSrc = empresa?.logo || (window.location.origin + '/logo.png');
+  const logoSrc = empresa?.logo || new URL('logo.png', document.baseURI).href;
   const nomeEmpresa = empresa?.nome_fantasia || empresa?.razao_social || 'DELTATECHPHB';
   const razaoSocial = empresa?.razao_social || nomeEmpresa;
 

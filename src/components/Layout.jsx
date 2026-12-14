@@ -3,7 +3,7 @@ import { Outlet, NavLink, useNavigate, Link, useLocation } from 'react-router-do
 import { useAuth } from '../context/AuthContext';
 import { useEmpresa } from '../context/EmpresaContext';
 import { useTheme } from '../context/ThemeContext';
-import api from '../utils/api';
+import api, { urlUpload } from '../utils/api';
 import PainelPersonalizacao from './PainelPersonalizacao';
 import { PainelLembretesContas, AlertasContas, podeVerLembretesContas } from './LembretesContas';
 import {
@@ -327,7 +327,7 @@ function EmpresaLogo({ size = 28, logoBase64 }) {
   }
   return (
     <img
-      src="/logo.png"
+      src="logo.png"
       alt="Logo"
       width={size}
       height={size}
@@ -516,7 +516,7 @@ export default function Layout() {
         <div className="flex items-center gap-3 mb-3">
           {usuario?.foto
             ? <img
-                src={`/uploads/avatares/${usuario.foto}`}
+                src={urlUpload('avatares', usuario.foto)}
                 alt={usuario.nome}
                 className="w-8 h-8 rounded-full object-cover flex-shrink-0 ring-2"
                 style={{ ringColor: 'var(--accent)' }}

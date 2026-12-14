@@ -1,6 +1,6 @@
 import { useEffect, useState, useRef } from 'react';
 import { Plus, Edit, UserCog, Camera, Trash2, Mail } from 'lucide-react';
-import api from '../utils/api';
+import api, { urlUpload } from '../utils/api';
 import { useAuth } from '../context/AuthContext';
 import ViewToggle, { useViewMode } from '../components/ViewToggle';
 
@@ -12,13 +12,13 @@ const EXPORT_SIZE  = 400; // tamanho da imagem exportada (px)
 function Avatar({ foto, nome, grande = false }) {
   if (grande) {
     return foto
-      ? <img src={`/uploads/avatares/${foto}`} alt={nome} className="w-16 h-16 rounded-full object-cover" />
+      ? <img src={urlUpload('avatares', foto)} alt={nome} className="w-16 h-16 rounded-full object-cover" />
       : <div className="w-16 h-16 bg-blue-600 rounded-full flex items-center justify-center text-white font-bold text-2xl">
           {nome?.[0]?.toUpperCase() || '?'}
         </div>;
   }
   return foto
-    ? <img src={`/uploads/avatares/${foto}`} alt={nome} className="w-9 h-9 rounded-full object-cover" />
+    ? <img src={urlUpload('avatares', foto)} alt={nome} className="w-9 h-9 rounded-full object-cover" />
     : <div className="w-9 h-9 bg-blue-600 rounded-full flex items-center justify-center text-white font-bold text-sm">
         {nome?.[0]?.toUpperCase() || '?'}
       </div>;
