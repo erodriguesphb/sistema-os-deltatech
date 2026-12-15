@@ -229,6 +229,38 @@ function registrarPrazoPagamento(ordemId, anterior, nova, atualizadoEm, usuarioI
   db.prepare('INSERT INTO os_prazos_pagamento (ordem_id, data_prometida, usuario_id) VALUES (?, ?, ?)').run(ordemId, d(nova), usuarioId || null);
 }
 
+// Status em que o aparelho já saiu da loja: OS fechada, só muda pelo Reabrir
+const FECHADOS = ['entregue', 'sem_reparo', 'cancelado'];
+// Status que guardam a data de saída
+const COM_SAIDA = ['finalizado', 'aguardando_pagamento', 'entregue', 'sem_reparo', 'cancelado'];
+
+// GET /api/ordens/:id/motivos — motivos registrados (sem reparo, cancelamento, reabertura)
+router.get('/:id/motivos', (req, res) => {
+  res.json(db.prepare('SELECT m.*, u.nome AS usuario_nome FROM os_motivos m LEFT JOIN usuarios u ON u.id = m.usuario_id WHERE m.ordem_id = ? ORDER BY m.criado_em DESC, m.id DESC').all(req.params.id));
+});
+
+// POST /api/ordens/:id/reabrir — volta a OS para o status anterior (com motivo)
+// Finalizada / aguardando pagamento: quem pode editar OS. Entregue / sem reparo / cancelada: só o Administrador.
+router.post('/:id/reabrir', exigirPermissao('ordens','editar'), (req, res) => {
+  const os = db.prepare('SELECT id, status FROM ordens_servico WHERE id = ?').get(req.params.id);
+  if (!os) return res.status(404).json({ erro: 'OS não encontrada.' });
+  if (!['finalizado', 'aguardando_pagamento', ...FECHADOS].includes(os.status)) return res.status(400).json({ erro: 'Esta OS já está aberta.' });
+  if (FECHADOS.includes(os.status) && req.usuario.perfil !== 'admin') return res.status(403).json({ erro: 'Só o Administrador pode reabrir uma OS fechada.' });
+  const motivo = String(req.body?.motivo || '').trim();
+  if (!motivo) return res.status(400).json({ erro: 'Informe o motivo da reabertura.' });
+  // Volta para o último status diferente do atual que não seja de fechamento
+  const hist = db.prepare('SELECT status FROM os_status_historico WHERE ordem_id = ? ORDER BY inicio DESC, id DESC').all(os.id);
+  let destino = hist.map(h => h.status).find(s => s !== os.status && !FECHADOS.includes(s));
+  if (!destino || destino === 'orcamento') destino = 'em_andamento';
+  if (os.status === 'finalizado' && destino === 'aguardando_pagamento') destino = 'em_andamento';
+  const manterSaida = ['finalizado', 'aguardando_pagamento'].includes(destino);
+  db.prepare('UPDATE ordens_servico SET status = ?, data_saida = ' + (manterSaida ? 'data_saida' : 'NULL') + ', updated_at = CURRENT_TIMESTAMP WHERE id = ?').run(destino, os.id);
+  registrarStatus(os.id, os.status, destino, req.usuario.id);
+  db.prepare('INSERT INTO os_motivos (ordem_id, tipo, status_de, status_para, motivo, usuario_id) VALUES (?, ?, ?, ?, ?, ?)')
+    .run(os.id, 'reaberta', os.status, destino, motivo.slice(0, 300), req.usuario.id);
+  res.json({ status: destino });
+});
+
 // GET /api/ordens/:id/prazos-pagamento — prazos dados e situação do pagamento
 router.get('/:id/prazos-pagamento', (req, res) => { res.json(prazosDaOS(req.params.id)); });
 
@@ -310,13 +342,14 @@ router.put('/:id', exigirPermissao('ordens','editar'), (req, res) => {
     condicao_tela, condicao_carcaca, condicao_bateria
   } = req.body;
 
-  // Se data_saida foi preenchida e o status ainda não é um status terminal,
-  // promove automaticamente para 'finalizado' (ativa o contador de garantia CDC).
-  let statusFinal = status;
-  if (data_saida && !['finalizado','entregue','sem_reparo','cancelado'].includes(status)) {
-    statusFinal = 'finalizado';
-  }
+  // O status escolhido vale sempre. A data de saída só fica nos status de saída
+  // (finalizado, aguardando pagamento, entregue, sem reparo, cancelado); nos outros ela é apagada.
+  const statusFinal = status;
   const statusAnterior = db.prepare('SELECT status FROM ordens_servico WHERE id=?').get(req.params.id)?.status;
+  // OS fechada (entregue, sem reparo, cancelada) só muda de status pelo botão Reabrir
+  if (FECHADOS.includes(statusAnterior) && statusFinal !== statusAnterior) {
+    return res.status(400).json({ erro: 'Esta OS está fechada. Use o botão "Reabrir OS" para alterar o status.' });
+  }
 
   // Orçamento é gratuito: enquanto a OS estiver nesse status, nada é cobrado.
   // Os valores voltam a valer quando o status muda.
@@ -328,8 +361,8 @@ router.put('/:id', exigirPermissao('ordens','editar'), (req, res) => {
   }
 
   // Auto-preenche data_saida ao finalizar/entregar (garante contador de garantia CDC)
-  const dataSaidaFinal = data_saida ||
-    (['finalizado', 'entregue', 'sem_reparo'].includes(statusFinal)
+  const dataSaidaFinal = !COM_SAIDA.includes(statusFinal) ? null : data_saida ||
+    (['finalizado', 'entregue', 'sem_reparo', 'cancelado'].includes(statusFinal)
       ? (() => {
           const atual = db.prepare('SELECT data_saida FROM ordens_servico WHERE id=?').get(req.params.id);
           return atual?.data_saida || new Date().toISOString();
@@ -358,6 +391,10 @@ router.put('/:id', exigirPermissao('ordens','editar'), (req, res) => {
   // Versão GitHub: "Aberta por" pode ser trocado na tela (Eduardo ou Mariana)
   if (criado_por_id) db.prepare('UPDATE ordens_servico SET criado_por_id=? WHERE id=?').run(criado_por_id, req.params.id);
   registrarStatus(req.params.id, statusAnterior, statusFinal, req.usuario.id);
+  if (statusFinal !== statusAnterior && req.body.motivo_status) {
+    db.prepare('INSERT INTO os_motivos (ordem_id, tipo, status_de, status_para, motivo, usuario_id) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(req.params.id, statusFinal, statusAnterior, statusFinal, String(req.body.motivo_status).trim().slice(0, 300), req.usuario.id);
+  }
   registrarPrazoPagamento(req.params.id, atual.data_pagamento_prometida, data_pagamento_prometida, atual.updated_at, req.usuario.id);
 
   // Atualiza equipamento se vinculado
@@ -431,8 +468,10 @@ router.patch('/:id/status', exigirPermissao('ordens','editar'), (req, res) => {
   }
 
   const statusAnterior = db.prepare('SELECT status FROM ordens_servico WHERE id=?').get(req.params.id)?.status;
+  if (FECHADOS.includes(statusAnterior) && status !== statusAnterior) return res.status(400).json({ erro: 'Esta OS está fechada. Use o botão "Reabrir OS".' });
   db.prepare('UPDATE ordens_servico SET status=?, data_saida=COALESCE(?,data_saida), updated_at=CURRENT_TIMESTAMP WHERE id=?')
     .run(status, updates.data_saida || null, req.params.id);
+  if (!COM_SAIDA.includes(status)) db.prepare('UPDATE ordens_servico SET data_saida=NULL WHERE id=?').run(req.params.id);
   // Orçamento é gratuito: zera os valores da OS
   if (status === 'orcamento') {
     db.prepare("UPDATE ordens_servico SET valor_pecas=0, valor_mao_obra=0, desconto=0, valor_total=0, forma_pagamento=NULL WHERE id=?")

@@ -1,0 +1,160 @@
+// Fluxo profissional da OS: próximo passo, confirmação antes de fechar, motivos e "Reabrir OS".
+import { useEffect, useState } from 'react';
+import { ArrowRight, RotateCcw, Lock, X } from 'lucide-react';
+import api, { fmt, STATUS_LABELS } from '../utils/api';
+
+// Próximos passos sugeridos para cada status
+const PASSOS = {
+  orcamento:            [['aguardando_cliente', 'Enviei o orçamento'], ['em_andamento', 'Cliente aprovou'], ['cancelado', 'Cliente desistiu']],
+  aberto:               [['orcamento', 'Fazer orçamento'], ['em_andamento', 'Iniciar reparo'], ['sem_reparo', 'Sem reparo'], ['cancelado', 'Cliente desistiu']],
+  aguardando_cliente:   [['em_andamento', 'Cliente aprovou'], ['cancelado', 'Cliente desistiu']],
+  em_andamento:         [['aguardando_peca', 'Aguardando peça'], ['finalizado', 'Concluir reparo'], ['sem_reparo', 'Sem reparo']],
+  aguardando_peca:      [['em_andamento', 'Peça chegou'], ['sem_reparo', 'Sem reparo'], ['cancelado', 'Cliente desistiu']],
+  finalizado:           [['entregue', 'Entregar (pago)'], ['aguardando_pagamento', 'Entregar (vai pagar depois)']],
+  aguardando_pagamento: [['entregue', 'Cliente pagou']],
+};
+export const FECHADOS = ['entregue', 'sem_reparo', 'cancelado'];
+const CONFIRMAR = ['finalizado', 'aguardando_pagamento', 'entregue', 'sem_reparo', 'cancelado'];
+const PEDE_MOTIVO = ['sem_reparo', 'cancelado'];
+const MOTIVOS_PRONTOS = {
+  sem_reparo: ['Peça não encontrada', 'Reparo não compensa (valor alto)', 'Defeito na placa sem conserto', 'Aparelho sem condições de reparo'],
+  cancelado:  ['Cliente não aprovou o orçamento', 'Cliente desistiu do reparo', 'Cliente achou caro', 'Cliente não respondeu'],
+};
+const TEXTO_CONFIRMA = {
+  finalizado: 'O reparo está concluído e o aparelho fica pronto para retirada. A garantia de 90 dias começa a contar a partir de agora.',
+  aguardando_pagamento: 'O cliente leva o aparelho e paga depois. Combine a data de pagamento na OS.',
+  entregue: 'O cliente pagou e levou o aparelho. A OS fica fechada e protegida.',
+  sem_reparo: 'O aparelho será devolvido sem conserto. A OS fica fechada.',
+  cancelado: 'O cliente desistiu. A OS fica fechada.',
+};
+
+export default function FluxoStatus({ os, statusSalvo, podeEditar, ehAdmin, onMudar, onReaberta, versao }) {
+  const [destino, setDestino] = useState(null);   // status aguardando confirmação
+  const [motivo, setMotivo] = useState('');
+  const [reabrindo, setReabrindo] = useState(false);
+  const [ocupado, setOcupado] = useState(false);
+  const [erro, setErro] = useState('');
+  const [motivos, setMotivos] = useState([]);
+
+  useEffect(() => { api.get(`/ordens/${os.id}/motivos`).then(r => setMotivos(r.data || [])).catch(() => {}); }, [os.id, versao]);
+
+  const fechada = FECHADOS.includes(statusSalvo);
+  const podeReabrir = podeEditar && (['finalizado', 'aguardando_pagamento'].includes(statusSalvo) || (fechada && ehAdmin));
+  const passos = PASSOS[statusSalvo] || [];
+
+  const escolher = s => {
+    setErro(''); setMotivo('');
+    if (CONFIRMAR.includes(s)) setDestino(s);
+    else confirmar(s, '');
+  };
+  async function confirmar(s, m) {
+    if (PEDE_MOTIVO.includes(s) && !m.trim()) { setErro('Escolha ou escreva o motivo.'); return; }
+    setOcupado(true);
+    try { await onMudar(s, m.trim()); setDestino(null); }
+    catch (e) { setErro(e.response?.data?.erro || 'Não foi possível salvar.'); }
+    setOcupado(false);
+  }
+  async function reabrir() {
+    if (!motivo.trim()) { setErro('Escreva o motivo da reabertura.'); return; }
+    setOcupado(true);
+    try { await api.post(`/ordens/${os.id}/reabrir`, { motivo: motivo.trim() }); setReabrindo(false); setMotivo(''); onReaberta(); }
+    catch (e) { setErro(e.response?.data?.erro || 'Não foi possível reabrir.'); }
+    setOcupado(false);
+  }
+
+  const total = fmt.moeda(os.valor_total || 0);
+  return (
+    <div className="card space-y-3">
+      {fechada && (
+        <div className="flex items-start gap-2 text-sm bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-slate-600">
+          <Lock size={15} className="mt-0.5 flex-shrink-0" />
+          <span>OS fechada ({STATUS_LABELS[statusSalvo]}). Os dados ficam protegidos. {ehAdmin ? 'Para alterar, clique em "Reabrir OS".' : 'Só o Administrador pode reabrir.'}</span>
+        </div>
+      )}
+
+      {podeEditar && (passos.length > 0 || podeReabrir) && (
+        <div>
+          <p className="text-xs font-semibold text-slate-500 uppercase mb-2">Próximo passo</p>
+          <div className="flex flex-wrap gap-2">
+            {passos.map(([s, rotulo]) => (
+              <button key={s} type="button" onClick={() => escolher(s)}
+                className={`text-sm font-semibold px-3 py-1.5 rounded-lg border flex items-center gap-1.5 transition-colors
+                  ${PEDE_MOTIVO.includes(s) ? 'border-slate-300 text-slate-600 hover:bg-slate-50' : 'border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100'}`}>
+                {rotulo} <ArrowRight size={13} />
+              </button>
+            ))}
+            {podeReabrir && (
+              <button type="button" onClick={() => { setReabrindo(true); setMotivo(''); setErro(''); }}
+                className="text-sm font-semibold px-3 py-1.5 rounded-lg border border-amber-300 text-amber-700 hover:bg-amber-50 flex items-center gap-1.5">
+                <RotateCcw size={13} /> {statusSalvo === 'finalizado' ? 'Voltar para reparo' : 'Reabrir OS'}
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {motivos.length > 0 && (
+        <div className="border-t pt-2 space-y-1">
+          <p className="text-xs font-semibold text-slate-500 uppercase">Ocorrências</p>
+          {motivos.map(m => (
+            <p key={m.id} className="text-xs text-slate-600">
+              <span className="text-slate-400">{fmt.dataHora(m.criado_em)}</span> · {m.tipo === 'reaberta'
+                ? <>Reaberta ({STATUS_LABELS[m.status_de]} → {STATUS_LABELS[m.status_para]})</>
+                : <>{STATUS_LABELS[m.tipo] || m.tipo}</>}
+              {m.motivo ? <>: <strong className="font-medium">{m.motivo}</strong></> : ''}
+              {m.usuario_nome ? <span className="text-slate-400"> · {m.usuario_nome}</span> : ''}
+            </p>
+          ))}
+        </div>
+      )}
+
+      {/* Janela de confirmação */}
+      {(destino || reabrindo) && (
+        <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4" onClick={() => !ocupado && (setDestino(null), setReabrindo(false))}>
+          <div className="bg-white rounded-xl shadow-xl w-full max-w-md p-5 space-y-3" onClick={e => e.stopPropagation()}>
+            <div className="flex items-center justify-between">
+              <h3 className="font-bold text-slate-800">
+                {reabrindo ? `Reabrir ${os.numero}?` : `Mudar ${os.numero} para "${STATUS_LABELS[destino]}"?`}
+              </h3>
+              <button type="button" onClick={() => { setDestino(null); setReabrindo(false); }} className="text-slate-400 hover:text-slate-600"><X size={18} /></button>
+            </div>
+            {reabrindo
+              ? <p className="text-sm text-slate-600">A OS volta para o status anterior{statusSalvo !== 'finalizado' ? ', a data de saída é apagada' : ''} e a reabertura fica registrada com o motivo.</p>
+              : <p className="text-sm text-slate-600">{TEXTO_CONFIRMA[destino]}</p>}
+            {!reabrindo && (
+              <div className="text-sm bg-slate-50 rounded-lg px-3 py-2 space-y-0.5">
+                <p><span className="text-slate-500">Cliente:</span> {os.cliente_nome || '—'}</p>
+                <p><span className="text-slate-500">Valor total:</span> <strong>{total}</strong></p>
+                {['entregue', 'aguardando_pagamento'].includes(destino) && (
+                  <p><span className="text-slate-500">Forma de pagamento:</span> {os.forma_pagamento || <span className="text-amber-700">não informada</span>}</p>
+                )}
+              </div>
+            )}
+            {!reabrindo && PEDE_MOTIVO.includes(destino) && (
+              <div className="space-y-2">
+                <p className="text-xs font-semibold text-slate-600">Motivo *</p>
+                <div className="flex flex-wrap gap-1.5">
+                  {MOTIVOS_PRONTOS[destino].map(t => (
+                    <button key={t} type="button" onClick={() => setMotivo(t)}
+                      className={`text-xs px-2 py-1 rounded-full border ${motivo === t ? 'bg-blue-600 text-white border-blue-600' : 'border-slate-300 text-slate-600 hover:bg-slate-50'}`}>{t}</button>
+                  ))}
+                </div>
+                <input className="input-field text-sm" placeholder="Ou escreva o motivo" value={motivo} maxLength={300} onChange={e => setMotivo(e.target.value)} />
+              </div>
+            )}
+            {reabrindo && (
+              <input autoFocus className="input-field text-sm" placeholder="Motivo da reabertura * (ex.: finalizei sem querer)" value={motivo} maxLength={300} onChange={e => setMotivo(e.target.value)} />
+            )}
+            {erro && <p className="text-sm text-red-600">{erro}</p>}
+            <div className="flex justify-end gap-2 pt-1">
+              <button type="button" onClick={() => { setDestino(null); setReabrindo(false); }} className="btn-secondary" disabled={ocupado}>Cancelar</button>
+              <button type="button" onClick={() => (reabrindo ? reabrir() : confirmar(destino, motivo))} className="btn-primary" disabled={ocupado}>
+                {ocupado ? 'Salvando...' : reabrindo ? 'Reabrir' : 'Confirmar'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

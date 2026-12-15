@@ -13,6 +13,7 @@ import { Field, SelectField } from '../components/FormField';
 import GarantiaBadge from '../components/GarantiaBadge';
 import LinhaTempoStatus from '../components/LinhaTempoStatus';
 import LinkAcompanhamento from '../components/LinkAcompanhamento';
+import FluxoStatus, { FECHADOS } from '../components/FluxoStatus';
 import { SeloDoCliente, PrazosDaOS } from '../components/SeloPagador';
 import { normalizar } from '../utils/texto';
 import { abrirWhatsAppLembrete, tipoTemplatePorSituacao } from '../utils/whatsapp';
@@ -47,6 +48,7 @@ export default function OSDetalhe() {
   const { empresa } = useEmpresa();
   const isAdmin = usuario?.perfil === 'admin';
   const [os, setOs] = useState(null);
+  const [statusSalvo, setStatusSalvo] = useState(null);
   const [tecnicos, setTecnicos] = useState([]);
   const [servicos, setServicos] = useState([]);
   const [produtos, setProdutos] = useState([]);
@@ -72,6 +74,7 @@ export default function OSDetalhe() {
   function load() {
     api.get(`/ordens/${id}`).then(r => {
       setOs(r.data);
+      setStatusSalvo(r.data.status);
       setItens(r.data.itens || []);
     });
   }
@@ -287,6 +290,13 @@ export default function OSDetalhe() {
     }
   }
 
+  // Muda o status pelo fluxo (botões de próximo passo) e continua na OS
+  async function mudarStatus(novo, motivo) {
+    await api.put(`/ordens/${id}`, { ...os, itens, status: novo, motivo_status: motivo || undefined });
+    window.dispatchEvent(new Event('os-atualizada'));
+    load();
+  }
+
   async function excluir() {
     if (!confirm(`Excluir a OS ${os.numero}?`)) return;
     await api.delete(`/ordens/${id}`);
@@ -301,6 +311,9 @@ export default function OSDetalhe() {
     c.cpf_cnpj?.includes(buscaCliente));
 
   if (!os) return <div className="flex justify-center py-20"><div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-700"/></div>;
+  const fechada = FECHADOS.includes(statusSalvo);
+  // A lista de status não fecha a OS: fechar/entregar só pelos botões, com confirmação
+  const opcoesStatus = STATUSES.filter(s => s === statusSalvo || s === os.status || !['finalizado','aguardando_pagamento','entregue','sem_reparo','cancelado'].includes(s));
 
   return (
     <div className="space-y-5 max-w-4xl">
@@ -327,7 +340,7 @@ export default function OSDetalhe() {
           <button onClick={() => setCupomAberto(true)} className="btn-secondary">
             🧾 Cupom Térmico
           </button>
-          {pode('ordens','editar') && (
+          {pode('ordens','editar') && !fechada && (
             <button onClick={salvar} disabled={salvando} className="btn-primary">
               <Save size={15}/> {salvando ? 'Salvando...' : 'Salvar'}
             </button>
@@ -336,16 +349,19 @@ export default function OSDetalhe() {
         </div>
       </div>
 
+      <FluxoStatus os={os} statusSalvo={statusSalvo} podeEditar={pode('ordens','editar')} ehAdmin={isAdmin}
+        onMudar={mudarStatus} onReaberta={() => { window.dispatchEvent(new Event('os-atualizada')); load(); }} versao={os.updated_at} />
+
       <div className="grid lg:grid-cols-3 gap-5">
         {/* Coluna principal */}
         <div className="lg:col-span-2 space-y-5">
 
           {/* Dados gerais */}
-          <div className="card space-y-4">
+          <fieldset disabled={fechada} className="card space-y-4 min-w-0">
             <h2 className="font-semibold text-slate-700">Dados da OS</h2>
             <div className="grid sm:grid-cols-2 gap-4">
               <SelectField label="Status" value={os.status} onChange={setField('status')}
-                options={STATUSES.map(s => ({value:s, label:STATUS_LABELS[s]}))}/>
+                options={opcoesStatus.map(s => ({value:s, label:STATUS_LABELS[s]}))}/>
               <SelectField label="Técnico Responsável" value={os.tecnico_id||''} onChange={setField('tecnico_id')}
                 options={[{value:'',label:'— selecione —'}, ...tecnicos.map(t => ({value:t.id,label:t.nome}))]}/>
               <SelectField label="Aberta por" value={os.criado_por_id||''} onChange={setField('criado_por_id')}
@@ -356,18 +372,13 @@ export default function OSDetalhe() {
               <Field label="Previsão de entrega" value={os.data_previsao||''} onChange={setField('data_previsao')} type="date"/>
               <Field label="Data de saída" value={paraInputLocal(os.data_saida)} onChange={e => {
                 const val = e.target.value;
-                setOs(o => {
-                  const statusFinal = val && !['finalizado','entregue','sem_reparo','cancelado'].includes(o.status)
-                    ? 'finalizado'
-                    : o.status;
-                  return { ...o, data_saida: val, status: statusFinal };
-                });
+                setOs(o => ({ ...o, data_saida: val }));
               }} type="datetime-local"/>
               <Field label="Problema descrito" value={os.problema_descrito||''} onChange={setField('problema_descrito')} rows={3} span={2}/>
               <Field label="Diagnóstico técnico" value={os.diagnostico||''} onChange={setField('diagnostico')} rows={3} span={2}/>
               <Field label="Solução aplicada" value={os.solucao||''} onChange={setField('solucao')} rows={3} span={2}/>
             </div>
-          </div>
+          </fieldset>
 
           {/* ── Lembrete de Pagamento (visível só quando status = aguardando_pagamento) ── */}
           {os.status === 'aguardando_pagamento' && (() => {
@@ -459,7 +470,7 @@ export default function OSDetalhe() {
           )}
 
           {/* Itens */}
-          <fieldset disabled={emOrcamento} className={`card space-y-4 min-w-0 ${emOrcamento ? 'opacity-50' : ''}`}>
+          <fieldset disabled={emOrcamento || fechada} className={`card space-y-4 min-w-0 ${emOrcamento ? 'opacity-50' : ''}`}>
             <div className="flex items-center justify-between">
               <h2 className="font-semibold text-slate-700">Peças e Serviços</h2>
               <button type="button" onClick={addItem} className="btn-secondary py-1.5 text-xs"><Plus size={14}/> Adicionar</button>
@@ -699,7 +710,7 @@ export default function OSDetalhe() {
           )}
 
           {/* Valores */}
-          <fieldset disabled={emOrcamento} className={`card min-w-0 ${emOrcamento ? 'opacity-50' : ''}`}>
+          <fieldset disabled={emOrcamento || fechada} className={`card min-w-0 ${emOrcamento ? 'opacity-50' : ''}`}>
             <h2 className="font-semibold text-slate-700 mb-4">
               Valores {emOrcamento && <span className="ml-2 text-xs font-bold text-cyan-700 bg-cyan-100 px-2 py-0.5 rounded-full">GRÁTIS — orçamento</span>}
             </h2>

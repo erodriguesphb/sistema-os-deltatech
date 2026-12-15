@@ -32,6 +32,7 @@ const LIGACOES = {
   ordens_servico:      { cliente_id: 'clientes', equipamento_id: 'equipamentos', tecnico_id: 'usuarios', criado_por_id: 'usuarios', cupom_id: 'cupons' },
   os_prazos_pagamento: { ordem_id: 'ordens_servico', usuario_id: 'usuarios' },
   cliente_selos:       { cliente_id: 'clientes', usuario_id: 'usuarios' },
+  os_motivos:          { ordem_id: 'ordens_servico', usuario_id: 'usuarios' },
 };
 
 // ── Estado (a tela de Sincronização e o aviso no topo leem daqui) ──

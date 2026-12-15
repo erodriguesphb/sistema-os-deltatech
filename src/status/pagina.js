@@ -168,6 +168,10 @@ function telaStatus(emp, os) {
           <div class="detalhe-rot">Problema relatado</div>
           <div class="detalhe-txt">${os.problema ? esc(os.problema) : '<span class="vazio">Não informado</span>'}</div>
         </div>
+        ${os.motivo ? `<div class="detalhe">
+          <div class="detalhe-rot">Motivo de não ter reparo</div>
+          <div class="detalhe-txt">${esc(os.motivo)}</div>
+        </div>` : ''}
         <div class="detalhe">
           <div class="detalhe-rot">Diagnóstico técnico</div>
           <div class="detalhe-txt">${os.diagnostico ? esc(os.diagnostico) : '<span class="vazio">Em análise pelo técnico</span>'}</div>

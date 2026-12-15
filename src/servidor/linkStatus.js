@@ -97,6 +97,7 @@ function montarConteudo() {
         previsao: o.data_previsao || null,
         problema: String(o.problema_descrito || '').trim() || null,
         diagnostico: String(o.diagnostico || '').trim() || null,
+        motivo: o.status === 'sem_reparo' ? (db.prepare("SELECT motivo FROM os_motivos WHERE ordem_id = ? AND tipo = 'sem_reparo' ORDER BY criado_em DESC, id DESC LIMIT 1").get(o.id)?.motivo || null) : null,
         saida: lerData(o.data_saida)?.toISOString() || null,
         garantiaAte: v.garantiaAte,
         expiraEm: v.expiraEm,
