@@ -173,6 +173,32 @@ router.get('/dashboard', (req, res) => {
   });
 });
 
+// ─── GET /api/relatorios/caixa-mes ───────────────────────────────────────────
+// As OS que formam o "Líquido do mês" do Painel (mesma regra), uma por linha, com data do pagamento.
+// ?mes=AAAA-MM (padrão: mês atual)
+router.get('/caixa-mes', apenasAdmin, (req, res) => {
+  const mes = /^\d{4}-\d{2}$/.test(req.query.mes || '') ? req.query.mes : null;
+  const filtroMes = mes ? `strftime('%Y-%m', ${sqDataRecebimento}) = ?` : `strftime('%Y-%m', ${sqDataRecebimento}) = strftime('%Y-%m', 'now','localtime')`;
+  const ordens = db.prepare(`
+    SELECT os.id, os.numero, os.status, os.valor_total, os.custo_mao_obra, os.forma_pagamento,
+           ${sqDataRecebimento} AS pago_em,
+           c.nome AS cliente_nome, e.tipo AS equip_tipo, e.marca AS equip_marca, e.modelo AS equip_modelo,
+           COALESCE((SELECT SUM(io.valor_custo * io.quantidade) FROM itens_os io WHERE io.ordem_id = os.id), 0) AS custo_itens
+      FROM ordens_servico os
+      LEFT JOIN clientes c ON c.id = os.cliente_id
+      LEFT JOIN equipamentos e ON e.id = os.equipamento_id
+     WHERE os.status IN ('entregue','sem_reparo') AND ${filtroMes}
+     ORDER BY pago_em DESC, os.id DESC
+  `).all(...(mes ? [mes] : [])).map(o => ({
+    ...o,
+    custo_total: (o.custo_itens || 0) + (o.custo_mao_obra || 0),
+    liquido: (o.valor_total || 0) - ((o.custo_itens || 0) + (o.custo_mao_obra || 0)),
+  }));
+  const bruto = ordens.reduce((t, o) => t + (o.valor_total || 0), 0);
+  const custos = ordens.reduce((t, o) => t + o.custo_total, 0);
+  res.json({ mes: mes || null, ordens, bruto, custos, liquido: bruto - custos });
+});
+
 // ─── Previsão de entrada de OS ───────────────────────────────────────────────
 // Responde "quantas OS posso esperar por mês?" com base no ritmo RECENTE da loja.
 //  • Início do registro contínuo: o 1º mês do trecho atual sem meses vazios (ex.: a loja

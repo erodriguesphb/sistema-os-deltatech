@@ -9,6 +9,7 @@ import GraficoOSPorMes from '../components/GraficoOSPorMes';
 import ViewToggle, { useViewMode } from '../components/ViewToggle';
 import { abrirWhatsAppLembrete, tipoTemplatePorSituacao } from '../utils/whatsapp';
 import LembreteCupomModal from '../components/LembreteCupomModal';
+import CaixaMesModal from '../components/CaixaMesModal';
 
 /* ──────────────────────────────────────────
    Mapa de código WMO → descrição + emoji
@@ -242,6 +243,7 @@ export default function Dashboard() {
   const [mesesAbertos, setMesesAbertos] = useState({ [mesAtualInicial]: true });
   const [modoOS, setModoOS] = useViewMode('dashboard_ordens_v2', 'lista');
   const [buscaOS, setBuscaOS] = useState('');
+  const [caixaAberto, setCaixaAberto] = useState(false);
 
   // Visibilidade do card de faturamento (só admin vê) — persiste em localStorage
   const [faturamentoVisivel, setFaturamentoVisivel] = useState(() => {
@@ -578,7 +580,7 @@ export default function Dashboard() {
         {isAdmin
           ? (
             <div className="relative">
-              <Link to="/relatorios">
+              <div role="button" tabIndex={0} onClick={() => setCaixaAberto(true)} onKeyDown={e => e.key === 'Enter' && setCaixaAberto(true)} title="Ver as OS que formam este valor">
                 <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-3 sm:p-4 flex items-start gap-2 sm:gap-3 hover:shadow-md transition-shadow cursor-pointer overflow-hidden">
                   <div className="p-2 sm:p-3 rounded-xl flex-shrink-0 bg-emerald-600">
                     <DollarSign size={18} className="text-white" />
@@ -594,7 +596,8 @@ export default function Dashboard() {
                     </p>
                   </div>
                 </div>
-              </Link>
+              </div>
+              {caixaAberto && <CaixaMesModal onFechar={() => setCaixaAberto(false)} />}
               <button
                 onClick={toggleFaturamento}
                 title={faturamentoVisivel ? 'Ocultar valores' : 'Mostrar valores'}
