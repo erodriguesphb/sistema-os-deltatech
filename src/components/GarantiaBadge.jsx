@@ -2,7 +2,7 @@ import { ShieldCheck, ShieldOff } from 'lucide-react';
 
 /**
  * Badge de garantia CDC — 90 dias a partir da data de saída.
- * Exibe apenas para OS com status 'finalizado' ou 'entregue'.
+ * Exibe só depois que o aparelho saiu da loja: 'entregue' ou 'aguardando_pagamento'.
  *
  * Props:
  *   status     — status da OS
@@ -11,7 +11,7 @@ import { ShieldCheck, ShieldOff } from 'lucide-react';
  *   mini       — boolean: versão compacta para lista (padrão: false)
  */
 export default function GarantiaBadge({ status, dataSaida, updatedAt, mini = false }) {
-  if (!['finalizado', 'entregue'].includes(status)) return null;
+  if (!['entregue', 'aguardando_pagamento'].includes(status)) return null;
 
   // Usa data_saida; se nula, cai para updated_at como aproximação
   const dataRef = dataSaida || updatedAt;

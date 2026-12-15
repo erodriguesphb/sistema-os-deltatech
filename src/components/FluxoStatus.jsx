@@ -21,9 +21,9 @@ const MOTIVOS_PRONTOS = {
   cancelado:  ['Cliente não aprovou o orçamento', 'Cliente desistiu do reparo', 'Cliente achou caro', 'Cliente não respondeu'],
 };
 const TEXTO_CONFIRMA = {
-  finalizado: 'O reparo está concluído e o aparelho fica pronto para retirada. A garantia de 90 dias começa a contar a partir de agora.',
-  aguardando_pagamento: 'O cliente leva o aparelho e paga depois. Combine a data de pagamento na OS.',
-  entregue: 'O cliente pagou e levou o aparelho. A OS fica fechada e protegida.',
+  finalizado: 'O reparo está concluído e o aparelho fica pronto para retirada. O valor só entra no caixa e a garantia só começa quando o cliente retirar.',
+  aguardando_pagamento: 'O cliente leva o aparelho e paga depois. A garantia de 90 dias começa agora; o valor entra no caixa quando ele pagar. Combine a data de pagamento na OS.',
+  entregue: 'O cliente pagou e levou o aparelho. O valor entra no caixa de hoje e a garantia de 90 dias começa agora. A OS fica fechada e protegida.',
   sem_reparo: 'O aparelho será devolvido sem conserto. A OS fica fechada.',
   cancelado: 'O cliente desistiu. A OS fica fechada.',
 };
@@ -119,7 +119,7 @@ export default function FluxoStatus({ os, statusSalvo, podeEditar, ehAdmin, onMu
               <button type="button" onClick={() => { setDestino(null); setReabrindo(false); }} className="text-slate-400 hover:text-slate-600"><X size={18} /></button>
             </div>
             {reabrindo
-              ? <p className="text-sm text-slate-600">A OS volta para o status anterior{statusSalvo !== 'finalizado' ? ', a data de saída é apagada' : ''} e a reabertura fica registrada com o motivo.</p>
+              ? <p className="text-sm text-slate-600">A OS volta para o status anterior{['entregue', 'sem_reparo', 'cancelado'].includes(statusSalvo) ? ', a data de saída e a garantia são apagadas, o valor sai do caixa' : ''} e a reabertura fica registrada com o motivo.</p>
               : <p className="text-sm text-slate-600">{TEXTO_CONFIRMA[destino]}</p>}
             {!reabrindo && (
               <div className="text-sm bg-slate-50 rounded-lg px-3 py-2 space-y-0.5">

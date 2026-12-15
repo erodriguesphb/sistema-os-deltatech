@@ -232,7 +232,8 @@ function registrarPrazoPagamento(ordemId, anterior, nova, atualizadoEm, usuarioI
 // Status em que o aparelho já saiu da loja: OS fechada, só muda pelo Reabrir
 const FECHADOS = ['entregue', 'sem_reparo', 'cancelado'];
 // Status que guardam a data de saída
-const COM_SAIDA = ['finalizado', 'aguardando_pagamento', 'entregue', 'sem_reparo', 'cancelado'];
+// (Finalizado = pronto, mas ainda na loja: sem data de saída e sem garantia)
+const COM_SAIDA = ['aguardando_pagamento', 'entregue', 'sem_reparo', 'cancelado'];
 
 // GET /api/ordens/:id/motivos — motivos registrados (sem reparo, cancelamento, reabertura)
 router.get('/:id/motivos', (req, res) => {
@@ -253,7 +254,7 @@ router.post('/:id/reabrir', exigirPermissao('ordens','editar'), (req, res) => {
   let destino = hist.map(h => h.status).find(s => s !== os.status && !FECHADOS.includes(s));
   if (!destino || destino === 'orcamento') destino = 'em_andamento';
   if (os.status === 'finalizado' && destino === 'aguardando_pagamento') destino = 'em_andamento';
-  const manterSaida = ['finalizado', 'aguardando_pagamento'].includes(destino);
+  const manterSaida = destino === 'aguardando_pagamento';
   db.prepare('UPDATE ordens_servico SET status = ?, data_saida = ' + (manterSaida ? 'data_saida' : 'NULL') + ', updated_at = CURRENT_TIMESTAMP WHERE id = ?').run(destino, os.id);
   registrarStatus(os.id, os.status, destino, req.usuario.id);
   db.prepare('INSERT INTO os_motivos (ordem_id, tipo, status_de, status_para, motivo, usuario_id) VALUES (?, ?, ?, ?, ?, ?)')
@@ -360,14 +361,14 @@ router.put('/:id', exigirPermissao('ordens','editar'), (req, res) => {
     return res.status(400).json({ erro: 'Esta OS tem cupom e o cupom não acumula com desconto manual. Zere o desconto ou remova o cupom.' });
   }
 
-  // Auto-preenche data_saida ao finalizar/entregar (garante contador de garantia CDC)
-  const dataSaidaFinal = !COM_SAIDA.includes(statusFinal) ? null : data_saida ||
-    (['finalizado', 'entregue', 'sem_reparo', 'cancelado'].includes(statusFinal)
-      ? (() => {
-          const atual = db.prepare('SELECT data_saida FROM ordens_servico WHERE id=?').get(req.params.id);
-          return atual?.data_saida || new Date().toISOString();
-        })()
-      : null);
+  // Data de saída = quando o aparelho sai da loja (é dela que conta a garantia de 90 dias).
+  // Ao sair agora (ex.: Finalizado → Entregue), vale o momento atual, a não ser que a data tenha sido digitada na mão.
+  // Entregue depois de "Aguardando pagamento" mantém a data em que o cliente levou o aparelho.
+  const saiuAgora = statusFinal !== statusAnterior && COM_SAIDA.includes(statusFinal) && statusAnterior !== 'aguardando_pagamento';
+  const digitadaNaMao = (data_saida || '') !== (atual.data_saida || '');
+  const dataSaidaFinal = !COM_SAIDA.includes(statusFinal) ? null
+    : (saiuAgora && !digitadaNaMao) ? new Date().toISOString()
+    : (data_saida || atual.data_saida || new Date().toISOString());
 
   db.prepare(`
     UPDATE ordens_servico SET
@@ -463,7 +464,7 @@ router.patch('/:id/status', exigirPermissao('ordens','editar'), (req, res) => {
   if (!validos.includes(status)) return res.status(400).json({ erro: 'Status inválido.' });
 
   const updates = { status };
-  if (status === 'entregue' || status === 'finalizado' || status === 'sem_reparo') {
+  if (['entregue', 'sem_reparo', 'cancelado', 'aguardando_pagamento'].includes(status)) {
     updates.data_saida = new Date().toISOString();
   }
 
