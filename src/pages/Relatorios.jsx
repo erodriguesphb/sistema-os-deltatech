@@ -185,7 +185,7 @@ function AbaResumo({ dados, isAdmin, onMetaSalva }) {
         <KPI label="Total de OS" value={t.total_os} icon={FileText} color="bg-blue-600">
           <Variacao atual={t.total_os} anterior={a?.total_os}/>
         </KPI>
-        <KPI label="Finalizadas" value={t.finalizadas} icon={CheckCircle} color="bg-emerald-600">
+        <KPI label="Pagas" value={t.finalizadas} icon={CheckCircle} color="bg-emerald-600">
           <Variacao atual={t.finalizadas} anterior={a?.finalizadas}/>
         </KPI>
         <KPI label="Taxa de conclusão" value={t.total_os > 0 ? Math.round(t.finalizadas/t.total_os*100)+'%' : '—'} icon={TrendingUp} color="bg-indigo-600"/>
@@ -390,7 +390,7 @@ function AbaResumo({ dados, isAdmin, onMetaSalva }) {
               {isAdmin && periodo.ordens.length > 0 && (
                 <tfoot>
                   <tr className="border-t-2 border-slate-200 bg-slate-50 font-bold text-sm">
-                    <td colSpan={5} className="px-4 py-2.5 text-right text-slate-600">Totais finalizadas:</td>
+                    <td colSpan={5} className="px-4 py-2.5 text-right text-slate-600">Totais das OS pagas:</td>
                     <td className="px-4 py-2.5 text-right text-blue-700">{fmt.moeda(t.faturamento)}</td>
                     <td className="px-4 py-2.5 text-right text-amber-600 hidden lg:table-cell">{fmt.moeda(t.custo_total)}</td>
                     <td className="px-4 py-2.5 text-right hidden lg:table-cell"><LucroCell v={t.lucro_bruto}/></td>
@@ -408,7 +408,7 @@ function AbaResumo({ dados, isAdmin, onMetaSalva }) {
 // ─── Aba: Lucro & Custo ───────────────────────────────────────────────────────
 function AbaLucro({ dados }) {
   const t = dados.periodo.totais;
-  const ordens = dados.periodo.ordens.filter(o => ['finalizado','entregue','sem_reparo'].includes(o.status));
+  const ordens = dados.periodo.ordens.filter(o => ['entregue','sem_reparo'].includes(o.status));
 
   return (
     <div className="space-y-5">
@@ -441,7 +441,7 @@ function AbaLucro({ dados }) {
               </div>
             ))}
           </div>
-        ) : <Vazio msg="Nenhuma OS finalizada no período."/>}
+        ) : <Vazio msg="Nenhuma OS paga no período."/>}
         {t.faturamento > 0 && (
           <div className="mt-4 pt-4 border-t grid grid-cols-3 gap-3 text-center">
             <div><p className="text-xs text-slate-400">Custo total</p><p className="font-bold text-rose-600">{fmt.moeda(t.custo_total)}</p></div>
@@ -453,7 +453,7 @@ function AbaLucro({ dados }) {
 
       {/* Tabela detalhada por OS */}
       <div className="card p-0 overflow-hidden">
-        <div className="px-5 py-3 border-b bg-slate-50"><h3 className="font-semibold text-slate-700 text-sm">Lucro por OS finalizada</h3></div>
+        <div className="px-5 py-3 border-b bg-slate-50"><h3 className="font-semibold text-slate-700 text-sm">Lucro por OS paga</h3></div>
         {ordens.length === 0 ? <Vazio/> : (
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
@@ -509,7 +509,7 @@ function AbaPorDia({ dados, isAdmin }) {
               <tr>
                 <th className="text-left px-4 py-2.5 text-xs font-semibold text-slate-500">Data</th>
                 <th className="text-center px-4 py-2.5 text-xs font-semibold text-slate-500">OS no dia</th>
-                <th className="text-center px-4 py-2.5 text-xs font-semibold text-slate-500">Finalizadas</th>
+                <th className="text-center px-4 py-2.5 text-xs font-semibold text-slate-500">Pagas</th>
                 {isAdmin && <th className="text-right px-4 py-2.5 text-xs font-semibold text-slate-500">Faturamento</th>}
                 {isAdmin && <th className="text-right px-4 py-2.5 text-xs font-semibold text-amber-600 hidden lg:table-cell">Custo</th>}
                 {isAdmin && <th className="text-right px-4 py-2.5 text-xs font-semibold text-emerald-600 hidden lg:table-cell">Lucro</th>}
@@ -580,7 +580,7 @@ function AbaServicos({ dados, isAdmin }) {
       <div className="card p-0 overflow-hidden">
         <div className="px-5 py-3 border-b bg-slate-50">
           <h3 className="font-semibold text-slate-700 text-sm">Serviços Executados</h3>
-          <p className="text-xs text-slate-400">Só OS finalizadas/entregues. Receita já com o desconto da OS aplicado.</p>
+          <p className="text-xs text-slate-400">Só OS pagas (entregues). Receita já com o desconto da OS aplicado.</p>
         </div>
         {rows.length === 0 ? <Vazio/> : (
           <div className="overflow-x-auto">
@@ -639,7 +639,7 @@ function AbaPecas({ dados, isAdmin }) {
       <div className="card p-0 overflow-hidden">
         <div className="px-5 py-3 border-b bg-slate-50">
           <h3 className="font-semibold text-slate-700 text-sm">Peças Utilizadas</h3>
-          <p className="text-xs text-slate-400">Só OS finalizadas/entregues. Receita já com o desconto da OS aplicado.</p>
+          <p className="text-xs text-slate-400">Só OS pagas (entregues). Receita já com o desconto da OS aplicado.</p>
         </div>
         {rows.length === 0 ? <Vazio/> : (
           <div className="overflow-x-auto">
@@ -699,7 +699,7 @@ function AbaTecnicos({ dados, isAdmin }) {
               <tr>
                 <th className="text-left px-4 py-2.5 text-xs font-semibold text-slate-500">Técnico</th>
                 <th className="text-center px-4 py-2.5 text-xs font-semibold text-slate-500">Total OS</th>
-                <th className="text-center px-4 py-2.5 text-xs font-semibold text-slate-500">Finalizadas</th>
+                <th className="text-center px-4 py-2.5 text-xs font-semibold text-slate-500">Pagas</th>
                 <th className="text-center px-4 py-2.5 text-xs font-semibold text-slate-500 hidden sm:table-cell">Conclusão</th>
                 {isAdmin && <th className="text-right px-4 py-2.5 text-xs font-semibold text-slate-500">Faturamento</th>}
                 {isAdmin && <th className="text-right px-4 py-2.5 text-xs font-semibold text-emerald-600 hidden lg:table-cell">Lucro gerado</th>}
@@ -1123,7 +1123,7 @@ function exportarAba(aba, dados, isAdmin, inicio, fim) {
     $('OS', o => o.numero), $('Cliente', o => o.cliente_nome),
     $('Equipamento', o => [o.equip_tipo, o.equip_marca, o.equip_modelo].filter(Boolean).join(' ')),
     $('Status', o => STATUS_LABELS[o.status] || o.status), $('Técnico', o => o.tecnico_nome),
-    $('Entrada', o => fmt.data(o.data_entrada)), $('Pago em', o => ['finalizado','entregue','sem_reparo'].includes(o.status) ? dataBR(o.data_recebimento) : ''),
+    $('Entrada', o => fmt.data(o.data_entrada)), $('Pago em', o => ['entregue','sem_reparo'].includes(o.status) ? dataBR(o.data_recebimento) : ''),
     valor('Forma de pagamento', o => o.forma_pagamento), valor('Desconto', o => o.desconto || 0),
     valor('Total', o => o.valor_total || 0), valor('Custo', custoOS), valor('Lucro', o => (o.valor_total || 0) - custoOS(o)),
   ]);
@@ -1138,7 +1138,7 @@ function exportarAba(aba, dados, isAdmin, inicio, fim) {
 
   const mapa = {
     resumo: ['ordens-servico', colsOS, dados.periodo.ordens],
-    lucro: ['lucro-por-os', colsOS, dados.periodo.ordens.filter(o => ['finalizado','entregue','sem_reparo'].includes(o.status))],
+    lucro: ['lucro-por-os', colsOS, dados.periodo.ordens.filter(o => ['entregue','sem_reparo'].includes(o.status))],
     porDia: ['por-dia', so([
       $('Data', d => dataBR(d.dia)), $('OS no dia', d => d.total_os), $('Finalizadas', d => d.finalizadas),
       valor('Faturamento', d => d.faturamento), valor('Custo', d => (d.custo_itens || 0) + (d.custo_mo || 0)),

@@ -14,15 +14,19 @@ const sqCustoItens = `(SELECT COALESCE(SUM(io.valor_custo * io.quantidade),0) FR
 // Usa a data de saída da OS; se vazia, cai na data de entrada.
 // data_saida vem em dois formatos: ISO com "Z" (UTC, gerado automaticamente)
 // ou "YYYY-MM-DDTHH:MM" (hora local, digitado no campo). data_entrada é UTC.
+// Data do pagamento: quando a OS entrou em "Entregue" (ou "Sem reparo"), pelo histórico de status.
+// Sem histórico, usa a data de saída; sem ela, a data de entrada.
+const sqEntrouNoStatus = `(SELECT MAX(h.inicio) FROM os_status_historico h WHERE h.ordem_id = os.id AND h.status = os.status)`;
 const sqDataRecebimento = `(CASE
+  WHEN os.status IN ('entregue','sem_reparo') AND ${sqEntrouNoStatus} IS NOT NULL THEN datetime(${sqEntrouNoStatus}, 'localtime')
   WHEN os.data_saida IS NULL OR os.data_saida = '' THEN datetime(os.data_entrada, 'localtime')
   WHEN os.data_saida LIKE '%Z' THEN datetime(os.data_saida, 'localtime')
   ELSE datetime(os.data_saida)
 END)`;
 
-// Data de referência dos relatórios por período: OS finalizada/entregue/sem reparo conta no dia
-// em que foi paga; OS em aberto/cancelada conta no dia em que entrou.
-const sqDataRef = `(CASE WHEN os.status IN ('finalizado','entregue','sem_reparo')
+// Data de referência dos relatórios por período: OS paga (entregue / sem reparo) conta no dia
+// em que foi paga; "Finalizado" é só pronto para retirada, ainda não entra no dinheiro; OS em aberto/cancelada conta no dia em que entrou.
+const sqDataRef = `(CASE WHEN os.status IN ('entregue','sem_reparo')
   THEN ${sqDataRecebimento} ELSE datetime(os.data_entrada, 'localtime') END)`;
 const noPeriodo = `date(${sqDataRef}) BETWEEN ? AND ?`;
 
@@ -31,7 +35,7 @@ const noPeriodo = `date(${sqDataRef}) BETWEEN ? AND ?`;
 const sqFatorDesconto = `(CASE WHEN (os.valor_pecas + os.valor_mao_obra) > 0
   THEN os.valor_total * 1.0 / (os.valor_pecas + os.valor_mao_obra) ELSE 1 END)`;
 
-const FINALIZADA = `os.status IN ('finalizado','entregue','sem_reparo')`;
+const FINALIZADA = `os.status IN ('entregue','sem_reparo')`;
 
 // ─── Valores financeiros só para admin ───────────────────────────────────────
 // A tela já esconde, mas o servidor também não envia para o técnico.
@@ -117,12 +121,12 @@ router.get('/dashboard', (req, res) => {
 
   const faturamento_mes = db.prepare(`
     SELECT COALESCE(SUM(os.valor_total),0) as total FROM ordens_servico os
-    WHERE os.status IN ('finalizado','entregue','sem_reparo') AND ${noMes}
+    WHERE os.status IN ('entregue','sem_reparo') AND ${noMes}
   `).get().total;
 
   const faturamento_hoje = db.prepare(`
     SELECT COALESCE(SUM(os.valor_total),0) as total FROM ordens_servico os
-    WHERE os.status IN ('finalizado','entregue','sem_reparo') AND ${noDia}
+    WHERE os.status IN ('entregue','sem_reparo') AND ${noDia}
   `).get().total;
 
   // Lucro do mês
@@ -130,12 +134,12 @@ router.get('/dashboard', (req, res) => {
     SELECT COALESCE(SUM(io.valor_custo * io.quantidade), 0) AS total
     FROM itens_os io
     JOIN ordens_servico os ON os.id = io.ordem_id
-    WHERE os.status IN ('finalizado','entregue','sem_reparo') AND ${noMes}
+    WHERE os.status IN ('entregue','sem_reparo') AND ${noMes}
   `).get().total;
 
   const custoMesMO = db.prepare(`
     SELECT COALESCE(SUM(os.custo_mao_obra), 0) AS total FROM ordens_servico os
-    WHERE os.status IN ('finalizado','entregue','sem_reparo') AND ${noMes}
+    WHERE os.status IN ('entregue','sem_reparo') AND ${noMes}
   `).get().total;
 
   const lucro_mes = faturamento_mes - (custoMesItens + custoMesMO);
@@ -290,7 +294,7 @@ router.get('/os-por-mes', (req, res) => {
     SELECT
       CAST(strftime('%m', data_entrada, 'localtime') AS INTEGER) AS mes,
       COUNT(*) AS total,
-      SUM(CASE WHEN status IN ('finalizado','entregue','sem_reparo') THEN 1 ELSE 0 END) AS finalizadas,
+      SUM(CASE WHEN status IN ('entregue','sem_reparo') THEN 1 ELSE 0 END) AS finalizadas,
       SUM(CASE WHEN status NOT IN ('finalizado','entregue','sem_reparo','cancelado') THEN 1 ELSE 0 END) AS abertas,
       SUM(CASE WHEN status = 'cancelado' THEN 1 ELSE 0 END) AS canceladas,
       0 AS faturamento
@@ -306,7 +310,7 @@ router.get('/os-por-mes', (req, res) => {
   db.prepare(`
     SELECT CAST(strftime('%m', ${sqDataRecebimento}) AS INTEGER) AS mes, SUM(os.valor_total) AS faturamento
     FROM ordens_servico os
-    WHERE os.status IN ('finalizado','entregue','sem_reparo') AND strftime('%Y', ${sqDataRecebimento}) = ?
+    WHERE os.status IN ('entregue','sem_reparo') AND strftime('%Y', ${sqDataRecebimento}) = ?
     GROUP BY mes
   `).all(String(ano)).forEach(f => {
     mapa[f.mes] = { ...(mapa[f.mes] || { total: 0, finalizadas: 0, abertas: 0, canceladas: 0 }), faturamento: f.faturamento };
@@ -633,10 +637,10 @@ router.get('/por-dia', exigirPermissao('relatorios','visualizar'), (req, res) =>
     SELECT
       date(${sqDataRef}) as dia,
       COUNT(os.id) as total_os,
-      SUM(CASE WHEN os.status IN ('finalizado','entregue','sem_reparo') THEN 1 ELSE 0 END) as finalizadas,
-      COALESCE(SUM(CASE WHEN os.status IN ('finalizado','entregue','sem_reparo') THEN os.valor_total ELSE 0 END), 0) as faturamento,
-      COALESCE(SUM(CASE WHEN os.status IN ('finalizado','entregue','sem_reparo') THEN os.custo_mao_obra ELSE 0 END), 0) as custo_mo,
-      COALESCE(SUM(CASE WHEN os.status IN ('finalizado','entregue','sem_reparo') THEN COALESCE(ci.custo_itens,0) ELSE 0 END), 0) as custo_itens
+      SUM(CASE WHEN os.status IN ('entregue','sem_reparo') THEN 1 ELSE 0 END) as finalizadas,
+      COALESCE(SUM(CASE WHEN os.status IN ('entregue','sem_reparo') THEN os.valor_total ELSE 0 END), 0) as faturamento,
+      COALESCE(SUM(CASE WHEN os.status IN ('entregue','sem_reparo') THEN os.custo_mao_obra ELSE 0 END), 0) as custo_mo,
+      COALESCE(SUM(CASE WHEN os.status IN ('entregue','sem_reparo') THEN COALESCE(ci.custo_itens,0) ELSE 0 END), 0) as custo_itens
     FROM ordens_servico os
     LEFT JOIN (
       SELECT ordem_id, SUM(valor_custo * quantidade) as custo_itens FROM itens_os GROUP BY ordem_id
@@ -711,9 +715,9 @@ router.get('/tecnicos', exigirPermissao('relatorios','visualizar'), (req, res) =
     SELECT
       u.id, u.nome AS tecnico,
       COUNT(os.id) AS total_os,
-      SUM(CASE WHEN os.status IN ('finalizado','entregue','sem_reparo') THEN 1 ELSE 0 END) AS finalizadas,
-      COALESCE(SUM(CASE WHEN os.status IN ('finalizado','entregue','sem_reparo') THEN os.valor_total ELSE 0 END),0) AS faturamento,
-      COALESCE(SUM(CASE WHEN os.status IN ('finalizado','entregue','sem_reparo') THEN COALESCE(ci.custo_itens,0) + os.custo_mao_obra ELSE 0 END),0) AS custo_total
+      SUM(CASE WHEN os.status IN ('entregue','sem_reparo') THEN 1 ELSE 0 END) AS finalizadas,
+      COALESCE(SUM(CASE WHEN os.status IN ('entregue','sem_reparo') THEN os.valor_total ELSE 0 END),0) AS faturamento,
+      COALESCE(SUM(CASE WHEN os.status IN ('entregue','sem_reparo') THEN COALESCE(ci.custo_itens,0) + os.custo_mao_obra ELSE 0 END),0) AS custo_total
     FROM usuarios u
     LEFT JOIN ordens_servico os ON os.tecnico_id = u.id
     LEFT JOIN (
@@ -735,8 +739,8 @@ router.get('/top-clientes', exigirPermissao('relatorios','visualizar'), (req, re
     SELECT
       c.id, c.nome, c.telefone,
       COUNT(os.id) as total_os,
-      SUM(CASE WHEN os.status IN ('finalizado','entregue','sem_reparo') THEN 1 ELSE 0 END) as finalizadas,
-      COALESCE(SUM(CASE WHEN os.status IN ('finalizado','entregue','sem_reparo') THEN os.valor_total ELSE 0 END), 0) as total_gasto,
+      SUM(CASE WHEN os.status IN ('entregue','sem_reparo') THEN 1 ELSE 0 END) as finalizadas,
+      COALESCE(SUM(CASE WHEN os.status IN ('entregue','sem_reparo') THEN os.valor_total ELSE 0 END), 0) as total_gasto,
       MAX(os.data_entrada) as ultima_os
     FROM ordens_servico os
     JOIN clientes c ON c.id = os.cliente_id
