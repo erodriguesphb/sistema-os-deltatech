@@ -65,6 +65,7 @@ export default function PagamentosCliente({ clienteId }) {
           <input className="input-field text-sm" placeholder="Motivo (opcional)" value={motivo} maxLength={200} onChange={e => setMotivo(e.target.value)} />
           <div className="flex flex-wrap gap-2">
             <button type="button" disabled={salvando} onClick={() => definir('mau')} className="text-xs font-semibold px-3 py-1.5 rounded-lg bg-red-600 text-white hover:bg-red-700">Mau pagador</button>
+            <button type="button" disabled={salvando} onClick={() => definir('excelente')} className="text-xs font-semibold px-3 py-1.5 rounded-lg bg-amber-500 text-white hover:bg-amber-600">Excelente pagador</button>
             <button type="button" disabled={salvando} onClick={() => definir('bom')} className="text-xs font-semibold px-3 py-1.5 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700">Cumpre o que promete</button>
             <button type="button" disabled={salvando} onClick={() => definir('nenhum')} className="text-xs font-semibold px-3 py-1.5 rounded-lg border border-slate-300 text-slate-600 hover:bg-white">Tirar selo</button>
             <button type="button" onClick={() => { setEditando(false); setMotivo(''); }} className="text-xs px-2 text-slate-500 hover:underline">Cancelar</button>
@@ -109,7 +110,7 @@ export default function PagamentosCliente({ clienteId }) {
           <p className="text-[11px] font-semibold text-slate-400 uppercase">Alterações do Administrador</p>
           {dados.manuais.slice().reverse().map(m => (
             <p key={m.id} className="text-xs text-slate-500">
-              {fmt.data(m.criado_em)} · {m.selo === 'mau' ? 'Mau pagador' : m.selo === 'bom' ? 'Cumpre o que promete' : 'Selo retirado'}
+              {fmt.data(m.criado_em)} · {m.selo === 'mau' ? 'Mau pagador' : m.selo === 'bom' ? 'Cumpre o que promete' : m.selo === 'excelente' ? 'Excelente pagador' : 'Selo retirado'}
               {m.motivo ? ` — ${m.motivo}` : ''}
             </p>
           ))}

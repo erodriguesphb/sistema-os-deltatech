@@ -56,7 +56,7 @@ router.get('/:id/selo', (req, res) => { res.json(seloDoCliente(Number(req.params
 // POST /api/clientes/:id/selo — Administrador coloca/tira o selo na mão
 router.post('/:id/selo', apenasAdmin, (req, res) => {
   const selo = String(req.body?.selo || '');
-  if (!['mau', 'bom', 'nenhum'].includes(selo)) return res.status(400).json({ erro: 'Selo inválido.' });
+  if (!['mau', 'bom', 'excelente', 'nenhum'].includes(selo)) return res.status(400).json({ erro: 'Selo inválido.' });
   const motivo = String(req.body?.motivo || '').trim().slice(0, 200) || null;
   db.prepare('INSERT INTO cliente_selos (cliente_id, selo, motivo, usuario_id) VALUES (?, ?, ?, ?)').run(Number(req.params.id), selo, motivo, req.usuario.id);
   res.json(seloDoCliente(Number(req.params.id)));

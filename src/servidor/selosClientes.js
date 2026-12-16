@@ -1,6 +1,8 @@
 // Selos de pagamento dos clientes (só dentro do sistema; nunca vão para a página do cliente).
 // - "mau"  = Mau pagador: chegou a 5 dias de atraso da data prometida sem pagar, ou pagou com 5 dias ou mais de atraso.
+// - "excelente" = Excelente pagador: pagou na hora da entrega (sem prazo, sem passar por "aguardando pagamento").
 // - "bom"  = Cumpre o que promete: pagou até a data prometida.
+// - Fora do "mau", vale o jeito que o cliente pagou da última vez (na hora → excelente; no prazo → bom).
 // - Quem está como "mau" só volta a "bom" depois de 3 pagamentos seguidos em dia.
 // - O Administrador pode colocar/tirar o selo na mão (tabela cliente_selos); os acontecimentos
 //   depois disso continuam valendo normalmente.
@@ -92,6 +94,21 @@ function situacoesDasOS(clienteId) {
   });
 }
 
+// OS pagas na hora da entrega: Entregue/Sem reparo com valor, sem data prometida e que nunca ficaram em "aguardando pagamento"
+function pagamentosNaHora(clienteId) {
+  const filtro = clienteId ? 'AND o.cliente_id = ?' : '';
+  return db.prepare(`
+    SELECT o.id, o.numero, o.cliente_id,
+           COALESCE((SELECT MAX(h.inicio) FROM os_status_historico h WHERE h.ordem_id = o.id AND h.status = o.status),
+                    o.data_saida, o.data_entrada) AS pago_em
+      FROM ordens_servico o
+     WHERE o.status IN ('entregue', 'sem_reparo') AND COALESCE(o.valor_total, 0) > 0
+       AND COALESCE(o.data_pagamento_prometida, '') = ''
+       AND NOT EXISTS (SELECT 1 FROM os_status_historico h WHERE h.ordem_id = o.id AND h.status = 'aguardando_pagamento') ${filtro}
+  `).all(...(clienteId ? [clienteId] : []))
+    .map(o => ({ tipo: 'na_hora', data: String(o.pago_em || '').replace('T', ' ').slice(0, 19), numero: o.numero, cliente_id: o.cliente_id }));
+}
+
 // Junta os acontecimentos em ordem e decide o selo
 function decidir(eventos, situacoes = []) {
   let selo = 'nenhum', seguidos = 0, motivo = '', manual = null;
@@ -103,11 +120,12 @@ function decidir(eventos, situacoes = []) {
     } else if (e.tipo === 'mau') {
       selo = 'mau'; seguidos = 0;
       motivo = `${e.numero}: ${e.texto}`;
-    } else if (e.tipo === 'bom') {
+    } else if (e.tipo === 'bom' || e.tipo === 'na_hora') {
       if (selo === 'mau') {
         seguidos++;
         if (seguidos >= PAGAMENTOS_PARA_LIMPAR) { selo = 'bom'; seguidos = 0; motivo = `Pagou ${PAGAMENTOS_PARA_LIMPAR} vezes seguidas em dia`; }
-      } else { selo = 'bom'; motivo = `${e.numero}: pagou em dia`; }
+      } else if (e.tipo === 'na_hora') { selo = 'excelente'; motivo = `${e.numero}: pagou na hora da entrega`; }
+      else { selo = 'bom'; motivo = `${e.numero}: pagou em dia, no prazo combinado`; }
     }
   }
   // Enquanto houver dívida com 5+ dias de atraso em aberto, continua "mau" (a não ser que o Administrador mude depois)
@@ -136,9 +154,10 @@ export function selosDeTodos() {
   const porCliente = {};
   for (const s of situacoesDasOS()) (porCliente[s.cliente_id] ||= { sit: [], man: [] }).sit.push(s);
   for (const m of db.prepare('SELECT * FROM cliente_selos ORDER BY criado_em, id').all()) (porCliente[m.cliente_id] ||= { sit: [], man: [] }).man.push(m);
+  for (const e of pagamentosNaHora()) ((porCliente[e.cliente_id] ||= { sit: [], man: [] }).hora ||= []).push(e);
   const out = {};
-  for (const [id, { sit, man }] of Object.entries(porCliente)) {
-    const r = decidir(eventosDe(sit, man), sit);
+  for (const [id, { sit, man, hora }] of Object.entries(porCliente)) {
+    const r = decidir([...eventosDe(sit, man), ...(hora || [])], sit);
     if (r.selo !== 'nenhum') out[id] = { selo: r.selo, motivo: r.motivo };
   }
   return out;
@@ -148,7 +167,7 @@ export function selosDeTodos() {
 export function seloDoCliente(clienteId) {
   const sit = situacoesDasOS(clienteId);
   const man = db.prepare('SELECT s.*, u.nome AS usuario_nome FROM cliente_selos s LEFT JOIN usuarios u ON u.id = s.usuario_id WHERE s.cliente_id = ? ORDER BY s.criado_em, s.id').all(clienteId);
-  const r = decidir(eventosDe(sit, man), sit);
+  const r = decidir([...eventosDe(sit, man), ...pagamentosNaHora(clienteId)], sit);
   return {
     selo: r.selo, motivo: r.motivo, pagamentosEmDiaParaLimpar: r.pagamentosEmDiaParaLimpar, dividaAberta: r.dividaAberta,
     pagamentos: sit.sort((a, b) => (a.prometida < b.prometida ? 1 : -1)),
