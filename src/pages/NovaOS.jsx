@@ -12,10 +12,11 @@ const CONDICOES = [
   {value:'N/A', label:'N/A (Não se aplica)'},
 ];
 import { juntarTipos } from '../utils/tiposEquipamento';
-import { SeloDoCliente } from '../components/SeloPagador';
+import SeloPagador, { SeloDoCliente, useSelosClientes } from '../components/SeloPagador';
 
 export default function NovaOS() {
   const navigate = useNavigate();
+  const selos = useSelosClientes();
   const [searchParams] = useSearchParams();
   const [salvando, setSalvando] = useState(false);
   const [clientes, setClientes] = useState([]);
@@ -194,6 +195,7 @@ export default function NovaOS() {
                     className="w-full text-left px-4 py-2.5 hover:bg-blue-50 text-sm border-b border-slate-100 last:border-0"
                     onClick={() => selecionarCliente(c)}>
                     <span className="font-medium">{c.nome}</span> <span className="text-slate-400">{c.telefone}</span>
+                    {selos[c.id] && <span className="ml-2"><SeloPagador {...selos[c.id]} pequeno /></span>}
                   </button>
                 ))}
               </div>

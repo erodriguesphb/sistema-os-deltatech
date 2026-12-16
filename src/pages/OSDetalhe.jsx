@@ -14,7 +14,7 @@ import GarantiaBadge from '../components/GarantiaBadge';
 import LinhaTempoStatus from '../components/LinhaTempoStatus';
 import LinkAcompanhamento from '../components/LinkAcompanhamento';
 import FluxoStatus, { FECHADOS, CONFIRMAR_STATUS } from '../components/FluxoStatus';
-import { SeloDoCliente, PrazosDaOS } from '../components/SeloPagador';
+import SeloPagador, { SeloDoCliente, PrazosDaOS, useSelosClientes } from '../components/SeloPagador';
 import { normalizar } from '../utils/texto';
 import { abrirWhatsAppLembrete, tipoTemplatePorSituacao } from '../utils/whatsapp';
 import { calcularDescontoCupom } from '../utils/cupons';
@@ -42,6 +42,7 @@ function paraInputLocal(d) {
 
 export default function OSDetalhe() {
   const { id } = useParams();
+  const selos = useSelosClientes();
   const navigate = useNavigate();
   const { pode } = usePermissoes();
   const { usuario } = useAuth();
@@ -977,7 +978,7 @@ export default function OSDetalhe() {
                     onClick={() => selecionarCliente(c)}
                     className={`w-full text-left px-5 py-3 hover:bg-blue-50 transition-colors border-b border-slate-50 last:border-0 ${c.id === os.cliente_id ? 'bg-blue-50' : ''}`}
                   >
-                    <p className="font-medium text-slate-800 text-sm">{c.nome}</p>
+                    <p className="font-medium text-slate-800 text-sm">{c.nome}{selos[c.id] && <span className="ml-2"><SeloPagador {...selos[c.id]} pequeno /></span>}</p>
                     <div className="flex gap-3 mt-0.5">
                       {c.telefone && <span className="text-xs text-slate-500">📞 {c.telefone}</span>}
                       {c.cpf_cnpj && <span className="text-xs text-slate-500">CPF/CNPJ: {c.cpf_cnpj}</span>}
