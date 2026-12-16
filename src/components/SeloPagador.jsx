@@ -4,7 +4,7 @@ import { ShieldAlert, ShieldCheck, Star } from 'lucide-react';
 import api from '../utils/api';
 
 export const SELOS = {
-  excelente: { texto: 'Excelente pagador', Icone: Star, cls: 'bg-amber-50 text-amber-700 border-amber-300' },
+  excelente: { texto: 'Excelente pagador', Icone: Star, cls: 'bg-green-600 text-white border-green-600' },
   mau: { texto: 'Mau pagador', Icone: ShieldAlert, cls: 'bg-red-50 text-red-700 border-red-200' },
   bom: { texto: 'Cumpre o que promete', Icone: ShieldCheck, cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
 };
