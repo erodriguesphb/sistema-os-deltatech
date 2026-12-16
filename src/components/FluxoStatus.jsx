@@ -28,7 +28,10 @@ const TEXTO_CONFIRMA = {
   cancelado: 'O cliente desistiu. A OS fica fechada.',
 };
 
-export default function FluxoStatus({ os, statusSalvo, podeEditar, ehAdmin, onMudar, onReaberta, versao }) {
+export const CONFIRMAR_STATUS = ['finalizado', 'aguardando_pagamento', 'entregue', 'sem_reparo', 'cancelado'];
+
+// pedido = status escolhido na lista "Status" que precisa de confirmação (vem da tela da OS)
+export default function FluxoStatus({ os, statusSalvo, podeEditar, ehAdmin, onMudar, onReaberta, versao, pedido, onPedidoVisto }) {
   const [destino, setDestino] = useState(null);   // status aguardando confirmação
   const [motivo, setMotivo] = useState('');
   const [reabrindo, setReabrindo] = useState(false);
@@ -37,9 +40,11 @@ export default function FluxoStatus({ os, statusSalvo, podeEditar, ehAdmin, onMu
   const [motivos, setMotivos] = useState([]);
 
   useEffect(() => { api.get(`/ordens/${os.id}/motivos`).then(r => setMotivos(r.data || [])).catch(() => {}); }, [os.id, versao]);
+  useEffect(() => { if (pedido) { setErro(''); setMotivo(''); setDestino(pedido); onPedidoVisto?.(); } }, [pedido]);
 
   const fechada = FECHADOS.includes(statusSalvo);
-  const podeReabrir = podeEditar && (['finalizado', 'aguardando_pagamento'].includes(statusSalvo) || (fechada && ehAdmin));
+  // Em "Aguardando pagamento" não há Reabrir: lá só se espera o cliente pagar
+  const podeReabrir = podeEditar && (statusSalvo === 'finalizado' || (fechada && ehAdmin));
   const passos = PASSOS[statusSalvo] || [];
 
   const escolher = s => {

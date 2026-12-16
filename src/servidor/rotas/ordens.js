@@ -245,7 +245,7 @@ router.get('/:id/motivos', (req, res) => {
 router.post('/:id/reabrir', exigirPermissao('ordens','editar'), (req, res) => {
   const os = db.prepare('SELECT id, status FROM ordens_servico WHERE id = ?').get(req.params.id);
   if (!os) return res.status(404).json({ erro: 'OS não encontrada.' });
-  if (!['finalizado', 'aguardando_pagamento', ...FECHADOS].includes(os.status)) return res.status(400).json({ erro: 'Esta OS já está aberta.' });
+  if (!['finalizado', ...FECHADOS].includes(os.status)) return res.status(400).json({ erro: os.status === 'aguardando_pagamento' ? 'Aguardando pagamento não se reabre: quando o cliente pagar, clique em "Cliente pagou".' : 'Esta OS já está aberta.' });
   if (FECHADOS.includes(os.status) && req.usuario.perfil !== 'admin') return res.status(403).json({ erro: 'Só o Administrador pode reabrir uma OS fechada.' });
   const motivo = String(req.body?.motivo || '').trim();
   if (!motivo) return res.status(400).json({ erro: 'Informe o motivo da reabertura.' });

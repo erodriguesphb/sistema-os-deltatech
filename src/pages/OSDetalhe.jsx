@@ -13,7 +13,7 @@ import { Field, SelectField } from '../components/FormField';
 import GarantiaBadge from '../components/GarantiaBadge';
 import LinhaTempoStatus from '../components/LinhaTempoStatus';
 import LinkAcompanhamento from '../components/LinkAcompanhamento';
-import FluxoStatus, { FECHADOS } from '../components/FluxoStatus';
+import FluxoStatus, { FECHADOS, CONFIRMAR_STATUS } from '../components/FluxoStatus';
 import { SeloDoCliente, PrazosDaOS } from '../components/SeloPagador';
 import { normalizar } from '../utils/texto';
 import { abrirWhatsAppLembrete, tipoTemplatePorSituacao } from '../utils/whatsapp';
@@ -49,6 +49,7 @@ export default function OSDetalhe() {
   const isAdmin = usuario?.perfil === 'admin';
   const [os, setOs] = useState(null);
   const [statusSalvo, setStatusSalvo] = useState(null);
+  const [pedidoStatus, setPedidoStatus] = useState(null);
   const [tecnicos, setTecnicos] = useState([]);
   const [servicos, setServicos] = useState([]);
   const [produtos, setProdutos] = useState([]);
@@ -312,8 +313,12 @@ export default function OSDetalhe() {
 
   if (!os) return <div className="flex justify-center py-20"><div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-700"/></div>;
   const fechada = FECHADOS.includes(statusSalvo);
-  // A lista de status não fecha a OS: fechar/entregar só pelos botões, com confirmação
-  const opcoesStatus = STATUSES.filter(s => s === statusSalvo || s === os.status || !['finalizado','aguardando_pagamento','entregue','sem_reparo','cancelado'].includes(s));
+  // Na lista de status, escolher um status de fechamento abre a mesma confirmação dos botões
+  const escolherStatusNaLista = e => {
+    const v = e.target.value;
+    if (CONFIRMAR_STATUS.includes(v) && v !== statusSalvo) setPedidoStatus(v);
+    else setOs(o => ({ ...o, status: v }));
+  };
 
   return (
     <div className="space-y-5 max-w-4xl">
@@ -350,7 +355,8 @@ export default function OSDetalhe() {
       </div>
 
       <FluxoStatus os={os} statusSalvo={statusSalvo} podeEditar={pode('ordens','editar')} ehAdmin={isAdmin}
-        onMudar={mudarStatus} onReaberta={() => { window.dispatchEvent(new Event('os-atualizada')); load(); }} versao={os.updated_at} />
+        onMudar={mudarStatus} onReaberta={() => { window.dispatchEvent(new Event('os-atualizada')); load(); }} versao={os.updated_at}
+        pedido={pedidoStatus} onPedidoVisto={() => setPedidoStatus(null)} />
 
       <div className="grid lg:grid-cols-3 gap-5">
         {/* Coluna principal */}
@@ -360,8 +366,8 @@ export default function OSDetalhe() {
           <fieldset disabled={fechada} className="card space-y-4 min-w-0">
             <h2 className="font-semibold text-slate-700">Dados da OS</h2>
             <div className="grid sm:grid-cols-2 gap-4">
-              <SelectField label="Status" value={os.status} onChange={setField('status')}
-                options={opcoesStatus.map(s => ({value:s, label:STATUS_LABELS[s]}))}/>
+              <SelectField label="Status" value={os.status} onChange={escolherStatusNaLista}
+                options={STATUSES.map(s => ({value:s, label:STATUS_LABELS[s]}))}/>
               <SelectField label="Técnico Responsável" value={os.tecnico_id||''} onChange={setField('tecnico_id')}
                 options={[{value:'',label:'— selecione —'}, ...tecnicos.map(t => ({value:t.id,label:t.nome}))]}/>
               <SelectField label="Aberta por" value={os.criado_por_id||''} onChange={setField('criado_por_id')}
