@@ -109,6 +109,16 @@ const CAMPOS_TOTAIS_VALOR = ['faturamento','total_pecas','total_mao_obra','total
   'custo_total_itens','custo_total','lucro_bruto','margem','ticket_medio','despesas_fixas','despesas_fixas_mensal',
   'despesas_fixas_meses','contas_fixas','lucro_liquido','equilibrio'];
 
+// ─── Mês da loja (22 a 21): chave AAAA-MM, nome e datas ───────────────────────
+function mesDaLoja(chave = null) {
+  let ano, mes;
+  if (chave) [ano, mes] = chave.split('-').map(Number);
+  else ({ ano, mes } = periodoDe(new Date(), 'ciclo'));
+  const [ini, fim] = limitesPeriodo(ano, mes, 'ciclo');
+  const dm = d => `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`;
+  return { chave: `${ano}-${String(mes).padStart(2, '0')}`, ano, mes, inicio: dm(ini), fim: dm(fim) };
+}
+
 // ─── GET /api/relatorios/dashboard ───────────────────────────────────────────
 router.get('/dashboard', (req, res) => {
   const total_os    = db.prepare("SELECT COUNT(*) as total FROM ordens_servico").get().total;
@@ -116,8 +126,10 @@ router.get('/dashboard', (req, res) => {
   const os_hoje     = db.prepare("SELECT COUNT(*) as total FROM ordens_servico WHERE date(data_entrada, 'localtime') = date('now','localtime')").get().total;
   const total_clientes = db.prepare("SELECT COUNT(*) as total FROM clientes").get().total;
 
-  // Faturamento e custos contam no mês/dia em que a OS foi finalizada/entregue (bate com o extrato)
-  const noMes  = `strftime('%Y-%m', ${sqDataRecebimento}) = strftime('%Y-%m', 'now','localtime')`;
+  // Faturamento e custos contam no mês/dia em que a OS foi paga (bate com o extrato).
+  // "Mês" = mês da loja, do dia 22 ao 21 (dia do aluguel).
+  const mesLoja = mesDaLoja();
+  const noMes  = `${sqlPeriodo(sqDataRecebimento, 'ciclo')} = '${mesLoja.chave}'`;
   const noDia  = `date(${sqDataRecebimento}) = date('now','localtime')`;
 
   const faturamento_mes = db.prepare(`
@@ -169,17 +181,18 @@ router.get('/dashboard', (req, res) => {
 
   res.json({
     total_os, os_abertas, os_hoje, total_clientes,
-    faturamento_mes, faturamento_hoje, lucro_mes,
+    faturamento_mes, faturamento_hoje, lucro_mes, mes_loja: mesLoja,
     por_status, ultimas_os, estoque_critico
   });
 });
 
 // ─── GET /api/relatorios/caixa-mes ───────────────────────────────────────────
 // As OS que formam o "Líquido do mês" do Painel (mesma regra), uma por linha, com data do pagamento.
-// ?mes=AAAA-MM (padrão: mês atual)
+// ?mes=AAAA-MM = mês da loja (Dez/2026 = 22/11 a 21/12). Padrão: mês da loja atual.
 router.get('/caixa-mes', apenasAdmin, (req, res) => {
-  const mes = /^\d{4}-\d{2}$/.test(req.query.mes || '') ? req.query.mes : null;
-  const filtroMes = mes ? `strftime('%Y-%m', ${sqDataRecebimento}) = ?` : `strftime('%Y-%m', ${sqDataRecebimento}) = strftime('%Y-%m', 'now','localtime')`;
+  const mesLoja = mesDaLoja(/^\d{4}-\d{2}$/.test(req.query.mes || '') ? req.query.mes : null);
+  const mes = mesLoja.chave;
+  const filtroMes = `${sqlPeriodo(sqDataRecebimento, 'ciclo')} = ?`;
   const ordens = db.prepare(`
     SELECT os.id, os.numero, os.status, os.valor_total, os.custo_mao_obra, os.forma_pagamento,
            ${sqDataRecebimento} AS pago_em,
@@ -190,14 +203,14 @@ router.get('/caixa-mes', apenasAdmin, (req, res) => {
       LEFT JOIN equipamentos e ON e.id = os.equipamento_id
      WHERE os.status IN ('entregue','sem_reparo') AND ${filtroMes}
      ORDER BY pago_em DESC, os.id DESC
-  `).all(...(mes ? [mes] : [])).map(o => ({
+  `).all(mes).map(o => ({
     ...o,
     custo_total: (o.custo_itens || 0) + (o.custo_mao_obra || 0),
     liquido: (o.valor_total || 0) - ((o.custo_itens || 0) + (o.custo_mao_obra || 0)),
   }));
   const bruto = ordens.reduce((t, o) => t + (o.valor_total || 0), 0);
   const custos = ordens.reduce((t, o) => t + o.custo_total, 0);
-  res.json({ mes: mes || null, ordens, bruto, custos, liquido: bruto - custos });
+  res.json({ mes, mes_loja: mesLoja, ordens, bruto, custos, liquido: bruto - custos });
 });
 
 // ─── Previsão de entrada de OS ───────────────────────────────────────────────

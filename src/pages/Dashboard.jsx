@@ -2,6 +2,7 @@ import { useEffect, useState, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { ClipboardList, Users, DollarSign, AlertTriangle, Plus, ArrowRight, TrendingUp, Clock, Cloud, MapPin, Search, X, Wind, Droplets, ChevronDown, ChevronRight, Eye, EyeOff, CalendarClock, MessageCircle, ImagePlus, Cake, Package } from 'lucide-react';
 import api, { fmt, STATUS_LABELS, STATUS_COLORS, urlUpload } from '../utils/api';
+import { chaveMesLoja, dataLocal, infoMesLoja } from '../utils/mesLoja';
 import { useAuth } from '../context/AuthContext';
 import { useEmpresa } from '../context/EmpresaContext';
 import GarantiaBadge from '../components/GarantiaBadge';
@@ -239,7 +240,7 @@ export default function Dashboard() {
   const [cobrancas, setCobrancas] = useState([]);
   const [lembreteCupom, setLembreteCupom] = useState(null); // cobrança com o modal "lembrete + cupom" aberto
   const [carregando, setCarregando] = useState(true);
-  const mesAtualInicial = new Date().toISOString().slice(0, 7);
+  const mesAtualInicial = chaveMesLoja(); // mês da loja (22 a 21)
   const [mesesAbertos, setMesesAbertos] = useState({ [mesAtualInicial]: true });
   const [modoOS, setModoOS] = useViewMode('dashboard_ordens_v2', 'lista');
   const [buscaOS, setBuscaOS] = useState('');
@@ -301,8 +302,8 @@ export default function Dashboard() {
 
   const { total_os, os_abertas, os_hoje, total_clientes, faturamento_mes, faturamento_hoje, lucro_mes, por_status, ultimas_os, estoque_critico } = dados;
 
-  // ── Agrupamento por mês ──────────────────────────────────────────────────
-  const mesAtual = mesAtualInicial;
+  // ── Agrupamento por mês da loja (22 a 21) ──────────────────────────────
+  const mesAtual = chaveMesLoja();
 
   // Pesquisa: número, cliente, telefone, aparelho, problema ou status (sem ligar para acentos)
   const semAcento = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
@@ -317,7 +318,8 @@ export default function Dashboard() {
   const pesquisando = termos.length > 0;
 
   const gruposMes = osFiltradas.reduce((acc, os) => {
-    const chave = os.data_entrada ? os.data_entrada.slice(0, 7) : 'desconhecido';
+    const d = dataLocal(os.data_entrada);
+    const chave = d ? chaveMesLoja(d) : 'desconhecido';
     if (!acc[chave]) acc[chave] = [];
     acc[chave].push(os);
     return acc;
@@ -331,10 +333,9 @@ export default function Dashboard() {
 
   function nomeMes(chave) {
     if (chave === 'desconhecido') return 'Data desconhecida';
-    const [ano, mes] = chave.split('-');
-    const nomes = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
-    return `${nomes[parseInt(mes) - 1]} ${ano}`;
+    return infoMesLoja(chave).nome;
   }
+  const periodoMes = chave => { if (chave === 'desconhecido') return ''; const i = infoMesLoja(chave); return `${i.inicio} a ${i.fim}`; };
 
   // ── Pagamentos a receber: ordenados por urgência ─────────────────────────
   const atrasadas = cobrancas.filter(c => c.situacao === 'atrasado');
@@ -410,6 +411,9 @@ export default function Dashboard() {
                     <span className={`font-semibold text-sm ${ehAtual ? 'text-blue-700' : 'text-slate-600'}`}>
                       {nomeMes(mes)}
                     </span>
+                    {mes !== 'desconhecido' && (
+                      <span className={`text-[11px] ${ehAtual ? 'text-blue-500' : 'text-slate-400'}`}>{periodoMes(mes)}</span>
+                    )}
                     {ehAtual && (
                       <span className="bg-blue-600 text-white text-xs font-bold px-2 py-0.5 rounded-full leading-none">
                         atual
@@ -586,8 +590,8 @@ export default function Dashboard() {
                     <DollarSign size={18} className="text-white" />
                   </div>
                   {/* Destaque = líquido (o que fica no caixa: valor das OS menos custos); bruto em segundo plano */}
-                  <div className="min-w-0 flex-1 overflow-hidden pr-6" title="Líquido = valor recebido das OS menos os custos (peças, mão de obra terceirizada etc.)">
-                    <p className="text-slate-500 text-xs font-medium truncate">Líquido do mês</p>
+                  <div className="min-w-0 flex-1 overflow-hidden pr-6" title={`Mês da loja${dados.mes_loja ? ` (${dados.mes_loja.inicio} a ${dados.mes_loja.fim})` : ''}. Líquido = valor recebido das OS menos os custos (peças, mão de obra terceirizada etc.)`}>
+                    <p className="text-slate-500 text-xs font-medium truncate">Líquido do mês{dados.mes_loja && <span className="text-slate-400 font-normal"> · {dados.mes_loja.inicio}–{dados.mes_loja.fim}</span>}</p>
                     <p className={`text-sm sm:text-xl font-bold mt-0.5 whitespace-nowrap overflow-hidden ${faturamentoVisivel && lucro_mes < 0 ? 'text-red-500' : 'text-slate-800'}`}>
                       {faturamentoVisivel ? fmt.moeda(lucro_mes) : '•••••••'}
                     </p>

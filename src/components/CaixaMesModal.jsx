@@ -3,10 +3,10 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { X, ChevronLeft, ChevronRight } from 'lucide-react';
 import api, { fmt, STATUS_LABELS } from '../utils/api';
+import { chaveMesLoja, somarMesLoja as somarMes, infoMesLoja } from '../utils/mesLoja';
 
-const NOMES_MES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
-function mesAtual() { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; }
-function somarMes(m, n) { const [a, b] = m.split('-').map(Number); const d = new Date(a, b - 1 + n, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; }
+// "Mês" aqui é o mês da loja: do dia 22 ao dia 21 (dia do aluguel)
+const mesAtual = () => chaveMesLoja();
 function nomeDia(iso) {
   const [a, m, d] = iso.split('-').map(Number);
   const dt = new Date(a, m - 1, d);
@@ -30,7 +30,7 @@ export default function CaixaMesModal({ onFechar }) {
 
   const dias = {};
   for (const o of dados?.ordens || []) (dias[String(o.pago_em || '').slice(0, 10)] ||= []).push(o);
-  const [ano, m] = mes.split('-').map(Number);
+  const info = infoMesLoja(mes);
   const ehAtual = mes === mesAtual();
 
   return (
@@ -39,7 +39,10 @@ export default function CaixaMesModal({ onFechar }) {
         <div className="flex items-center justify-between px-5 py-4 border-b">
           <div className="flex items-center gap-2">
             <button type="button" onClick={() => setMes(somarMes(mes, -1))} className="p-1 rounded hover:bg-slate-100 text-slate-500" title="Mês anterior"><ChevronLeft size={18} /></button>
-            <h2 className="font-bold text-slate-800 capitalize">Líquido de {NOMES_MES[m - 1]} {ano}</h2>
+            <div className="text-center">
+              <h2 className="font-bold text-slate-800">Líquido de {info.nome.toLowerCase()}</h2>
+              <p className="text-[11px] text-slate-400 leading-none">mês da loja · {info.inicio} a {info.fim}</p>
+            </div>
             <button type="button" onClick={() => setMes(somarMes(mes, 1))} disabled={ehAtual} className="p-1 rounded hover:bg-slate-100 text-slate-500 disabled:opacity-30" title="Próximo mês"><ChevronRight size={18} /></button>
           </div>
           <button type="button" onClick={onFechar} className="text-slate-400 hover:text-slate-600"><X size={20} /></button>
