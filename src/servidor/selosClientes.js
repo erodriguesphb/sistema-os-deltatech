@@ -1,12 +1,19 @@
 // Selos de pagamento dos clientes (só dentro do sistema; nunca vão para a página do cliente).
-// - "mau"  = Mau pagador: chegou a 5 dias de atraso da data prometida sem pagar, ou pagou com 5 dias ou mais de atraso.
+// - "mau"  = Mau pagador: chegou a 5 dias de atraso sem pagar, ou pagou com 5 dias ou mais de atraso.
 // - "excelente" = Excelente pagador: pagou na hora da entrega (sem prazo, sem passar por "aguardando pagamento").
-// - "bom"  = Cumpre o que promete: pagou até a data prometida.
+// - "bom"  = Cumpre o que promete: pagou até a data que prometeu.
+// - Pagou de 1 a 4 dias atrasado: perde o "bom"/"excelente" (fica sem selo); se já era "mau", zera a contagem para limpar.
 // - Fora do "mau", vale o jeito que o cliente pagou da última vez (na hora → excelente; no prazo → bom).
 // - Quem está como "mau" só volta a "bom" depois de 3 pagamentos seguidos em dia.
 // - O Administrador pode colocar/tirar o selo na mão (tabela cliente_selos); os acontecimentos
 //   depois disso continuam valendo normalmente.
-// O atraso conta sempre a partir do ÚLTIMO prazo dado (data_pagamento_prometida atual).
+// De onde conta o atraso (regra pedida pelo dono em 21/12/2026):
+// - Conta do 1º prazo que VENCEU sem pagamento. Se a loja só deu um novo prazo depois que o anterior
+//   já tinha passado, a promessa foi quebrada: o novo prazo não apaga o atraso.
+//   Ex.: prometeu 10/12, não pagou; em 18/12 a loja deu novo prazo para 20/12; pagou 20/12
+//   → 10 dias de atraso do 1º prazo → "Mau pagador".
+// - Adiar o prazo ANTES de vencer, ou corrigir a data no mesmo dia, não é promessa quebrada:
+//   aí vale o prazo novo.
 import db from './banco.js';
 
 export const DIAS_TOLERANCIA = 5;
@@ -59,7 +66,6 @@ function situacoesDasOS(clienteId) {
   const hoje = hojeLocal();
   return ordens.map(o => {
     const prometida = dia(o.data_pagamento_prometida);
-    const limite = somarDias(prometida, DIAS_TOLERANCIA);
     // Pago = saiu de "aguardando pagamento" para outro status (o 1º status depois do último "aguardando")
     const h = hist[o.id] || [];
     let pagoEm = null, pagoEmTs = null;
@@ -71,24 +77,32 @@ function situacoesDasOS(clienteId) {
     let lista = prazos[o.id] || [];
     if (!lista.length || lista[lista.length - 1].data !== prometida) lista = [...lista, { data: prometida, em: null }];
 
+    // Prazo de referência: o 1º que venceu sem pagamento (o prazo seguinte só foi dado depois da data dele)
+    let referencia = prometida, prazoQuebrado = null;
+    for (let i = 0; i < lista.length - 1; i++) {
+      const novoPrazoEm = diaLocalDeSQLite(lista[i + 1].em);
+      if (novoPrazoEm && novoPrazoEm > lista[i].data) { referencia = lista[i].data; prazoQuebrado = i; break; }
+    }
+    const limite = somarDias(referencia, DIAS_TOLERANCIA);
+
     let resultado, quando, diasAtraso = 0;
     if (pagoEm) {
-      diasAtraso = Math.max(0, diasEntre(prometida, pagoEm));
+      diasAtraso = Math.max(0, diasEntre(referencia, pagoEm));
       // 'quando' = momento do pagamento (data e hora), para contar só os pagamentos em dia DEPOIS de quitar um atraso
-      if (pagoEm <= prometida) { resultado = 'em_dia'; quando = pagoEmTs; }
+      if (pagoEm <= referencia) { resultado = 'em_dia'; quando = pagoEmTs; }
       else if (diasAtraso >= DIAS_TOLERANCIA) { resultado = 'atrasou'; quando = pagoEmTs; }
       else { resultado = 'pouco_atraso'; quando = pagoEmTs; }
     } else if (o.status === 'aguardando_pagamento') {
-      diasAtraso = Math.max(0, diasEntre(prometida, hoje));
+      diasAtraso = Math.max(0, diasEntre(referencia, hoje));
       if (hoje >= limite) { resultado = 'atrasado'; quando = limite + ' 03:00:00'; }
-      else if (hoje > prometida) { resultado = 'vencido'; quando = null; }
+      else if (hoje > referencia) { resultado = 'vencido'; quando = null; }
       else { resultado = 'no_prazo'; quando = null; }
     } else {
       resultado = 'sem_info'; quando = null;
     }
     return {
       ordem_id: o.id, numero: o.numero, cliente_id: o.cliente_id, valor: o.valor_total || 0,
-      prometida, prazos: lista, pagoEm, diasAtraso, resultado, quando,
+      prometida, referencia, prazoQuebrado, prazos: lista, pagoEm, diasAtraso, resultado, quando,
       diasParaSelo: resultado === 'vencido' ? diasEntre(hoje, limite) : null,
     };
   });
@@ -120,6 +134,10 @@ function decidir(eventos, situacoes = []) {
     } else if (e.tipo === 'mau') {
       selo = 'mau'; seguidos = 0;
       motivo = `${e.numero}: ${e.texto}`;
+    } else if (e.tipo === 'pouco_atraso') {
+      // Pagou de 1 a 4 dias depois do prazo: não cumpriu o que prometeu
+      if (selo === 'mau') seguidos = 0;
+      else { selo = 'nenhum'; motivo = ''; }
     } else if (e.tipo === 'bom' || e.tipo === 'na_hora') {
       if (selo === 'mau') {
         seguidos++;
@@ -142,6 +160,7 @@ function eventosDe(situacoes, manuais) {
   const ev = [];
   for (const s of situacoes) {
     if (s.resultado === 'em_dia') ev.push({ tipo: 'bom', data: s.quando, numero: s.numero });
+    if (s.resultado === 'pouco_atraso') ev.push({ tipo: 'pouco_atraso', data: s.quando, numero: s.numero });
     if (s.resultado === 'atrasou') ev.push({ tipo: 'mau', data: s.quando, numero: s.numero, texto: `pagou com ${s.diasAtraso} dias de atraso` });
     if (s.resultado === 'atrasado') ev.push({ tipo: 'mau', data: s.quando, numero: s.numero, texto: `${s.diasAtraso} dias de atraso, ainda sem pagar` });
   }

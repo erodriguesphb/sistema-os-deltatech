@@ -60,15 +60,15 @@ export function PrazosDaOS({ ordemId, versao }) {
     <div className="mt-3 text-xs text-slate-600 bg-white/70 rounded-lg px-3 py-2">
       <span className="font-semibold">Prazos dados: </span>
       {p.prazos.map((z, i) => (
-        <span key={i} className={i === p.prazos.length - 1 ? 'font-semibold text-slate-800' : 'line-through text-slate-400'}>
-          {i > 0 ? ' → ' : ''}{i + 1}º {br(z.data)}
+        <span key={i} className={i === p.prazoQuebrado ? 'font-semibold text-red-600' : i === p.prazos.length - 1 ? 'font-semibold text-slate-800' : 'line-through text-slate-400'}>
+          {i > 0 ? ' → ' : ''}{i + 1}º {br(z.data)}{i === p.prazoQuebrado ? ' (não cumprido)' : ''}
         </span>
       ))}
       {p.resultado === 'vencido' && p.diasParaSelo != null && (
         <span className="block text-amber-700 mt-0.5">Se não pagar, o cliente recebe o selo "Mau pagador" em {p.diasParaSelo} dia{p.diasParaSelo > 1 ? 's' : ''}.</span>
       )}
       {p.resultado === 'atrasado' && (
-        <span className="block text-red-700 mt-0.5">Chegou a 5 dias de atraso do último prazo: cliente marcado como "Mau pagador".</span>
+        <span className="block text-red-700 mt-0.5">Chegou a 5 dias de atraso{p.prazoQuebrado != null ? ` do ${p.prazoQuebrado + 1}º prazo, que não foi cumprido` : ' do prazo'}: cliente marcado como "Mau pagador".</span>
       )}
     </div>
   );
