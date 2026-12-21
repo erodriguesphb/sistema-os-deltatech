@@ -21,10 +21,20 @@ export default function SeloPagador({ selo, motivo, pequeno = false }) {
   );
 }
 
+// Aviso para as telas abertas: um selo mudou (ex.: o Administrador alterou na janela do cliente)
+export const SELOS_MUDARAM = 'selos-mudaram';
+export function avisarSelosMudaram() { window.dispatchEvent(new Event(SELOS_MUDARAM)); }
+
 // Selos de todos os clientes: { [cliente_id]: { selo, motivo } }
+// Busca de novo quando um selo muda, para a lista não ficar com o selo antigo.
 export function useSelosClientes() {
   const [selos, setSelos] = useState({});
-  useEffect(() => { api.get('/clientes/selos').then(r => setSelos(r.data || {})).catch(() => {}); }, []);
+  useEffect(() => {
+    const carregar = () => api.get('/clientes/selos').then(r => setSelos(r.data || {})).catch(() => {});
+    carregar();
+    window.addEventListener(SELOS_MUDARAM, carregar);
+    return () => window.removeEventListener(SELOS_MUDARAM, carregar);
+  }, []);
   return selos;
 }
 
@@ -32,7 +42,11 @@ export function useSelosClientes() {
 export function useSeloCliente(clienteId) {
   const [dados, setDados] = useState(null);
   const carregar = () => { if (clienteId) api.get(`/clientes/${clienteId}/selo`).then(r => setDados(r.data)).catch(() => {}); };
-  useEffect(carregar, [clienteId]);
+  useEffect(() => {
+    carregar();
+    window.addEventListener(SELOS_MUDARAM, carregar);
+    return () => window.removeEventListener(SELOS_MUDARAM, carregar);
+  }, [clienteId]);
   return [dados, carregar, setDados];
 }
 
