@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { ClipboardList, Users, DollarSign, AlertTriangle, Plus, ArrowRight, TrendingUp, Clock, Cloud, MapPin, Search, X, Wind, Droplets, ChevronDown, ChevronRight, Eye, EyeOff, CalendarClock, MessageCircle, ImagePlus, Cake, Package } from 'lucide-react';
 import api, { fmt, STATUS_LABELS, STATUS_COLORS, urlUpload } from '../utils/api';
 import { chaveMesLoja, dataLocal, infoMesLoja } from '../utils/mesLoja';
+import { versiculoDoDia } from '../utils/versiculos';
 import { useAuth } from '../context/AuthContext';
 import { useEmpresa } from '../context/EmpresaContext';
 import GarantiaBadge from '../components/GarantiaBadge';
@@ -245,6 +246,15 @@ export default function Dashboard() {
   const [modoOS, setModoOS] = useViewMode('dashboard_ordens_v2', 'lista');
   const [buscaOS, setBuscaOS] = useState('');
   const [caixaAberto, setCaixaAberto] = useState(false);
+  // Versículo do dia: sorteado por data (o mesmo em todos os aparelhos); confere a troca do dia a cada minuto
+  const [versiculo, setVersiculo] = useState(null);
+  useEffect(() => {
+    let vivo = true;
+    const carregar = () => versiculoDoDia().then(v => { if (vivo) setVersiculo(a => (a && a.ref === v.ref ? a : v)); }).catch(() => {});
+    carregar();
+    const t = setInterval(carregar, 60 * 1000);
+    return () => { vivo = false; clearInterval(t); };
+  }, []);
 
   // Visibilidade do card de faturamento (só admin vê) — persiste em localStorage
   const [faturamentoVisivel, setFaturamentoVisivel] = useState(() => {
@@ -365,6 +375,14 @@ export default function Dashboard() {
           empresa={empresa}
           onClose={() => setLembreteCupom(null)}
         />
+      )}
+
+      {/* Versículo do dia — uma palavra de incentivo para começar o dia (muda à meia-noite) */}
+      {versiculo && (
+        <div className="px-4 py-2.5 rounded-xl border border-amber-200 bg-gradient-to-r from-amber-50 via-yellow-50 to-amber-50 text-center"
+          title="Versículo do dia · Bíblia Portuguesa Mundial (domínio público)">
+          <p className="text-sm italic text-amber-900">“{versiculo.texto}” <span className="not-italic font-semibold whitespace-nowrap">— {versiculo.ref}</span></p>
+        </div>
       )}
 
       <div className="grid lg:grid-cols-3 gap-6 items-start">

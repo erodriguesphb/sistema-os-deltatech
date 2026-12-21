@@ -6,6 +6,12 @@
 > As previsões deste sistema são apenas para controle.
 > Quem sabe como será cada mês é Deus.
 > Mantenha esta frase em destaque no README, aqui, no topo de `src/servidor/previsao.js` e na tela do gráfico de previsão.
+>
+> No topo do Painel, acima de "Ordens por Mês", aparece o **versículo do dia** (`src/utils/versiculos.js`).
+> - A lista tem **1093 versículos** de incentivo em `src/utils/versiculos-bpm.json`, tirados da Bíblia Portuguesa Mundial (domínio público, baixada de bible-api.com).
+> - O sorteio é diário: a lista é embaralhada e não repete nenhum versículo até passar por todos. O primeiro ciclo vai de 22/12/2026 até dezembro de 2029; depois a lista é embaralhada de novo.
+> - O versículo muda à meia-noite e é o mesmo em todos os aparelhos.
+> - O arquivo só carrega quando o Painel abre. Para trocar um versículo, edite o JSON (`t` = texto, `r` = referência).
 
 ---
 
