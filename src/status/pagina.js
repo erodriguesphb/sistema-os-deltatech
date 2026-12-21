@@ -176,6 +176,10 @@ function telaStatus(emp, os) {
           <div class="detalhe-rot">Diagnóstico técnico</div>
           <div class="detalhe-txt">${os.diagnostico ? esc(os.diagnostico) : '<span class="vazio">Em análise pelo técnico</span>'}</div>
         </div>
+        ${os.solucao ? `<div class="detalhe">
+          <div class="detalhe-rot">Solução aplicada</div>
+          <div class="detalhe-txt">${esc(os.solucao)}</div>
+        </div>` : ''}
       </section>` : ''}
 
       <section class="cartao">
