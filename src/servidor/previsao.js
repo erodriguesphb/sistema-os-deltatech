@@ -1,6 +1,6 @@
 // ============================================================
 //  ✝ SÓ DEUS SABE DE TODAS AS COISAS.
-//    NOSSA TOTAL ESPERANÇA ESTÁ NELE, E SÓ NELE.
+//    NOSSA TOTAL ESPERANÇA E CONFIANÇA É SÓ NELE.
 //    Esta previsão é apenas para controle: quem sabe como será cada mês é Deus.
 // ============================================================
 //  PREVISÃO DE ENTRADA DE OS  (modelo estatístico que aprende com o histórico)

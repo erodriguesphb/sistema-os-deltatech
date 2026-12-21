@@ -1,5 +1,5 @@
 // Versículo do dia — uma palavra de incentivo para começar o dia na loja.
-// ✝ Só Deus sabe de todas as coisas. Nossa total esperança está nEle, e só nEle.
+// ✝ Só Deus sabe de todas as coisas. Nossa total esperança e confiança é só nELE.
 //
 // - Mais de 1000 versículos de incentivo, sabedoria e esperança, em versiculos-bpm.json.
 //   O texto é da Bíblia Portuguesa Mundial, que é de domínio público e foi baixada de bible-api.com.
