@@ -15,7 +15,7 @@ import { svgQR } from '../utils/qrcode';
 import { linkDaOS } from '../servidor/linkStatus';
 import CodigoBarras, { svgCodigoBarras } from './CodigoBarras';
 import { X, Bluetooth, Printer, Loader2, CheckCircle2, AlertCircle } from 'lucide-react';
-import { fmt, STATUS_LABELS, parseSQLiteDate } from '../utils/api';
+import { parseSQLiteDate } from '../utils/api';
 import {
   BOBINAS,
   buildReceipt,
@@ -30,7 +30,6 @@ const esc = (s) => String(s ?? '')
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
   .replace(/"/g, '&quot;');
 
-const moedaHtml = (v) => 'R$' + parseFloat(v || 0).toFixed(2).replace('.', ',');
 
 // Tipografia da impressão via sistema, por bobina.
 // Fonte sem serifa em negrito + preto puro: o driver da térmica converte tudo
@@ -92,7 +91,7 @@ function limparTelefoneWhatsApp(tel) {
 // ---------------------------------------------------------------------------
 // Monta texto do cupom formatado para WhatsApp (*negrito*, _itálico_)
 // ---------------------------------------------------------------------------
-function montarTextoWhatsApp(os, itens, empresa) {
+function montarTextoWhatsApp(os, itens, empresa, link = os.link_acompanhamento) {
   const nomeEmpresa = empresa?.nome_fantasia || empresa?.razao_social || 'DELTATECH PHB';
   const L = [];
 
@@ -102,10 +101,9 @@ function montarTextoWhatsApp(os, itens, empresa) {
   if (empresa?.endereco) L.push(empresa.endereco);
   L.push('━━━━━━━━━━━━━━━━');
 
-  L.push(`*ORDEM DE SERVIÇO ${os.numero}*`);
+  L.push(`*COMPROVANTE DE ENTRADA · OS ${os.numero}*`);
   L.push(`Entrada: ${fmtDataHora(os.data_entrada)}`);
   if (os.data_previsao) L.push(`Previsão: ${fmtData(os.data_previsao)}`);
-  if (os.tecnico_nome)  L.push(`Técnico: ${os.tecnico_nome}`);
   L.push('');
 
   L.push('*CLIENTE*');
@@ -118,6 +116,7 @@ function montarTextoWhatsApp(os, itens, empresa) {
   L.push(equip || '—');
   if (os.numero_serie) L.push(`S/N: ${os.numero_serie}`);
   if (os.imei)         L.push(`IMEI: ${os.imei}`);
+  if (os.acessorios)   L.push(`Acessórios: ${os.acessorios}`);
   L.push('');
 
   if (os.problema_descrito) {
@@ -126,27 +125,11 @@ function montarTextoWhatsApp(os, itens, empresa) {
     L.push('');
   }
 
-  if (os.solucao) {
-    L.push('*SOLUÇÃO APLICADA*');
-    L.push(os.solucao);
+  if (link) {
+    L.push('*Acompanhe seu aparelho:*');
+    L.push(link);
     L.push('');
   }
-
-  if (itens?.length > 0) {
-    L.push('*PEÇAS E SERVIÇOS*');
-    itens.forEach(item => {
-      L.push(`• ${item.descricao || '?'} x${item.quantidade} — ${fmt.moeda(item.valor_total)}`);
-    });
-    L.push('');
-  }
-
-  if (parseFloat(os.valor_pecas)    > 0) L.push(`Peças/Serviços: ${fmt.moeda(os.valor_pecas)}`);
-  if (parseFloat(os.valor_mao_obra) > 0) L.push(`Mão de Obra: ${fmt.moeda(os.valor_mao_obra)}`);
-  if (parseFloat(os.desconto)       > 0) L.push(`Desconto: -${fmt.moeda(os.desconto)}`);
-  if (os.cupom_codigo && parseFloat(os.valor_cupom) > 0) L.push(`Cupom ${os.cupom_codigo}: -${fmt.moeda(os.valor_cupom)}`);
-  L.push(`*TOTAL: ${os.status === 'orcamento' ? 'GRÁTIS (orçamento)' : fmt.moeda(os.valor_total)}*`);
-  if (os.forma_pagamento) L.push(`Pagamento: ${os.forma_pagamento}`);
-  L.push('');
 
   if (os.cupom_fidelidade) {
     L.push(`🎁 *VOLTE E GANHE ${os.cupom_fidelidade.texto}*`);
@@ -154,7 +137,7 @@ function montarTextoWhatsApp(os, itens, empresa) {
     L.push('');
   }
 
-  L.push('_Garantia: 90 dias (Art. 26 CDC)_');
+  L.push('_Guarde este comprovante: ele é necessário para retirar o aparelho._');
   L.push(`Obrigado pela preferência!`);
   L.push(`*${nomeEmpresa}*`);
 
@@ -197,10 +180,10 @@ function PreviewCupom({ os, itens, empresa = {}, bobina = '58' }) {
       <div style={{ borderTop: '2px solid #111', margin: '5px 0' }} />
 
       {/* OS */}
+      <div style={{ textAlign: 'center', fontWeight: 700, fontSize: 11 }}>COMPROVANTE DE ENTRADA</div>
       <div style={{ textAlign: 'center', fontWeight: 700, fontSize: 12 }}>OS: {os.numero}</div>
       {linha('Entrada:', fmtDataHora(os.data_entrada))}
       {os.data_previsao && linha('Previsão:', fmtData(os.data_previsao))}
-      {os.tecnico_nome  && linha('Técnico:', os.tecnico_nome)}
       {divider()}
 
       {/* Cliente */}
@@ -214,6 +197,7 @@ function PreviewCupom({ os, itens, empresa = {}, bobina = '58' }) {
       <div>{[os.equip_tipo, os.equip_marca, os.equip_modelo].filter(Boolean).join(' ') || '—'}</div>
       {os.numero_serie && <div>S/N: {os.numero_serie}</div>}
       {os.imei          && <div>IMEI: {os.imei}</div>}
+      {os.acessorios    && <div>Acessórios: {os.acessorios}</div>}
       {divider()}
 
       {/* Problema */}
@@ -225,39 +209,6 @@ function PreviewCupom({ os, itens, empresa = {}, bobina = '58' }) {
         </>
       )}
 
-      {/* Solução */}
-      {os.solucao && (
-        <>
-          {sec('SOLUÇÃO APLICADA')}
-          <div style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>{os.solucao}</div>
-          {divider()}
-        </>
-      )}
-
-      {/* Itens */}
-      {itens.length > 0 && (
-        <>
-          {sec('PEÇAS E SERVIÇOS')}
-          {itens.map((item, i) => (
-            <div key={i} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 10 }}>
-              <span style={{ flex: 1, marginRight: 4, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                {item.descricao || '?'} x{item.quantidade}
-              </span>
-              <span style={{ flexShrink: 0 }}>{fmt.moeda(item.valor_total)}</span>
-            </div>
-          ))}
-          {divider()}
-        </>
-      )}
-
-      {/* Totais */}
-      {parseFloat(os.valor_pecas)   > 0 && linha('Peças/Serviços:', fmt.moeda(os.valor_pecas))}
-      {parseFloat(os.valor_mao_obra) > 0 && linha('Mão de Obra:', fmt.moeda(os.valor_mao_obra))}
-      {parseFloat(os.desconto)       > 0 && linha('Desconto:', '-' + fmt.moeda(os.desconto))}
-      {os.cupom_codigo && parseFloat(os.valor_cupom) > 0 && linha(`Cupom ${os.cupom_codigo}:`, '-' + fmt.moeda(os.valor_cupom))}
-      <div style={{ borderTop: '1px solid #111', margin: '4px 0' }} />
-      {linha('TOTAL:', os.status === 'orcamento' ? 'GRÁTIS (orçamento)' : fmt.moeda(os.valor_total), true)}
-      {os.forma_pagamento && linha('Pagamento:', os.forma_pagamento)}
       <div style={{ borderTop: '2px solid #111', margin: '5px 0' }} />
 
       {/* Volte e ganhe (cupom de fidelidade gerado na entrega) */}
@@ -281,7 +232,7 @@ function PreviewCupom({ os, itens, empresa = {}, bobina = '58' }) {
       )}
 
       {/* Rodapé */}
-      <div style={{ textAlign: 'center', fontSize: 10, color: '#555' }}>Garantia: 90 dias (Art. 26 CDC)</div>
+      <div style={{ textAlign: 'center', fontSize: 10, color: '#555' }}>Guarde este comprovante: ele é necessário para retirar o aparelho.</div>
       <div style={{ textAlign: 'center', fontWeight: 700, marginTop: 4 }}>Obrigado!</div>
       <div style={{ textAlign: 'center', fontWeight: 700 }}>{nomeEmpresa}</div>
 
@@ -432,10 +383,10 @@ ${empresa?.endereco ? `<div class="center peq">${esc(empresa.endereco)}</div>` :
 <div class="divider-solid"></div>
 
 <!-- OS -->
+<div class="center sec">COMPROVANTE DE ENTRADA</div>
 <div class="center titulo">OS: ${esc(os.numero)}</div>
 <div class="row"><span>Entrada:</span><span>${esc(fmtDataHora(os.data_entrada))}</span></div>
 ${os.data_previsao ? `<div class="row"><span>Previsão:</span><span>${esc(fmtData(os.data_previsao))}</span></div>` : ''}
-${os.tecnico_nome  ? `<div class="row"><span>Técnico:</span><span>${esc(os.tecnico_nome)}</span></div>` : ''}
 <div class="divider"></div>
 
 <!-- Cliente -->
@@ -449,6 +400,7 @@ ${os.cliente_telefone ? `<div>Tel: ${esc(os.cliente_telefone)}</div>` : ''}
 <div>${esc([os.equip_tipo, os.equip_marca, os.equip_modelo].filter(Boolean).join(' ') || '—')}</div>
 ${os.numero_serie ? `<div>S/N: ${esc(os.numero_serie)}</div>` : ''}
 ${os.imei          ? `<div>IMEI: ${esc(os.imei)}</div>` : ''}
+${os.acessorios    ? `<div>Acessórios: ${esc(os.acessorios)}</div>` : ''}
 <div class="divider"></div>
 
 ${os.problema_descrito ? `
@@ -457,30 +409,6 @@ ${os.problema_descrito ? `
 <pre>${esc(os.problema_descrito)}</pre>
 <div class="divider"></div>` : ''}
 
-${os.solucao ? `
-<!-- Solução -->
-<div class="sec">SOLUÇÃO APLICADA</div>
-<pre>${esc(os.solucao)}</pre>
-<div class="divider"></div>` : ''}
-
-${itens.length > 0 ? `
-<!-- Itens -->
-<div class="sec">PEÇAS E SERVIÇOS</div>
-${itens.map(item => `
-<div class="row">
-  <span>${esc(item.descricao || '?')} x${esc(item.quantidade)}</span>
-  <span>${moedaHtml(item.valor_total)}</span>
-</div>`).join('')}
-<div class="divider"></div>` : ''}
-
-<!-- Totais -->
-${parseFloat(os.valor_pecas)    > 0 ? `<div class="row"><span>Peças/Serviços:</span><span>${moedaHtml(os.valor_pecas)}</span></div>` : ''}
-${parseFloat(os.valor_mao_obra) > 0 ? `<div class="row"><span>Mão de Obra:</span><span>${moedaHtml(os.valor_mao_obra)}</span></div>` : ''}
-${parseFloat(os.desconto)       > 0 ? `<div class="row"><span>Desconto:</span><span>-${moedaHtml(os.desconto)}</span></div>` : ''}
-${os.cupom_codigo && parseFloat(os.valor_cupom) > 0 ? `<div class="row"><span>Cupom ${esc(os.cupom_codigo)}:</span><span>-${moedaHtml(os.valor_cupom)}</span></div>` : ''}
-<div class="divider-solid"></div>
-<div class="row total"><span>TOTAL:</span><span>${os.status === 'orcamento' ? 'GRÁTIS (orçamento)' : moedaHtml(os.valor_total)}</span></div>
-${os.forma_pagamento ? `<div class="row"><span>Pagamento:</span><span>${esc(os.forma_pagamento)}</span></div>` : ''}
 <div class="divider-solid"></div>
 ${os.cupom_fidelidade ? `
 <div style="border:0.5mm dashed #000;padding:1mm 1.5mm;margin:1mm 0 2mm;text-align:center">
@@ -499,7 +427,7 @@ ${os.link_acompanhamento ? `
 <div class="divider-solid"></div>` : ''}
 
 <!-- Rodapé -->
-<div class="center peq">Garantia: 90 dias (Art. 26 CDC)</div>
+<div class="center peq">Guarde este comprovante: ele é necessário para retirar o aparelho.</div>
 <div class="center" style="margin-top:1mm">Obrigado pela preferência!</div>
 <div class="center">${esc(nomeEmpresa)}</div>
 
