@@ -63,11 +63,6 @@ function transliterate(str) {
     .replace(/[^\x00-\x7F]/g, '?');    // substitui demais não-ASCII por '?'
 }
 
-// Formata valor monetário: 1234.5 → "R$1234,50"
-function fmtMoeda(v) {
-  return 'R$' + parseFloat(v || 0).toFixed(2).replace('.', ',');
-}
-
 // Trunca/preenche string para largura exata
 function fixedWidth(str, width, align = 'left') {
   const s = String(str).substring(0, width);
@@ -259,10 +254,9 @@ export function buildReceipt(os, itens = [], empresa = {}, bobina = '58') {
   doc.divider('=');
 
   // ── OS ─────────────────────────────────────────────────────────────────────
-  doc.bold(true).center(`OS: ${os.numero}`).bold(false);
+  doc.bold(true).center('COMPROVANTE DE ENTRADA').center(`OS: ${os.numero}`).bold(false);
   doc.col2('Entrada:', fmtDataHora(os.data_entrada));
   if (os.data_previsao) doc.col2('Previsao entrega:', fmtData(os.data_previsao));
-  if (os.tecnico_nome)  doc.col2('Tecnico:', os.tecnico_nome.substring(0, W - 14));
   doc.divider();
 
   // ── Cliente ────────────────────────────────────────────────────────────────
@@ -278,6 +272,7 @@ export function buildReceipt(os, itens = [], empresa = {}, bobina = '58') {
   if (equip) doc.multiline(equip);
   if (os.numero_serie) doc.line(`S/N: ${os.numero_serie}`);
   if (os.imei)         doc.line(`IMEI: ${os.imei}`);
+  if (os.acessorios)   doc.multiline(transliterate(`Acessorios: ${os.acessorios}`));
   doc.divider();
 
   // ── Problema ───────────────────────────────────────────────────────────────
@@ -287,42 +282,7 @@ export function buildReceipt(os, itens = [], empresa = {}, bobina = '58') {
     doc.divider();
   }
 
-  // ── Solução (só aparece se preenchida) ────────────────────────────────────
-  if (os.solucao) {
-    doc.bold(true).line('SOLUCAO APLICADA').bold(false);
-    doc.multiline(os.solucao);
-    doc.divider();
-  }
-
-  // ── Peças e Serviços ──────────────────────────────────────────────────────
-  if (itens.length > 0) {
-    doc.bold(true).line('PECAS E SERVICOS').bold(false);
-    itens.forEach(item => {
-      const qty   = parseFloat(item.quantidade) || 1;
-      const total = fmtMoeda(item.valor_total);
-      const desc  = `${item.descricao || '?'} x${qty}`;
-      const maxD  = Math.max(4, W - total.length - 1);
-      doc.line(desc.substring(0, maxD).padEnd(maxD) + ' ' + total);
-    });
-    doc.divider();
-  }
-
-  // ── Totais ─────────────────────────────────────────────────────────────────
-  if (parseFloat(os.valor_pecas) > 0)
-    doc.col2('Pecas/Servicos:', fmtMoeda(os.valor_pecas));
-  if (parseFloat(os.valor_mao_obra) > 0)
-    doc.col2('Mao de Obra:', fmtMoeda(os.valor_mao_obra));
-  if (parseFloat(os.desconto) > 0)
-    doc.col2('Desconto:', '-' + fmtMoeda(os.desconto));
-  if (os.cupom_codigo && parseFloat(os.valor_cupom) > 0)
-    doc.col2('Cupom ' + os.cupom_codigo + ':', '-' + fmtMoeda(os.valor_cupom));
-
-  doc.divider('-');
-  doc.bold(true).col2('TOTAL:', os.status === 'orcamento' ? 'GRATIS (orcamento)' : fmtMoeda(os.valor_total)).bold(false);
-
-  if (os.forma_pagamento)
-    doc.col2('Pagamento:', os.forma_pagamento.substring(0, W - 11));
-
+  // Comprovante de entrada: sem técnico, solução, peças, valores e pagamento (recibo de pagamento é o "Imprimir Recibo")
   doc.divider('=');
 
   // ── Volte e ganhe (cupom de fidelidade) ────────────────────────────────────
@@ -343,8 +303,9 @@ export function buildReceipt(os, itens = [], empresa = {}, bobina = '58') {
   }
 
   // ── Rodapé ─────────────────────────────────────────────────────────────────
-  doc.center('Garantia: 90 dias');
-  doc.center('(Art. 26 CDC)');
+  doc.center('Guarde este comprovante.');
+  doc.center('Ele e necessario para retirar');
+  doc.center('o aparelho.');
   doc.lf();
   doc.center('Obrigado pela preferencia!');
   doc.center(nomeEmpresa);

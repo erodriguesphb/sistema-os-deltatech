@@ -106,6 +106,7 @@ Na mesma data, o modelo mostrava cerca de 1,0 OS por dia de semana, esperado de 
   - no cupom térmico (prévia, impressão pelo sistema e Bluetooth; na térmica vai como imagem `GS v 0`, método `qr()` em `src/utils/escpos.js`);
   - no topo da impressão A4 (`OSImpressao.jsx`).
   - O QR é gerado por `src/utils/qrcode.js` (pacote `qrcode-generator`, MIT). Se a OS não tem link (cancelada, vencida ou sem a chave do link), o QR simplesmente não aparece.
+- **Cupom térmico = comprovante de entrada** (pedido do dono em 21/12/2026): serve só para o cliente provar que deixou o aparelho. Mostra loja, nº da OS, entrada, previsão, cliente, aparelho (S/N, IMEI, acessórios), problema relatado e QR Code, mais "Guarde este comprovante…". **Não mostra** técnico, solução, peças, valores, pagamento nem garantia. Vale para a prévia, a impressão pelo sistema, o Bluetooth e o texto do WhatsApp. O comprovante de pagamento continua sendo o "Imprimir Recibo".
 - **Etiqueta do aparelho:** botão "🏷️ Etiqueta" na tela da OS (`OSEtiqueta.jsx`, `buildEtiqueta` em `escpos.js`). Nº da OS grande, cliente, aparelho, entrada e código de barras, na mesma bobina do cupom. **Sem telefone e sem senha**, porque fica à vista.
 - **Retorno em garantia** (`src/servidor/garantia.js`, tabela nova `os_retornos_garantia`, ligação na `LIGACOES` do `sincronizar.js`):
   - Em garantia = OS Entregue ou Aguardando pagamento com saída há até 90 dias.
