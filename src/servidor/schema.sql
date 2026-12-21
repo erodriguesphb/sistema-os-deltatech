@@ -194,7 +194,7 @@ CREATE TABLE IF NOT EXISTS os_prazos_pagamento (
 CREATE TABLE IF NOT EXISTS cliente_selos (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     cliente_id  INTEGER REFERENCES clientes(id) ON DELETE CASCADE,
-    selo        TEXT NOT NULL CHECK(selo IN ('mau','bom','nenhum')),
+    selo        TEXT NOT NULL CHECK(selo IN ('mau','bom','excelente','nenhum')),
     motivo      TEXT,
     usuario_id  INTEGER,
     criado_em   DATETIME DEFAULT CURRENT_TIMESTAMP

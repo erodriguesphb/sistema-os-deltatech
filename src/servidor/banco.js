@@ -165,6 +165,24 @@ export async function salvarAgora() {
 // Garante que nada se perde se a página for fechada logo depois de salvar
 window.addEventListener('pagehide', () => { if (salvarTimer) salvarAgora(); });
 
+// Correções de tabelas de versões antigas (rodam ao abrir o banco; não mexem nos dados)
+// - cliente_selos só aceitava 'mau', 'bom' e 'nenhum': o Administrador não conseguia marcar "Excelente pagador".
+export function corrigirTabelasAntigas(b = banco) {
+  const r = b.exec("SELECT sql FROM sqlite_master WHERE type='table' AND name='cliente_selos'");
+  const sql = r[0]?.values?.[0]?.[0] || '';
+  if (!sql.includes("CHECK(selo IN ('mau','bom','nenhum'))")) return false;
+  const nova = SCHEMA.slice(SCHEMA.indexOf('CREATE TABLE IF NOT EXISTS cliente_selos'));
+  const criar = nova.slice(0, nova.indexOf(');') + 2);
+  b.exec(`BEGIN;
+    ALTER TABLE cliente_selos RENAME TO cliente_selos_antiga;
+    ${criar}
+    INSERT INTO cliente_selos (id, cliente_id, selo, motivo, usuario_id, criado_em)
+      SELECT id, cliente_id, selo, motivo, usuario_id, criado_em FROM cliente_selos_antiga;
+    DROP TABLE cliente_selos_antiga;
+    COMMIT;`);
+  return true;
+}
+
 // ── Abrir o banco ───────────────────────────────────────────
 let pronto = null;
 export function iniciarBanco() {
@@ -177,6 +195,7 @@ export function iniciarBanco() {
       // Tabelas novas de versões mais recentes (bancos antigos não têm)
       const novas = SCHEMA.slice(SCHEMA.indexOf('CREATE TABLE IF NOT EXISTS'));
       if (novas.startsWith('CREATE')) banco.exec(novas);
+      if (corrigirTabelasAntigas()) await salvarAgora();
     } else {
       banco = new SQL.Database();
       prepararConexao();

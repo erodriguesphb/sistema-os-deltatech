@@ -73,6 +73,10 @@ O período "Personalizado" continua livre. Escolher de 1º ao último dia do mê
 - Se a loja só deu um novo prazo depois que o anterior já tinha passado, a promessa foi quebrada e o novo prazo não apaga o atraso. A tela mostra esse prazo em vermelho, como "não cumprido".
 - Adiar o prazo antes de vencer, ou corrigir a data no mesmo dia, não conta como promessa quebrada.
 
+**Os selos não ficam gravados.** Eles são calculados na hora, a partir das OS, sempre que uma tela abre (lista de Clientes, Nova OS, tela da OS e cadastro do cliente). Por isso, uma regra nova vale na hora para todos os clientes, antigos e novos.
+- Só a escolha manual do Administrador fica gravada, na tabela `cliente_selos`. Os pagamentos que vierem depois dela continuam mudando o selo normalmente.
+- Bancos antigos só aceitavam 'mau', 'bom' e 'nenhum' nessa tabela. `corrigirTabelasAntigas()`, em `banco.js`, ajusta isso ao abrir o sistema, para o botão "Excelente pagador" funcionar.
+
 ## Previsão de entrada de OS (`src/servidor/previsao.js`)
 
 Usa um modelo Gamma-Poisson bayesiano, o padrão para prever contagens com pouco histórico:
