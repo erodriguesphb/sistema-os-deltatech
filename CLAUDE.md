@@ -1,0 +1,78 @@
+# Sistema de OS · Deltatechphb
+
+> ## ✝ Só Deus sabe de todas as coisas.
+> ## Nossa total esperança está nEle, e só nEle.
+>
+> As previsões deste sistema são apenas para controle.
+> Quem sabe como será cada mês é Deus.
+> Mantenha esta frase em destaque no README, aqui, no topo de `src/servidor/previsao.js` e na tela do gráfico de previsão.
+
+---
+
+## O que é
+
+Sistema de ordens de serviço que roda **no navegador**, sem servidor:
+- React + Vite + Tailwind.
+- As rotas do antigo servidor Node rodam dentro do navegador, em `src/servidor/`, com SQLite via sql.js.
+- Os dados ficam no repositório **privado** `erodriguesphb/sistema-os-dados`, trancados pela senha da loja.
+- Cada push para a `main` **publica o site na hora** no GitHub Pages (`.github/workflows/publicar.yml`). Peça "pode publicar" ao dono antes de cada push e depois confira com `gh run watch`.
+
+Para testar localmente:
+- Rode `npm run dev` (porta 5174). Fica sem GitHub, com o banco de teste da semente.
+- Entre com o login `admin@local` (as senhas de teste estão em `src/servidor/semente.js`).
+- Os dados reais não abrem aqui. Para conferir números reais, peça ao dono o CSV de Relatórios → Exportar Excel ou um print.
+
+## Mês da loja: do dia 22 ao dia 21
+
+O aluguel é pago no dia 22. Por isso o "mês" da loja vai do **dia 22 ao dia 21** e leva o nome do mês em que termina:
+- 22/11 a 21/12 = **Dez**;
+- 22/12/2026 a 21/01/2027 = **Jan/2027**, e o ano novo da loja começa em 22/12.
+
+Vale em **todo o sistema** desde 21/12/2026:
+
+| Onde | O que segue o mês da loja |
+|---|---|
+| Painel | Lista "Ordens por Mês", cartão "Líquido do mês" e a janela do líquido (`Dashboard.jsx`, `CaixaMesModal.jsx`, rota `/relatorios/dashboard` e `/relatorios/caixa-mes`) |
+| Gráfico "Entrada de OS por Mês" | Padrão "Mês da loja (22→21)", com botão para "Calendário" (`GraficoOSPorMes.jsx`, rota `/relatorios/os-por-mes?modo=`) |
+| Relatórios | Atalhos Mês, Trimestre e Ano; meta do mês; ponto de equilíbrio; contas fixas; aba Evolução (`Relatorios.jsx`, rotas `/periodo` e `/evolucao`) |
+
+O período "Personalizado" continua livre. Escolher de 1º ao último dia do mês ainda ativa a meta e o ponto de equilíbrio.
+
+**Para qualquer regra nova de "mês", use as funções prontas:**
+- `periodoDe`, `limitesPeriodo`, `sqlPeriodo(col, 'ciclo')` e `mesDaLojaDoIntervalo` em `src/servidor/previsao.js`;
+- `chaveMesLoja`, `infoMesLoja`, `somarMesLoja` e `dataLocal` em `src/utils/mesLoja.js`.
+
+`data_entrada` é gravada em **UTC**. Converta para a hora local antes de decidir o dia, como fazem `dataLocal()` e o `'localtime'` do SQL.
+
+## Loja e horário
+
+- **Entrada no ponto atual:** 22/10/2026 (`INICIO_LOJA`). As OS de antes (abr, mai e 1º a 21/10) ficam como histórico. O gráfico marca "Loja aberta 22/10".
+- **Horário:** segunda a sexta das 8:30 às 12 e das 14 às 18, sábado das 9 às 14:30, domingo fechado.
+
+## Previsão de entrada de OS (`src/servidor/previsao.js`)
+
+Usa um modelo Gamma-Poisson bayesiano, o padrão para prever contagens com pouco histórico:
+1. **Calendário:** feriados nacionais, os da Páscoa (Carnaval, Sexta-feira Santa, Corpus Christi pela metade) e o Dia do Piauí (19/10). As vésperas 24/12, 31/12 e quarta de cinzas valem meio dia.
+2. **Dia da semana:** parte do horário (sábado ≈ 0,73 de um dia de semana) e aprende com o histórico quanto cada dia rende.
+3. **Ritmo:** OS por dia útil, com "esquecimento" de meia-vida de 42 dias. Aprende só a partir de 22/10/2026.
+4. **Faixa:** 80% de chance de cair dentro, considerando a variação do dia a dia e o pouco histórico.
+5. **Auto-avaliação:** refaz a previsão que teria feito no meio de cada mês passado e mostra o erro médio.
+
+A rota `/relatorios/os-por-mes` monta tudo a partir das OS por dia, em `previsaoOS()` dentro de `src/servidor/rotas/relatorios.js`.
+
+## Conferência feita em 21/12/2026 (CSV de 01/10 a 21/12)
+
+| Mês da loja | Entradas | OS pagas | Bruto | Custos | Líquido |
+|---|---|---|---|---|---|
+| Out (até 21/10) | 5 | — | — | — | — |
+| Nov (22/10 a 21/11) | 16 | 11 | R$ 1.688,00 | R$ 165,87 | R$ 1.522,13 |
+| Dez (22/11 a 21/12) | 27 | 23 | R$ 1.970,00 | R$ 225,00 | R$ 1.745,00 |
+
+Na mesma data, o modelo mostrava cerca de 1,0 OS por dia de semana, esperado de ~23 por mês (de 14 a 33) e o próximo mês (Jan/27) com ~22, já descontando Natal e Ano Novo.
+
+**Exportar Excel:** desde 21/12/2026 os valores (forma, desconto, total, custo e lucro) aparecem **só nas OS pagas** (Entregue e Sem reparo). As OS não pagas mostram o valor em "Previsto (não pago)", e as canceladas ficam em branco. Assim, somar as colunas no Excel bate com o relatório.
+
+## Pendências
+
+- **OS-2026-0020** (Paulo Victor, fonte Dell): "pago em" 01/10/2026 é **antes** da entrada, que foi em 08/10/2026. O dono corrige a data na própria OS.
+- Os **feriados municipais de Parnaíba** não estão no modelo. Acrescente-os em `feriadosDoAno` quando o dono informar as datas.

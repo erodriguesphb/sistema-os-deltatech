@@ -327,6 +327,14 @@ export default function GraficoOSPorMes() {
         )}
       </div>
 
+      {/* Só Deus sabe de todas as coisas — a previsão é apenas para controle */}
+      {prev && (
+        <div className="mb-3 px-4 py-2.5 rounded-lg border border-amber-200 bg-gradient-to-r from-amber-50 via-yellow-50 to-amber-50 text-center">
+          <p className="text-sm font-bold text-amber-900">✝ Só Deus sabe de todas as coisas. Nossa total esperança está nEle, e só nEle.</p>
+          <p className="text-[11px] text-amber-700 mt-0.5">A previsão abaixo é apenas para controle.</p>
+        </div>
+      )}
+
       {/* Faixa de inteligência: o que o modelo aprendeu */}
       {prev && prox && (
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 mb-4 px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-[11px] text-slate-600" title={explicacaoPrev}>
