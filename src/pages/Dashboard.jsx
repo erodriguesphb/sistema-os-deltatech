@@ -379,10 +379,10 @@ export default function Dashboard() {
 
       {/* Versículo do dia — uma palavra de incentivo para começar o dia (muda à meia-noite) */}
       {versiculo && (
-        <div className="px-4 py-2.5 rounded-xl border border-amber-200 bg-gradient-to-r from-amber-50 via-yellow-50 to-amber-50 text-center"
+        <p className="text-center text-sm italic text-slate-600 px-4"
           title="Versículo do dia · Bíblia Portuguesa Mundial (domínio público)">
-          <p className="text-sm italic text-amber-900">“{versiculo.texto}” <span className="not-italic font-semibold whitespace-nowrap">— {versiculo.ref}</span></p>
-        </div>
+          “{versiculo.texto}” <span className="not-italic font-semibold text-slate-700 whitespace-nowrap">— {versiculo.ref}</span>
+        </p>
       )}
 
       <div className="grid lg:grid-cols-3 gap-6 items-start">
