@@ -19,6 +19,7 @@
 // ============================================================
 
 export const DIA_VIRADA = 22;               // ciclo da loja: 22 a 21
+export const INICIO_LOJA = '2026-10-22';    // entrada no ponto atual: o modelo aprende só daqui pra frente
 const MEIA_VIDA = 42;                       // dias para um dado valer metade
 // Horário da loja (horas decimais), domingo..sábado
 const HORARIO = [
@@ -251,7 +252,7 @@ export function calcularPrevisao(contagem, inicioRegistro, modo = 'ciclo', agora
     const p = proximoPeriodo(atual, -i);
     const [a, b] = limitesPeriodo(p.ano, p.mes, modo);
     const meio = somaDias(a, Math.floor((b - a) / 86400000 / 2));
-    if ((meio - inicioRegistro) / 86400000 < 21) break;
+    if ((meio - inicioRegistro) / 86400000 < 14) break;
     const m = ajustar(contagem, inicioRegistro, meio);
     const feito = somaContagem(contagem, a, somaDias(meio, -1));
     const real = somaContagem(contagem, a, b);

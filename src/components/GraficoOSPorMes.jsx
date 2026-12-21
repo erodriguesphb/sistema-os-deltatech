@@ -496,6 +496,19 @@ export default function GraficoOSPorMes() {
             );
           })}
 
+          {/* Marca da entrada na loja atual (a previsão aprende só daqui pra frente) */}
+          {dados.inicio_loja && dados.inicio_loja.ano === ano && (() => {
+            const il = dados.inicio_loja;
+            const x = pad.left + (il.mes - 1) * colW + il.fracao * colW;
+            return (
+              <g pointerEvents="none">
+                <title>{`Loja aberta em ${il.data}: a previsão aprende só a partir daqui`}</title>
+                <line x1={x} x2={x} y1={pad.top - 8} y2={pad.top + plotH} stroke="#0d9488" strokeWidth="1.2" strokeDasharray="2,3" />
+                <text x={x - 4} y={pad.top - 12} textAnchor="end" fontSize="9.5" fontWeight="700" fill="#0d9488">Loja aberta {il.data} →</text>
+              </g>
+            );
+          })()}
+
           {/* Linha do "esperado por mês" */}
           {prev?.esperado != null && prev.esperado > 0 && (() => {
             const y = pad.top + yEscala(prev.esperado);
@@ -628,6 +641,12 @@ export default function GraficoOSPorMes() {
           <div className="flex items-center gap-1.5">
             <span className="inline-block w-4 border-t-2 border-dashed border-violet-500" />
             <span>Esperado por mês</span>
+          </div>
+        )}
+        {dados.inicio_loja && dados.inicio_loja.ano === ano && (
+          <div className="flex items-center gap-1.5">
+            <span className="inline-block h-3 border-l-2 border-dotted border-teal-600" />
+            <span>Loja aberta ({dados.inicio_loja.data}) · a previsão aprende daqui pra frente</span>
           </div>
         )}
         <div className="flex items-center gap-1.5 ml-auto">

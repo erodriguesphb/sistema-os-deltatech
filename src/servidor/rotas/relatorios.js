@@ -3,7 +3,7 @@ import { Router, multer, path, fs, __dirname } from '../roteador.js';
 import { autenticar, apenasAdmin } from '../middleware.js';
 import { exigirPermissao } from '../middleware.js';
 import { lerContas } from './lembretes-contas.js';
-import { calcularPrevisao, periodoDe, limitesPeriodo, sqlPeriodo } from '../previsao.js';
+import { calcularPrevisao, periodoDe, limitesPeriodo, sqlPeriodo, INICIO_LOJA } from '../previsao.js';
 
 const router = Router();
 router.use(autenticar);
@@ -230,9 +230,11 @@ function previsaoOS(modo = 'ciclo', agora = new Date()) {
     inicio = qtd(k) > 0 ? k : comOS[comOS.length - 1];
     db.prepare("INSERT OR REPLACE INTO configuracoes (chave, valor) VALUES ('inicio_registro_continuo', ?)").run(JSON.stringify(inicio));
   }
-  // Primeiro dia com OS a partir desse mês
-  const primeiroDia = Object.keys(porDia).filter(d => d >= `${inicio}-01`).sort()[0];
+  // Primeiro dia com OS a partir desse mês — mas nunca antes da entrada na loja atual
+  // (antes disso o movimento era outro e puxaria a previsão para baixo)
+  let primeiroDia = Object.keys(porDia).filter(d => d >= `${inicio}-01`).sort()[0];
   if (!primeiroDia) return null;
+  if (primeiroDia < INICIO_LOJA) primeiroDia = INICIO_LOJA;
   const [a, m, d] = primeiroDia.split('-').map(Number);
   return calcularPrevisao(porDia, new Date(a, m - 1, d), modo, agora);
 }
@@ -319,8 +321,17 @@ router.get('/os-por-mes', (req, res) => {
   if (!anos_disponiveis.includes(anoAtual)) anos_disponiveis.unshift(anoAtual);
   anos_disponiveis.sort((x, y) => y - x);
 
+  // Onde marcar "Loja aberta" no gráfico: período e quanto dele já tinha passado
+  const [li, lm, ld] = INICIO_LOJA.split('-').map(Number);
+  const dLoja = new Date(li, lm - 1, ld);
+  const pLoja = periodoDe(dLoja, modo);
+  const [lIni, lFim] = limitesPeriodo(pLoja.ano, pLoja.mes, modo);
+  const inicio_loja = { ano: pLoja.ano, mes: pLoja.mes, data: dm(dLoja),
+    fracao: (dLoja - lIni) / ((lFim - lIni) + 86400000) };
+
   res.json({
     modo,
+    inicio_loja,
     ano,
     ano_atual: anoAtual,
     mes_atual: atual.mes,
