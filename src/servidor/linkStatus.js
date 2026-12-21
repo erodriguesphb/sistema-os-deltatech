@@ -197,7 +197,8 @@ export async function publicarStatus() {
       await gh('PATCH', `/git/refs/heads/${REPO_STATUS.ramo}`, { sha: novoCommit.sha });
       return { mudou: itens.length };
     } catch (e) {
-      if (e.status === 422 || e.status === 409) continue;   // outro aparelho publicou no meio: tenta de novo
+      // Outro aparelho publicou no meio, ou o GitHub ainda não mostra o envio anterior: espera e tenta de novo
+      if (e.status === 422 || e.status === 409) { await new Promise(r => setTimeout(r, 2000 * (tentativa + 1))); continue; }
       throw e;
     }
   }
@@ -215,7 +216,9 @@ async function rodar() {
     estadoLink.ultima = new Date().toISOString(); estadoLink.erro = null;
   } catch (e) {
     console.warn('[link de status]', e.message);
-    estadoLink.erro = e.message;   // tenta de novo na próxima mudança ou ao abrir o sistema
+    estadoLink.erro = e.message;
+    // Não desiste: marca como pendente e tenta de novo daqui a 1 minuto (antes ficava esperando a próxima gravação)
+    if (!e.semAcesso) { sujo = true; clearTimeout(timer); timer = setTimeout(rodar, 60000); }
   } finally {
     rodando = false;
   }
