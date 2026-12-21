@@ -190,7 +190,7 @@ export default function GraficoOSPorMes() {
         {minimizado && (
           <div className="w-full order-last xl:order-none xl:w-auto xl:flex-1 flex justify-center min-w-0 xl:px-4">
             <div className="px-3 py-1.5 rounded-lg border border-amber-200 bg-gradient-to-r from-amber-50 via-yellow-50 to-amber-50 text-center">
-              <p className="text-xs sm:text-sm font-bold text-amber-900">✝ Só Deus sabe de todas as coisas. Nossa total esperança está nEle, e só nEle.</p>
+              <p className="text-xs sm:text-sm font-bold text-amber-900">✝ Só Deus sabe de todas as coisas. Nossa total esperança e confiança é só nELE.</p>
             </div>
           </div>
         )}
@@ -339,7 +339,7 @@ export default function GraficoOSPorMes() {
       {/* Só Deus sabe de todas as coisas — a previsão é apenas para controle */}
       {prev && (
         <div className="mb-3 px-4 py-2.5 rounded-lg border border-amber-200 bg-gradient-to-r from-amber-50 via-yellow-50 to-amber-50 text-center">
-          <p className="text-sm font-bold text-amber-900">✝ Só Deus sabe de todas as coisas. Nossa total esperança está nEle, e só nEle.</p>
+          <p className="text-sm font-bold text-amber-900">✝ Só Deus sabe de todas as coisas. Nossa total esperança e confiança é só nELE.</p>
           <p className="text-[11px] text-amber-700 mt-0.5">A previsão abaixo é apenas para controle.</p>
         </div>
       )}

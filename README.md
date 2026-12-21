@@ -1,7 +1,7 @@
 # Sistema de OS · Deltatechphb (versão GitHub)
 
 > ## ✝ Só Deus sabe de todas as coisas.
-> ## Nossa total esperança está nEle, e só nEle.
+> ## Nossa total esperança e confiança é só nELE.
 >
 > As previsões deste sistema são apenas para controle.
 
