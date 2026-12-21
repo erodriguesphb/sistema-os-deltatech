@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom';
 import { Wallet } from 'lucide-react';
 import api, { fmt } from '../utils/api';
 import { useAuth } from '../context/AuthContext';
-import SeloPagador, { useSeloCliente } from './SeloPagador';
+import SeloPagador, { useSeloCliente, avisarSelosMudaram } from './SeloPagador';
 
 const dataBR = d => (d ? `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}` : '—');
 const RESULTADO = {
@@ -34,6 +34,7 @@ export default function PagamentosCliente({ clienteId }) {
     try {
       const r = await api.post(`/clientes/${clienteId}/selo`, { selo, motivo });
       setDados(r.data); setEditando(false); setMotivo('');
+      avisarSelosMudaram(); // a lista de clientes (e outras telas abertas) atualiza o selo na hora
     } catch (e) { alert(e.response?.data?.erro || 'Não foi possível salvar.'); }
     setSalvando(false);
   };
