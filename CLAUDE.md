@@ -62,6 +62,17 @@ O período "Personalizado" continua livre. Escolher de 1º ao último dia do mê
 - **Entrada no ponto atual:** 22/10/2026 (`INICIO_LOJA`). As OS de antes (abr, mai e 1º a 21/10) ficam como histórico. O gráfico marca "Loja aberta 22/10".
 - **Horário:** segunda a sexta das 8:30 às 12 e das 14 às 18, sábado das 9 às 14:30, domingo fechado.
 
+## Selos de pagador (`src/servidor/selosClientes.js`)
+
+- **Excelente pagador:** pagou na hora da entrega.
+- **Cumpre o que promete:** pagou até a data que prometeu.
+- **Mau pagador:** 5 dias ou mais de atraso (pago ou ainda devendo). Só sai depois de 3 pagamentos seguidos em dia.
+- Pagou de 1 a 4 dias atrasado: perde o selo bom e fica sem selo.
+
+**O atraso conta do 1º prazo que venceu sem pagamento** (regra pedida pelo dono em 21/12/2026, caso da cliente Tainara).
+- Se a loja só deu um novo prazo depois que o anterior já tinha passado, a promessa foi quebrada e o novo prazo não apaga o atraso. A tela mostra esse prazo em vermelho, como "não cumprido".
+- Adiar o prazo antes de vencer, ou corrigir a data no mesmo dia, não conta como promessa quebrada.
+
 ## Previsão de entrada de OS (`src/servidor/previsao.js`)
 
 Usa um modelo Gamma-Poisson bayesiano, o padrão para prever contagens com pouco histórico:

@@ -90,8 +90,9 @@ export default function PagamentosCliente({ clienteId }) {
                 </div>
                 <div className="text-xs text-slate-500 mt-1 flex flex-wrap gap-x-3 gap-y-0.5">
                   {p.prazos.map((z, i) => (
-                    <span key={i} className={i === p.prazos.length - 1 ? 'text-slate-700 font-medium' : 'line-through decoration-slate-300'}>
-                      {ordinal(i + 1)}: {dataBR(z.data)}
+                    <span key={i} className={i === p.prazoQuebrado ? 'text-red-600 font-medium' : i === p.prazos.length - 1 ? 'text-slate-700 font-medium' : 'line-through decoration-slate-300'}
+                      title={i === p.prazoQuebrado ? 'Venceu sem pagamento: o atraso conta a partir desta data' : undefined}>
+                      {ordinal(i + 1)}: {dataBR(z.data)}{i === p.prazoQuebrado ? ' · não cumprido' : ''}
                     </span>
                   ))}
                 </div>
