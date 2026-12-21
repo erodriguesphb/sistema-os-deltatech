@@ -9,6 +9,7 @@
  */
 
 import { parseSQLiteDate } from './api';
+import { matrizQR, bitmapQR } from './qrcode';
 
 const ESC = 0x1B;
 const GS  = 0x1D;
@@ -187,6 +188,18 @@ export class EscPos {
     return this.lf().align(0);
   }
 
+  // QR Code impresso como imagem (GS v 0): funciona em qualquer térmica, mesmo sem QR nativo
+  qr(texto, escala) {
+    if (!texto) return this;
+    const pontos = this.width >= 48 ? 576 : 384;              // 80mm ou 58mm
+    const { n } = matrizQR(texto);
+    const esc = escala || Math.max(2, Math.min(6, Math.floor((pontos * 0.55) / (n + 4))));
+    const b = bitmapQR(texto, esc);
+    this.align(1).raw(GS, 0x76, 0x30, 0, b.bytesLinha & 0xFF, b.bytesLinha >> 8, b.altura & 0xFF, b.altura >> 8);
+    for (let i = 0; i < b.dados.length; i++) this.buf.push(b.dados[i]);
+    return this.lf().align(0);
+  }
+
   // Corte do papel (parcial)
   cut() { return this.raw(GS, 0x56, 0x41, 0x10); }
 
@@ -321,6 +334,14 @@ export function buildReceipt(os, itens = [], empresa = {}, bobina = '58') {
     doc.divider('=');
   }
 
+  // ── QR Code do link de acompanhamento ─────────────────────────────────────
+  if (os.link_acompanhamento) {
+    doc.bold(true).center('ACOMPANHE SEU APARELHO').bold(false);
+    doc.qr(os.link_acompanhamento);
+    doc.center('Aponte a camera do celular');
+    doc.divider('=');
+  }
+
   // ── Rodapé ─────────────────────────────────────────────────────────────────
   doc.center('Garantia: 90 dias');
   doc.center('(Art. 26 CDC)');
@@ -330,6 +351,33 @@ export function buildReceipt(os, itens = [], empresa = {}, bobina = '58') {
   doc.lf(4);
   doc.cut();
 
+  return doc;
+}
+
+// ---------------------------------------------------------------------------
+// Etiqueta do aparelho: nº da OS grande, cliente, aparelho, entrada e código de barras.
+// Sai curta na mesma bobina do cupom, para colar no aparelho ou no saquinho.
+// (Sem telefone e sem senha do aparelho: a etiqueta fica à vista.)
+// ---------------------------------------------------------------------------
+export function buildEtiqueta(os, empresa = {}, bobina = '58') {
+  const W = (BOBINAS[bobina] || BOBINAS['58']).colunas;
+  const doc = new EscPos(W);
+  const data = d => { try { return d ? parseSQLiteDate(d).toLocaleDateString('pt-BR') : ''; } catch { return ''; } };
+  const equip = [os.equip_tipo, os.equip_marca, os.equip_modelo].filter(Boolean).join(' ');
+
+  doc.init().doubleStrike(true);
+  doc.align(1).size(0x11).bold(true).line(os.numero || '').size(0).bold(false).align(0);
+  doc.divider('-');
+  doc.bold(true);
+  wordWrap(os.cliente_nome || '-', W).slice(0, 2).forEach(l => doc.center(l));
+  doc.bold(false);
+  if (equip) wordWrap(equip, W).slice(0, 2).forEach(l => doc.center(l));
+  const datas = ['Entrada ' + data(os.data_entrada), os.data_previsao ? 'Prev. ' + data(os.data_previsao) : ''].filter(Boolean).join('  ');
+  doc.center(datas);
+  doc.barcode128(os.numero || '', 56);
+  doc.center(transliterate(empresa?.nome_fantasia || empresa?.razao_social || 'DELTATECH PHB'));
+  doc.lf(3);
+  doc.cut();
   return doc;
 }
 

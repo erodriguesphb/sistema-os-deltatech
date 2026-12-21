@@ -1,5 +1,6 @@
 import db from '../banco.js';
 import { prazosDaOS } from '../selosClientes.js';
+import { osEmGarantia, garantiaDaOS, definirRetorno } from '../garantia.js';
 import { Router, multer, path, fs, __dirname } from '../roteador.js';
 import { autenticar } from '../middleware.js';
 import { exigirPermissao, temPermissao } from '../middleware.js';
@@ -71,6 +72,14 @@ function normalizarItens(itens, itensAntigos, { travarPreco, travarCusto }) {
   });
 }
 const utc = s => new Date(String(s).replace(' ', 'T') + 'Z');
+
+// GET /api/ordens/garantias-ativas?cliente_id=&ref=AAAA-MM-DD — OS do cliente na garantia (para marcar retorno)
+// IMPORTANTE: precisa vir ANTES de /:id
+router.get('/garantias-ativas', (req, res) => {
+  const cliente = Number(req.query.cliente_id);
+  if (!cliente) return res.json([]);
+  res.json(osEmGarantia(cliente, req.query.ref || undefined, Number(req.query.excluir) || 0));
+});
 
 // GET /api/ordens/cobrancas — OSs com status aguardando_pagamento
 // Retorna informações para o card do dashboard e o sino de notificações
@@ -193,7 +202,7 @@ router.get('/:id', (req, res) => {
   const cupom_fidelidade = fid
     ? { codigo: fid.codigo, texto: Cupons.textoDesconto(fid), validade: fid.data_fim, validade_br: Cupons.dataBR(fid.data_fim) }
     : null;
-  res.json({ ...os, itens, cupom, cupom_codigo: cupom?.codigo || null, cupom_fidelidade });
+  res.json({ ...os, itens, cupom, cupom_codigo: cupom?.codigo || null, cupom_fidelidade, ...garantiaDaOS(os.id) });
 });
 
 // GET /api/ordens/:id/historico-status - linha do tempo com quanto tempo ficou em cada status
@@ -269,7 +278,7 @@ router.get('/:id/prazos-pagamento', (req, res) => { res.json(prazosDaOS(req.para
 router.post('/', exigirPermissao('ordens','criar'), (req, res) => {
   const {
     cliente_id, equipamento_id, tecnico_id, criado_por_id,
-    problema_descrito, data_previsao, observacoes,
+    problema_descrito, data_previsao, observacoes, retorno_de,
     // Equipamento inline (cria junto se não tem id)
     equip_tipo, equip_marca, equip_modelo, equip_serie, equip_imei, equip_cor,
     equip_senha, equip_acessorios, equip_tela, equip_carcaca, equip_bateria, equip_carregador, equip_obs
@@ -305,7 +314,17 @@ router.post('/', exigirPermissao('ordens','criar'), (req, res) => {
     SELECT id, status, data_entrada, ? FROM ordens_servico WHERE id = ?
   `).run(req.usuario.id, result.lastInsertRowid);
 
+  // Retorno em garantia: liga à OS original (só se ela estava mesmo na garantia)
+  if (retorno_de) definirRetorno(result.lastInsertRowid, retorno_de, req.usuario.id);
+
   res.status(201).json({ id: result.lastInsertRowid, numero, mensagem: 'OS criada com sucesso.' });
+});
+
+// PUT /api/ordens/:id/retorno-garantia { origem_id } — marca/desmarca a OS como retorno em garantia
+router.put('/:id/retorno-garantia', exigirPermissao('ordens','editar'), (req, res) => {
+  const erro = definirRetorno(Number(req.params.id), req.body?.origem_id || null, req.usuario.id);
+  if (erro) return res.status(400).json({ erro });
+  res.json(garantiaDaOS(Number(req.params.id)));
 });
 
 // PUT /api/ordens/:id - atualiza OS

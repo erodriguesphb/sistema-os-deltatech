@@ -1,4 +1,6 @@
 import { fmt, STATUS_LABELS } from '../utils/api';
+import { svgQR } from '../utils/qrcode';
+import { linkDaOS } from '../servidor/linkStatus';
 
 /**
  * Gera a impressão completa da OS em uma nova aba.
@@ -6,7 +8,10 @@ import { fmt, STATUS_LABELS } from '../utils/api';
  * @param {array}  itens — itens da OS
  * @param {object} empresa — dados da empresa (opcional, usa fallback se omitido)
  */
-export function imprimirOS(os, itens, empresa = {}) {
+export async function imprimirOS(os, itens, empresa = {}) {
+  // Link de acompanhamento → QR Code no cabeçalho (sem link, a folha sai sem QR)
+  const link = await linkDaOS(os).then(i => i?.url || null).catch(() => null);
+
   // Logo: usa base64 da empresa → /logo.png (se empresa não tiver logo)
   const logoSrc = empresa?.logo || new URL('logo.png', document.baseURI).href;
 
@@ -84,6 +89,10 @@ export function imprimirOS(os, itens, empresa = {}) {
         <p style="font-size:18px;font-weight:bold">OS: <span style="color:#1d4ed8">${os.numero}</span></p>
         <p style="font-size:11px;color:#64748b;margin-top:3px">Status: <strong>${STATUS_LABELS[os.status] || os.status}</strong></p>
       </td>
+      ${link ? `<td style="width:96px;text-align:center;vertical-align:middle;padding-left:12px">
+        <div style="display:inline-block">${svgQR(link, { tamanho: 84 })}</div>
+        <p style="font-size:9px;color:#64748b;margin-top:2px;line-height:1.2">Acompanhe pelo<br/>celular</p>
+      </td>` : ''}
     </tr>
   </table>
 

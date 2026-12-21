@@ -100,6 +100,21 @@ Na mesma data, o modelo mostrava cerca de 1,0 OS por dia de semana, esperado de 
 
 **Exportar Excel:** desde 21/12/2026 os valores (forma, desconto, total, custo e lucro) aparecem **só nas OS pagas** (Entregue e Sem reparo). As OS não pagas mostram o valor em "Previsto (não pago)", e as canceladas ficam em branco. Assim, somar as colunas no Excel bate com o relatório.
 
+## Comprovantes, etiqueta e retorno em garantia (21/12/2026)
+
+- **QR Code do acompanhamento:** o link da OS (`linkDaOS` em `src/servidor/linkStatus.js`) sai como QR Code:
+  - no cupom térmico (prévia, impressão pelo sistema e Bluetooth; na térmica vai como imagem `GS v 0`, método `qr()` em `src/utils/escpos.js`);
+  - no topo da impressão A4 (`OSImpressao.jsx`).
+  - O QR é gerado por `src/utils/qrcode.js` (pacote `qrcode-generator`, MIT). Se a OS não tem link (cancelada, vencida ou sem a chave do link), o QR simplesmente não aparece.
+- **Etiqueta do aparelho:** botão "🏷️ Etiqueta" na tela da OS (`OSEtiqueta.jsx`, `buildEtiqueta` em `escpos.js`). Nº da OS grande, cliente, aparelho, entrada e código de barras, na mesma bobina do cupom. **Sem telefone e sem senha**, porque fica à vista.
+- **Retorno em garantia** (`src/servidor/garantia.js`, tabela nova `os_retornos_garantia`, ligação na `LIGACOES` do `sincronizar.js`):
+  - Em garantia = OS Entregue ou Aguardando pagamento com saída há até 90 dias.
+  - Nova OS: se o cliente tem OS na garantia, aparece o aviso para marcar "É retorno da OS-X". Marcar já escolhe o mesmo aparelho.
+  - Tela da OS: a OS nova mostra "Retorno em garantia da OS-X" (com técnico e serviço feito, e opção Desmarcar); a original mostra "Este aparelho voltou em garantia". Uma OS aberta sem marcar pode ser marcada depois.
+  - Relatórios: cartão "Retornos em garantia" com quantidade, entregues no período, **taxa de retorno** (retornos ÷ entregues) e retornos por técnico do serviço original.
+  - Só aceita ligar a uma OS do mesmo cliente que estava na garantia no dia da entrada.
+  - Foi feita como tabela nova (e não coluna nova) para não quebrar a sincronização com aparelhos ainda na versão antiga.
+
 ## Pendências
 
 - **OS-2026-0020** (Paulo Victor, fonte Dell): "pago em" 01/10/2026 é **antes** da entrada, que foi em 08/10/2026. O dono corrige a data na própria OS.

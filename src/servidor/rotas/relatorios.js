@@ -4,6 +4,7 @@ import { autenticar, apenasAdmin } from '../middleware.js';
 import { exigirPermissao } from '../middleware.js';
 import { lerContas } from './lembretes-contas.js';
 import { calcularPrevisao, periodoDe, limitesPeriodo, sqlPeriodo, INICIO_LOJA, mesDaLojaDoIntervalo } from '../previsao.js';
+import { retornosNoPeriodo } from '../garantia.js';
 
 const router = Router();
 router.use(autenticar);
@@ -386,11 +387,14 @@ router.get('/periodo', exigirPermissao('relatorios','visualizar'), (req, res) =>
   `).all(inicio, fim);
 
   const totais = totaisPeriodo(inicio, fim);
+  // Retornos em garantia (qualidade do reparo): não tem valor em dinheiro, aparece para todos
+  const retornos = retornosNoPeriodo(inicio, fim);
 
   if (!ehAdmin(req)) {
     return res.json({
       ordens: semCampos(ordens, ['valor_pecas','valor_mao_obra','desconto','valor_total','custo_mao_obra','custo_itens','forma_pagamento']),
       totais: semCampos([totais], CAMPOS_TOTAIS_VALOR)[0],
+      retornos,
     });
   }
 
@@ -430,7 +434,7 @@ router.get('/periodo', exigirPermissao('relatorios','visualizar'), (req, res) =>
              dias_restantes: mesAtual ? diasNoMes - hoje.getDate() : 0 };
   }
 
-  res.json({ ordens, totais, anterior, formas_pagamento, meta });
+  res.json({ ordens, totais, anterior, formas_pagamento, meta, retornos });
 });
 
 // ─── Meta mensal de faturamento ──────────────────────────────────────────────

@@ -8,6 +8,8 @@ import { useEmpresa } from '../context/EmpresaContext';
 import { imprimirOS } from '../components/OSImpressao';
 import { imprimirRecibo } from '../components/OSRecibo';
 import OSCupomTermico from '../components/OSCupomTermico';
+import OSEtiqueta from '../components/OSEtiqueta';
+import RetornoGarantia from '../components/RetornoGarantia';
 import LembreteCupomModal from '../components/LembreteCupomModal';
 import { Field, SelectField } from '../components/FormField';
 import GarantiaBadge from '../components/GarantiaBadge';
@@ -61,6 +63,7 @@ export default function OSDetalhe() {
   const [carrosselAberto, setCarrosselAberto] = useState(false);
   const [carrosselIdx, setCarrosselIdx] = useState(0);
   const [cupomAberto, setCupomAberto] = useState(false);
+  const [etiquetaAberta, setEtiquetaAberta] = useState(false);
   const [lembreteCupom, setLembreteCupom] = useState(null); // situação da cobrança quando o modal está aberto
   const [modalClienteAberto, setModalClienteAberto] = useState(false);
   const [clientes, setClientes] = useState([]);
@@ -346,6 +349,9 @@ export default function OSDetalhe() {
           <button onClick={() => setCupomAberto(true)} className="btn-secondary">
             🧾 Cupom Térmico
           </button>
+          <button onClick={() => setEtiquetaAberta(true)} className="btn-secondary" title="Etiqueta para colar no aparelho">
+            🏷️ Etiqueta
+          </button>
           {pode('ordens','editar') && !fechada && (
             <button onClick={salvar} disabled={salvando} className="btn-primary">
               <Save size={15}/> {salvando ? 'Salvando...' : 'Salvar'}
@@ -358,6 +364,8 @@ export default function OSDetalhe() {
       <FluxoStatus os={os} statusSalvo={statusSalvo} podeEditar={pode('ordens','editar')} ehAdmin={isAdmin}
         onMudar={mudarStatus} onReaberta={() => { window.dispatchEvent(new Event('os-atualizada')); load(); }} versao={os.updated_at}
         pedido={pedidoStatus} onPedidoVisto={() => setPedidoStatus(null)} />
+
+      <RetornoGarantia os={os} podeEditar={pode('ordens','editar')} fechada={fechada} onMudou={() => { window.dispatchEvent(new Event('os-atualizada')); load(); }} />
 
       <div className="grid lg:grid-cols-3 gap-5">
         {/* Coluna principal */}
@@ -917,6 +925,9 @@ export default function OSDetalhe() {
           onClose={() => setCupomAberto(false)}
         />
       )}
+
+      {/* Modal etiqueta do aparelho */}
+      {etiquetaAberta && <OSEtiqueta os={os} empresa={empresa} onClose={() => setEtiquetaAberta(false)} />}
 
       {/* Modal lembrete de pagamento + imagem do cupom */}
       {lembreteCupom && (
