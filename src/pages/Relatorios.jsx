@@ -1122,6 +1122,7 @@ function exportarAba(aba, dados, isAdmin, inicio, fim) {
   const so = (cols) => cols.filter(Boolean);
   const valor = (titulo, fn) => isAdmin && $(titulo, fn);
   const custoOS = o => (o.custo_itens || 0) + (o.custo_mao_obra || 0);
+  const paga = o => ['entregue','sem_reparo'].includes(o.status);
   const sufixo = `${inicio}_a_${fim}`;
 
   const colsOS = so([
@@ -1129,8 +1130,12 @@ function exportarAba(aba, dados, isAdmin, inicio, fim) {
     $('Equipamento', o => [o.equip_tipo, o.equip_marca, o.equip_modelo].filter(Boolean).join(' ')),
     $('Status', o => STATUS_LABELS[o.status] || o.status), $('Técnico', o => o.tecnico_nome),
     $('Entrada', o => fmt.data(o.data_entrada)), $('Pago em', o => ['entregue','sem_reparo'].includes(o.status) ? dataBR(o.data_recebimento) : ''),
-    valor('Forma de pagamento', o => o.forma_pagamento), valor('Desconto', o => o.desconto || 0),
-    valor('Total', o => o.valor_total || 0), valor('Custo', custoOS), valor('Lucro', o => (o.valor_total || 0) - custoOS(o)),
+    // Dinheiro só nas OS pagas (Entregue / Sem reparo): assim somar as colunas no Excel bate com o relatório.
+    // OS ainda não pagas mostram o valor em "Previsto (não pago)"; cancelada fica em branco.
+    valor('Forma de pagamento', o => paga(o) ? o.forma_pagamento : ''), valor('Desconto', o => paga(o) ? o.desconto || 0 : ''),
+    valor('Total', o => paga(o) ? o.valor_total || 0 : ''), valor('Custo', o => paga(o) ? custoOS(o) : ''),
+    valor('Lucro', o => paga(o) ? (o.valor_total || 0) - custoOS(o) : ''),
+    valor('Previsto (não pago)', o => !paga(o) && o.status !== 'cancelado' && o.valor_total ? o.valor_total : ''),
   ]);
   const colsItens = qtd => so([
     $('Nome', r => r.nome), $('Categoria', r => r.categoria), $('Quantidade', r => r[qtd]), $('Nº de OS', r => r.num_os),
