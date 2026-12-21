@@ -3,7 +3,7 @@ import { Router, multer, path, fs, __dirname } from '../roteador.js';
 import { autenticar, apenasAdmin } from '../middleware.js';
 import { exigirPermissao } from '../middleware.js';
 import { lerContas } from './lembretes-contas.js';
-import { calcularPrevisao, periodoDe, limitesPeriodo, sqlPeriodo, INICIO_LOJA } from '../previsao.js';
+import { calcularPrevisao, periodoDe, limitesPeriodo, sqlPeriodo, INICIO_LOJA, mesDaLojaDoIntervalo } from '../previsao.js';
 
 const router = Router();
 router.use(autenticar);
@@ -50,7 +50,8 @@ function semCampos(linhas, campos) {
 }
 
 // ─── Contas fixas (aluguel, luz) cadastradas em Lembretes de Contas ──────────
-// Período que começa no dia 1 conta o mês inteiro de cada mês tocado;
+// Período que começa no dia 22 (mês da loja) conta o mês inteiro de cada mês da loja tocado;
+// o mesmo vale para período que começa no dia 1 (mês do calendário);
 // períodos curtos (hoje, semana) contam proporcional aos dias (mês = 30 dias).
 function despesasFixas(inicio, fim) {
   const contas = lerContas()
@@ -61,7 +62,10 @@ function despesasFixas(inicio, fim) {
   const [ai, mi, di] = inicio.split('-').map(Number);
   const [af, mf, df] = fim.split('-').map(Number);
   let meses;
-  if (di === 1) meses = (af - ai) * 12 + (mf - mi) + 1;
+  if (di === 22) {
+    const pi = periodoDe(new Date(ai, mi - 1, di), 'ciclo'), pf = periodoDe(new Date(af, mf - 1, df), 'ciclo');
+    meses = (pf.ano - pi.ano) * 12 + (pf.mes - pi.mes) + 1;
+  } else if (di === 1) meses = (af - ai) * 12 + (mf - mi) + 1;
   else meses = (Date.UTC(af, mf - 1, df) - Date.UTC(ai, mi - 1, di)) / 86400000 / 30 + 1 / 30;
   meses = Math.max(0, meses);
 
@@ -91,8 +95,8 @@ function totaisPeriodo(inicio, fim) {
   const fixas = despesasFixas(inicio, fim);
   const lucro_liquido = lucro_bruto - fixas.periodo;
 
-  // Ponto de equilíbrio: só faz sentido quando o período é um único mês a partir do dia 1
-  const umMes = inicio.endsWith('-01') && inicio.slice(0, 7) === fim.slice(0, 7);
+  // Ponto de equilíbrio: só faz sentido quando o período é um único mês (da loja, 22 a 21, ou do calendário)
+  const umMes = !!mesDaLojaDoIntervalo(inicio, fim) || (inicio.endsWith('-01') && inicio.slice(0, 7) === fim.slice(0, 7));
   const equilibrio = umMes && fixas.mensal > 0
     ? { contas_mes: fixas.mensal, coberto: Math.min(fixas.mensal, Math.max(0, lucro_bruto)), falta: Math.max(0, fixas.mensal - lucro_bruto) }
     : null;
@@ -404,10 +408,17 @@ router.get('/periodo', exigirPermissao('relatorios','visualizar'), (req, res) =>
     ORDER BY total DESC
   `).all(inicio, fim);
 
-  // Meta do mês: só quando o período é um único mês a partir do dia 1
+  // Meta do mês: quando o período é um único mês da loja (22 a 21) — ou do calendário (1º ao último dia)
   let meta = null;
   const valorMeta = lerMeta();
-  if (valorMeta > 0 && inicio.endsWith('-01') && inicio.slice(0, 7) === fim.slice(0, 7)) {
+  const ciclo = mesDaLojaDoIntervalo(inicio, fim);
+  if (valorMeta > 0 && ciclo) {
+    const mesAtual = ciclo.dias_passados > 0 && ciclo.dias_passados < ciclo.dias_total;
+    const projecao = mesAtual ? totais.faturamento / ciclo.dias_passados * ciclo.dias_total : null;
+    meta = { valor: valorMeta, pct: totais.faturamento / valorMeta * 100, projecao,
+             falta: Math.max(0, valorMeta - totais.faturamento),
+             dias_restantes: mesAtual ? ciclo.dias_total - ciclo.dias_passados : 0 };
+  } else if (valorMeta > 0 && inicio.endsWith('-01') && inicio.slice(0, 7) === fim.slice(0, 7)) {
     const [a, m] = inicio.split('-').map(Number);
     const diasNoMes = new Date(a, m, 0).getDate();
     const hoje = new Date();
@@ -437,21 +448,23 @@ router.put('/meta', apenasAdmin, (req, res) => {
 // ─── GET /api/relatorios/evolucao ────────────────────────────────────────────
 // Últimos 12 meses (até o mês atual): faturamento, custo, lucro bruto e líquido.
 // Contas fixas usam os valores atuais de Lembretes de Contas para todos os meses.
+// Últimos 12 meses da loja (22 a 21), pelo dia do pagamento
 router.get('/evolucao', apenasAdmin, (req, res) => {
-  const hoje = new Date();
+  const atual = periodoDe(new Date(), 'ciclo');
   const meses = [];
   for (let n = 11; n >= 0; n--) {
-    const d = new Date(hoje.getFullYear(), hoje.getMonth() - n, 1);
+    const d = new Date(atual.ano, atual.mes - 1 - n, 1);
     meses.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`);
   }
+  const perPago = sqlPeriodo(sqDataRecebimento, 'ciclo');
 
   const linhas = db.prepare(`
-    SELECT strftime('%Y-%m', ${sqDataRecebimento}) AS mes,
+    SELECT ${perPago} AS mes,
            COUNT(*) AS finalizadas,
            COALESCE(SUM(os.valor_total), 0) AS faturamento,
            COALESCE(SUM(${sqCustoItens} + os.custo_mao_obra), 0) AS custo
     FROM ordens_servico os
-    WHERE ${FINALIZADA} AND strftime('%Y-%m', ${sqDataRecebimento}) BETWEEN ? AND ?
+    WHERE ${FINALIZADA} AND ${perPago} BETWEEN ? AND ?
     GROUP BY mes
   `).all(meses[0], meses[11]);
   const mapa = Object.fromEntries(linhas.map(l => [l.mes, l]));
@@ -463,8 +476,10 @@ router.get('/evolucao', apenasAdmin, (req, res) => {
     meses: meses.map(mes => {
       const l = mapa[mes] || { finalizadas: 0, faturamento: 0, custo: 0 };
       const lucro_bruto = l.faturamento - l.custo;
+      const [ini, fim] = limitesPeriodo(Number(mes.slice(0, 4)), Number(mes.slice(5)), 'ciclo');
+      const dm = d => `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`;
       return {
-        mes, nome: `${NOMES[Number(mes.slice(5)) - 1]}/${mes.slice(2, 4)}`,
+        mes, nome: `${NOMES[Number(mes.slice(5)) - 1]}/${mes.slice(2, 4)}`, periodo: `${dm(ini)} a ${dm(fim)}`,
         finalizadas: l.finalizadas, faturamento: l.faturamento, custo: l.custo,
         lucro_bruto, lucro_liquido: lucro_bruto - fixasMensal,
       };

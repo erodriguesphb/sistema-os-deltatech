@@ -56,6 +56,21 @@ export function limitesPeriodo(ano, mes, modo) {
   if (modo === 'ciclo') return [new Date(ano, mes - 2, DIA_VIRADA), new Date(ano, mes - 1, DIA_VIRADA - 1)];
   return [new Date(ano, mes - 1, 1), new Date(ano, mes, 0)];
 }
+// Se o intervalo (AAAA-MM-DD) é UM mês da loja (começa no dia 22 e termina até o dia 21 seguinte),
+// devolve { ano, mes, inicio, fim (Date), dias_total, dias_passados }. Senão, null.
+export function mesDaLojaDoIntervalo(inicioIso, fimIso, agora = new Date()) {
+  if (!inicioIso || !fimIso) return null;
+  const ini = deIso(inicioIso), f = deIso(fimIso);
+  if (ini.getDate() !== DIA_VIRADA || f < ini) return null;
+  const p = periodoDe(ini, 'ciclo');
+  const [a, b] = limitesPeriodo(p.ano, p.mes, 'ciclo');
+  if (f > b) return null;
+  const hoje = new Date(agora.getFullYear(), agora.getMonth(), agora.getDate());
+  const dias_total = Math.round((b - a) / 86400000) + 1;
+  const dias_passados = hoje < a ? 0 : hoje > b ? dias_total : Math.round((hoje - a) / 86400000) + 1;
+  return { ...p, inicio: a, fim: b, dias_total, dias_passados };
+}
+
 const proximoPeriodo = ({ ano, mes }, n = 1) => {
   const d = new Date(ano, mes - 1 + n, 1);
   return { ano: d.getFullYear(), mes: d.getMonth() + 1 };

@@ -11,6 +11,7 @@ import { useAuth } from '../context/AuthContext';
 import { baixarCSV } from '../utils/csv';
 import { usePermissoes } from '../context/PermissoesContext';
 import { enviarWhatsApp } from '../utils/cupons';
+import { periodoDe, limitesPeriodo, mesDaLojaDoIntervalo } from '../servidor/previsao.js';
 
 // Usa data local (não UTC) para evitar discrepância de fuso horário
 const isoLocal = d => {
@@ -45,14 +46,18 @@ function periodoAnterior(inicio, fim, tipo) {
 }
 
 // ─── Período rápido ───────────────────────────────────────────────────────────
+// Mês, trimestre e ano seguem o MÊS DA LOJA: do dia 22 ao dia 21 (dia do aluguel).
+// Ex.: em 21/12 o mês é 22/11 a 21/12; o ano 2027 começa em 22/12/2026.
+const inicioMesLoja = (ano, mes) => limitesPeriodo(ano, mes, 'ciclo')[0];
 function calcPeriodo(tipo) {
   const hoje = new Date();
   const iso = isoLocal;
+  const atual = periodoDe(hoje, 'ciclo');
   if (tipo === 'hoje')   return { i: iso(hoje), f: iso(hoje) };
   if (tipo === 'semana') { const d = new Date(hoje); d.setDate(hoje.getDate() - hoje.getDay()); return { i: iso(d), f: iso(hoje) }; }
-  if (tipo === 'mes')    return { i: iso(new Date(hoje.getFullYear(), hoje.getMonth(), 1)), f: iso(hoje) };
-  if (tipo === 'trim')   { const q = Math.floor(hoje.getMonth()/3); return { i: iso(new Date(hoje.getFullYear(), q*3, 1)), f: iso(hoje) }; }
-  if (tipo === 'ano')    return { i: iso(new Date(hoje.getFullYear(), 0, 1)), f: iso(hoje) };
+  if (tipo === 'mes')    return { i: iso(inicioMesLoja(atual.ano, atual.mes)), f: iso(hoje) };
+  if (tipo === 'trim')   return { i: iso(inicioMesLoja(atual.ano, Math.floor((atual.mes - 1) / 3) * 3 + 1)), f: iso(hoje) };
+  if (tipo === 'ano')    return { i: iso(inicioMesLoja(atual.ano, 1)), f: iso(hoje) };
   return null;
 }
 
@@ -165,7 +170,7 @@ function CardMeta({ meta, faturamento, onSalvar }) {
 
 function AbaResumo({ dados, isAdmin, onMetaSalva }) {
   const { periodo, aReceber } = dados;
-  const umMes = dados.inicio.endsWith('-01') && dados.inicio.slice(0, 7) === dados.fim.slice(0, 7);
+  const umMes = !!mesDaLojaDoIntervalo(dados.inicio, dados.fim) || (dados.inicio.endsWith('-01') && dados.inicio.slice(0, 7) === dados.fim.slice(0, 7));
   const t = periodo.totais;
   const a = periodo.anterior; // só vem para admin
   const porStatus = {};
@@ -219,7 +224,7 @@ function AbaResumo({ dados, isAdmin, onMetaSalva }) {
         </div>
       )}
 
-      {/* Ponto de equilíbrio — só quando o período é um mês a partir do dia 1 */}
+      {/* Ponto de equilíbrio — só quando o período é um mês (da loja, 22 a 21, ou do calendário) */}
       {isAdmin && t.equilibrio && (() => {
         const e = t.equilibrio;
         const pct = Math.min(100, e.coberto / e.contas_mes * 100);
@@ -904,7 +909,7 @@ function AbaEvolucao({ dados }) {
         <div className="flex items-end gap-1 sm:gap-2 h-48">
           {meses.map(m => (
             <div key={m.mes} className="flex-1 flex flex-col items-center justify-end h-full min-w-0"
-                 title={`${m.nome}\nFaturamento: ${fmt.moeda(m.faturamento)}\nLucro bruto: ${fmt.moeda(m.lucro_bruto)}\nOS: ${m.finalizadas}`}>
+                 title={`${m.nome}${m.periodo ? ` (${m.periodo})` : ''}\nFaturamento: ${fmt.moeda(m.faturamento)}\nLucro bruto: ${fmt.moeda(m.lucro_bruto)}\nOS: ${m.finalizadas}`}>
               <div className="flex items-end gap-0.5 w-full justify-center h-full">
                 <div className="bg-blue-500 rounded-t w-1/2 max-w-[18px]" style={{ height: `${m.faturamento / max * 100}%` }}/>
                 <div className="bg-emerald-500 rounded-t w-1/2 max-w-[18px]" style={{ height: `${Math.max(0, m.lucro_bruto) / max * 100}%` }}/>
@@ -933,7 +938,7 @@ function AbaEvolucao({ dados }) {
             <tbody className="divide-y divide-slate-50">
               {[...meses].reverse().map(m => (
                 <tr key={m.mes} className="hover:bg-slate-50">
-                  <td className="px-4 py-2 font-medium text-slate-700 text-xs">{m.nome}</td>
+                  <td className="px-4 py-2 font-medium text-slate-700 text-xs">{m.nome}{m.periodo && <span className="block text-[10px] font-normal text-slate-400">{m.periodo}</span>}</td>
                   <td className="px-4 py-2 text-center text-slate-600">{m.finalizadas}</td>
                   <td className="px-4 py-2 text-right text-xs font-semibold">{fmt.moeda(m.faturamento)}</td>
                   <td className="px-4 py-2 text-right text-xs text-amber-700 hidden sm:table-cell">{fmt.moeda(m.custo)}</td>
@@ -1189,7 +1194,7 @@ const TABS = [
 const PERIODOS = [
   { id: 'hoje',  label: 'Hoje'      },
   { id: 'semana',label: 'Semana'    },
-  { id: 'mes',   label: 'Mês'       },
+  { id: 'mes',   label: 'Mês (22→21)' },
   { id: 'trim',  label: 'Trimestre' },
   { id: 'ano',   label: 'Ano'       },
 ];
@@ -1198,7 +1203,7 @@ export default function Relatorios() {
   const { usuario } = useAuth();
   const isAdmin = usuario?.perfil === 'admin';
   const hoje = isoLocal(new Date());
-  const inicioMes = isoLocal(new Date(new Date().getFullYear(), new Date().getMonth(), 1));
+  const inicioMes = calcPeriodo('mes').i; // mês da loja: começa no dia 22
 
   const [inicio, setInicio] = useState(inicioMes);
   const [fim, setFim] = useState(hoje);
@@ -1262,9 +1267,9 @@ export default function Relatorios() {
   }
 
   // Label do período para impressão
-  const labelPeriodo = periodoAtivo !== 'custom'
-    ? PERIODOS.find(p => p.id === periodoAtivo)?.label
-    : `${fmt.data(inicio)} – ${fmt.data(fim)}`;
+  const labelPeriodo = periodoAtivo !== 'custom' && periodoAtivo !== 'hoje'
+    ? `${PERIODOS.find(p => p.id === periodoAtivo)?.label} · ${fmt.data(inicio)} – ${fmt.data(fim)}`
+    : periodoAtivo === 'hoje' ? 'Hoje' : `${fmt.data(inicio)} – ${fmt.data(fim)}`;
 
   return (
     <div className="space-y-4 max-w-6xl">
