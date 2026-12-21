@@ -158,7 +158,7 @@ export default function GraficoOSPorMes() {
   return (
     <div className="card overflow-hidden">
       {/* Cabeçalho */}
-      <div className={`flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 ${minimizado ? '' : 'mb-4'}`}>
+      <div className={`flex flex-col sm:flex-row sm:flex-wrap xl:flex-nowrap sm:items-center sm:justify-between gap-3 ${minimizado ? '' : 'mb-4'}`}>
         <div className="flex items-center gap-2">
           <button
             onClick={() => setMinimizado(v => {
@@ -185,6 +185,15 @@ export default function GraficoOSPorMes() {
             </p>
           </div>
         </div>
+
+        {/* Minimizado: a frase fica no meio do cabeçalho */}
+        {minimizado && (
+          <div className="w-full order-last xl:order-none xl:w-auto xl:flex-1 flex justify-center min-w-0 xl:px-4">
+            <div className="px-3 py-1.5 rounded-lg border border-amber-200 bg-gradient-to-r from-amber-50 via-yellow-50 to-amber-50 text-center">
+              <p className="text-xs sm:text-sm font-bold text-amber-900">✝ Só Deus sabe de todas as coisas. Nossa total esperança está nEle, e só nEle.</p>
+            </div>
+          </div>
+        )}
 
         {/* Seletor de ano */}
         <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
