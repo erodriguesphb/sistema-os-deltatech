@@ -17,6 +17,12 @@ Sistema de ordens de serviço que roda **no navegador**, sem servidor:
 - Os dados ficam no repositório **privado** `erodriguesphb/sistema-os-dados`, trancados pela senha da loja.
 - Cada push para a `main` **publica o site na hora** no GitHub Pages (`.github/workflows/publicar.yml`). Peça "pode publicar" ao dono antes de cada push e depois confira com `gh run watch`.
 
+**Aviso de versão nova** (`src/components/AvisoVersaoNova.jsx`):
+- Cada build grava `versao.json` no site (`vite.config.js`, constante `__VERSAO__`).
+- Os aparelhos com o sistema aberto conferem esse arquivo a cada 1 minuto, ao voltar para a aba e quando a internet volta. Se a versão mudou, aparece o aviso "Nova versão do sistema disponível".
+- "Atualizar agora" grava o banco (`salvarAgora`), sincroniza com o GitHub e recarrega a página. "Depois" volta a avisar em 10 minutos.
+- No `npm run dev` o aviso fica desligado. Para testar, use `npx vite preview --port 4173`, rode `npm run build` de novo e volte para a aba.
+
 Para testar localmente:
 - Rode `npm run dev` (porta 5174). Fica sem GitHub, com o banco de teste da semente.
 - Entre com o login `admin@local` (as senhas de teste estão em `src/servidor/semente.js`).
@@ -35,6 +41,7 @@ Vale em **todo o sistema** desde 21/12/2026:
 | Painel | Lista "Ordens por Mês", cartão "Líquido do mês" e a janela do líquido (`Dashboard.jsx`, `CaixaMesModal.jsx`, rota `/relatorios/dashboard` e `/relatorios/caixa-mes`) |
 | Gráfico "Entrada de OS por Mês" | Padrão "Mês da loja (22→21)", com botão para "Calendário" (`GraficoOSPorMes.jsx`, rota `/relatorios/os-por-mes?modo=`) |
 | Relatórios | Atalhos Mês, Trimestre e Ano; meta do mês; ponto de equilíbrio; contas fixas; aba Evolução (`Relatorios.jsx`, rotas `/periodo` e `/evolucao`) |
+| Cupons → Desempenho | Atalhos "Este mês (22→21)" e "Este ano" (`Cupons.jsx`) |
 
 O período "Personalizado" continua livre. Escolher de 1º ao último dia do mês ainda ativa a meta e o ponto de equilíbrio.
 
