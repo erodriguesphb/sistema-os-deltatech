@@ -1,5 +1,5 @@
 import { useEffect, useState, useMemo } from 'react';
-import { BarChart3, Trophy, TrendingUp, TrendingDown, Minus, Calendar, ChevronLeft, ChevronRight, RotateCcw, ChevronDown, Target, Activity, TrendingDown as Fraco } from 'lucide-react';
+import { BarChart3, Trophy, TrendingUp, TrendingDown, Minus, Calendar, ChevronLeft, ChevronRight, RotateCcw, ChevronDown, Target, Activity, TrendingDown as Fraco, Sparkles, CalendarClock } from 'lucide-react';
 import api from '../utils/api';
 
 /**
@@ -12,8 +12,9 @@ import api from '../utils/api';
  * - Seletor de ano permite navegar entre histórico.
  */
 export default function GraficoOSPorMes() {
-  const anoAtual = new Date().getFullYear();
-  const [ano, setAno] = useState(anoAtual);
+  // modo "ciclo": mês da loja (22 a 21, dia do aluguel) · "calendario": dia 1º ao último dia
+  const [modo, setModo] = useState(() => localStorage.getItem('grafico-os-modo') === 'calendario' ? 'calendario' : 'ciclo');
+  const [anoSel, setAnoSel] = useState(null); // null = ano atual (o servidor decide qual é)
   const [dados, setDados] = useState(null);
   const [carregando, setCarregando] = useState(true);
   const [hover, setHover] = useState(null); // índice do mês em hover
@@ -21,28 +22,38 @@ export default function GraficoOSPorMes() {
     () => localStorage.getItem('grafico-os-minimizado') === 'true'
   );
 
-  function carregar(anoAlvo) {
+  function carregar() {
     setCarregando(true);
-    api.get(`/relatorios/os-por-mes?ano=${anoAlvo}`)
+    api.get(`/relatorios/os-por-mes?modo=${modo}${anoSel ? `&ano=${anoSel}` : ''}`)
       .then(r => setDados(r.data))
       .finally(() => setCarregando(false));
   }
 
-  useEffect(() => { carregar(ano); }, [ano]);
+  useEffect(() => { carregar(); }, [anoSel, modo]);
 
   // Atualiza a cada 2 minutos automaticamente
   useEffect(() => {
-    const id = setInterval(() => carregar(ano), 120_000);
+    const id = setInterval(carregar, 120_000);
     return () => clearInterval(id);
-  }, [ano]);
+  }, [anoSel, modo]);
+
+  function trocarModo(novo) {
+    if (novo === modo) return;
+    localStorage.setItem('grafico-os-modo', novo);
+    setAnoSel(null);
+    setModo(novo);
+  }
+
+  const ano = dados?.ano;
+  const anoAtual = dados?.ano_atual;
 
   // ─── Cálculos visuais ─────────────────────────────────────────────────────
   const { barras, maxValor, tendencia, crescimentoPerc, mesAtualIdx } = useMemo(() => {
     if (!dados) return { barras: [], maxValor: 0, tendencia: 'neutra', crescimentoPerc: 0, mesAtualIdx: -1 };
-    const mesHoje = ano === anoAtual ? new Date().getMonth() : -1;
+    const mesHoje = ano === anoAtual ? dados.mes_atual - 1 : -1;
     const prev = ano === anoAtual ? dados.previsao : null;
     const max = Math.max(1, ...dados.meses.map(m => m.total),
-      prev?.mes_atual ? Math.round(prev.mes_atual.projecao) : 0,
+      prev?.mes_atual ? prev.mes_atual.max : 0,
       prev?.esperado ? prev.esperado : 0);
 
     // Tendência: média 1º semestre vs 2º semestre
@@ -108,22 +119,30 @@ export default function GraficoOSPorMes() {
   const ma = prev?.mes_atual;
   const projecao = ma ? Math.max(ma.ate_agora, Math.round(ma.projecao)) : null;
   const esperadoR = prev?.esperado != null ? Math.round(prev.esperado) : null;
+  const num = (v, c = 1) => v.toLocaleString('pt-BR', { minimumFractionDigits: c, maximumFractionDigits: c });
   const confiancaTxt = { aprendendo: 'Aprendendo', razoavel: 'Confiança média', boa: 'Confiável' };
   const confiancaCor = { aprendendo: 'bg-amber-100 text-amber-700', razoavel: 'bg-blue-100 text-blue-700', boa: 'bg-emerald-100 text-emerald-700' };
   const explicacaoPrev = prev && prev.esperado != null
-    ? `Baseado em: ${prev.base.map(b => `${b.nome} (${b.total})`).join(', ')}. Meses recentes pesam mais.` +
-      (prev.confianca === 'aprendendo' ? ` Ainda há pouco histórico desde ${prev.inicio_registro_nome}: a previsão melhora a cada mês fechado.` : '')
+    ? `Modelo estatístico que aprende com cada OS desde ${prev.inicio_registro_nome}: ritmo de ~${num(prev.por_dia_util)} OS por dia de semana, ` +
+      `força de cada dia da semana, horário da loja e feriados. O que é recente pesa mais. ` +
+      `Faixa = 80% de chance de cair dentro.` +
+      (prev.confianca === 'aprendendo' ? ` Ainda há pouco histórico: a previsão melhora a cada mês fechado.` : '')
     : '';
+  const prox = prev?.proximo;
+  // Dias da semana mais fortes e mais fracos (só os que a loja abre)
+  const diasAbertos = prev ? prev.semana.filter(s => s.dia !== 'Dom') : [];
+  const maisForte = diasAbertos.length ? diasAbertos.reduce((a, b) => b.forca > a.forca ? b : a) : null;
+  const maisFraco = diasAbertos.length ? diasAbertos.reduce((a, b) => b.forca < a.forca ? b : a) : null;
   const situacaoTxt = { acima: 'acima do esperado', dentro: 'dentro do esperado', abaixo: 'abaixo do esperado' };
   const situacaoCor = { acima: 'text-emerald-600', dentro: 'text-slate-500', abaixo: 'text-red-600' };
   const anos = anos_disponiveis && anos_disponiveis.length ? anos_disponiveis : [anoAtual];
   const idxAno = anos.indexOf(ano);
 
   function anoAnterior() {
-    if (idxAno < anos.length - 1) setAno(anos[idxAno + 1]);
+    if (idxAno < anos.length - 1) setAnoSel(anos[idxAno + 1]);
   }
   function proxAno() {
-    if (idxAno > 0) setAno(anos[idxAno - 1]);
+    if (idxAno > 0) setAnoSel(anos[idxAno - 1]);
   }
 
   const TendIcon = tendencia === 'subindo' ? TrendingUp : tendencia === 'descendo' ? TrendingDown : Minus;
@@ -168,7 +187,17 @@ export default function GraficoOSPorMes() {
         </div>
 
         {/* Seletor de ano */}
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
+          {/* Mês da loja (22 a 21) ou mês do calendário */}
+          <div className="flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-[11px] font-semibold">
+            {[['ciclo', 'Mês da loja (22→21)', 'Do dia 22 ao dia 21, o dia do aluguel. Leva o nome do mês em que termina.'],
+              ['calendario', 'Calendário', 'Do dia 1º ao último dia do mês.']].map(([v, rot, dica]) => (
+              <button key={v} onClick={() => trocarModo(v)} title={dica}
+                className={`px-2 py-1 rounded-md whitespace-nowrap transition-colors ${modo === v ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}>
+                {rot}
+              </button>
+            ))}
+          </div>
           <button
             onClick={anoAnterior}
             disabled={idxAno >= anos.length - 1}
@@ -194,7 +223,7 @@ export default function GraficoOSPorMes() {
           </button>
           {ano !== anoAtual && (
             <button
-              onClick={() => setAno(anoAtual)}
+              onClick={() => setAnoSel(null)}
               className="p-1.5 rounded-lg border border-indigo-200 bg-indigo-50 text-indigo-600 hover:bg-indigo-100 transition-colors"
               title="Voltar ao ano atual"
             >
@@ -245,7 +274,7 @@ export default function GraficoOSPorMes() {
                 {esperadoR != null ? <>~{esperadoR} <span className="text-xs font-semibold text-slate-500">OS</span></> : '—'}
               </p>
               <p className="text-[10px] text-slate-500">
-                {prev.faixa ? `normalmente entre ${prev.faixa.min} e ${prev.faixa.max}` : 'sem histórico ainda'}
+                {prev.faixa ? `normalmente entre ${prev.faixa.min} e ${prev.faixa.max} · ~${num(prev.por_dia_util)}/dia` : 'sem histórico ainda'}
                 {prev.tendencia && prev.tendencia.direcao !== 'estavel' && (
                   <span className={prev.tendencia.direcao === 'subindo' ? 'text-emerald-600 font-semibold' : 'text-red-600 font-semibold'}>
                     {' '}· {prev.tendencia.direcao === 'subindo' ? '↗' : '↘'} {Math.abs(prev.tendencia.perc).toFixed(0)}%
@@ -256,7 +285,10 @@ export default function GraficoOSPorMes() {
 
             {/* Este mês: quanto já entrou e onde deve fechar */}
             <div className="bg-gradient-to-br from-emerald-50 to-teal-50 border border-emerald-200 rounded-lg px-3 py-2"
-              title={ma ? `Dia ${ma.dia} de ${ma.dias_no_mes}: ${ma.ate_agora} OS até agora. A previsão junta o ritmo deste mês com o histórico.` : ''}>
+              title={ma ? `${ma.inicio} a ${ma.fim}: ${ma.ate_agora} OS até agora. ` +
+                `Faltam ${ma.dias_abertos_restantes} dia(s) de loja aberta` + (ma.sabados_restantes ? ` (${ma.sabados_restantes} sábado(s), meio expediente)` : '') +
+                (ma.feriados.length ? `. Feriados: ${ma.feriados.map(f => `${f.data} ${f.nome}${f.meio ? ' (meio dia)' : ''}`).join(', ')}` : '') +
+                `. Deve fechar entre ${ma.min} e ${ma.max} (80% de chance).` : ''}>
               <p className="text-[10px] uppercase tracking-wider text-emerald-700 font-semibold flex items-center gap-1">
                 <Activity size={10} /> Este mês ({ma?.nome.split('/')[0]})
               </p>
@@ -265,7 +297,13 @@ export default function GraficoOSPorMes() {
               </p>
               <p className="text-[10px] text-slate-500">
                 deve fechar com <strong className="text-slate-700">~{projecao}</strong>
+                {ma && ma.max > ma.min && <span> ({ma.min} a {ma.max})</span>}
                 {ma?.situacao && <span className={`font-semibold ${situacaoCor[ma.situacao]}`}> · {situacaoTxt[ma.situacao]}</span>}
+              </p>
+              <p className="text-[10px] text-slate-500">
+                {ma && (ma.dias_abertos_restantes > 0
+                  ? <>faltam <strong className="text-slate-700">{ma.dias_abertos_restantes}</strong> dia{ma.dias_abertos_restantes > 1 ? 's' : ''} de loja até {ma.fim}{ma.feriados.some(f => !f.meio) ? ' (com feriado)' : ''}</>
+                  : `mês fechou em ${ma.fim}`)}
                 {ma?.ano_passado != null && <span> · {ma.ano_passado} no ano passado</span>}
               </p>
             </div>
@@ -288,6 +326,27 @@ export default function GraficoOSPorMes() {
           </>
         )}
       </div>
+
+      {/* Faixa de inteligência: o que o modelo aprendeu */}
+      {prev && prox && (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 mb-4 px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 text-[11px] text-slate-600" title={explicacaoPrev}>
+          <span className="flex items-center gap-1 font-semibold text-indigo-700"><Sparkles size={12} /> Previsão inteligente</span>
+          <span className="flex items-center gap-1">
+            <CalendarClock size={12} className="text-slate-400" />
+            Próximo mês ({prox.nome.split('/')[0]}, {prox.inicio}–{prox.fim}): <strong className="text-slate-800">~{Math.round(prox.previsao)} OS</strong>
+            <span className="text-slate-400">({prox.min} a {prox.max}{prox.feriados.some(f => !f.meio) ? `, ${prox.feriados.filter(f => !f.meio).length} feriado${prox.feriados.filter(f => !f.meio).length > 1 ? 's' : ''}` : ''})</span>
+          </span>
+          {maisForte && maisFraco && maisForte.dia !== maisFraco.dia && (
+            <span>Dia mais forte: <strong className="text-slate-800">{maisForte.dia}</strong> · mais fraco: <strong className="text-slate-800">{maisFraco.dia}</strong></span>
+          )}
+          {prev.acerto && (
+            <span title={prev.acerto.testes.map(t => `${t.nome}: previu ${t.previsto}, foram ${t.real}`).join(' · ')}>
+              Acerto: erro médio de <strong className="text-slate-800">±{num(prev.acerto.erro_medio, 0)} OS</strong>
+              <span className="text-slate-400"> ({prev.acerto.meses} {prev.acerto.meses > 1 ? 'meses testados' : 'mês testado'})</span>
+            </span>
+          )}
+        </div>
+      )}
 
       {/* Gráfico SVG */}
       <div className="relative">
@@ -407,7 +466,7 @@ export default function GraficoOSPorMes() {
                 {/* Ícone de troféu em cima do mês campeão — acima do número (que ocupa até y-15),
                     círculo de y-39 a y-19; limitado a 2 para não sair do topo do SVG */}
                 {ehCampeao && (
-                  <g transform={`translate(${x + barW / 2 - 8}, ${Math.max(y - 37, 2)})`}>
+                  <g transform={`translate(${x + barW / 2 - 8}, ${Math.max((ehMesAtual && ma && projecao > ma.ate_agora ? Math.min(y, pad.top + yEscala(projecao) - 14) : y) - 37, 2)})`}>
                     <circle cx="8" cy="8" r="10" fill="#f59e0b" />
                     <text x="8" y="12" textAnchor="middle" fontSize="13">🏆</text>
                   </g>
@@ -464,6 +523,20 @@ export default function GraficoOSPorMes() {
             );
           })()}
 
+          {/* Faixa provável do mês atual (80% de chance): linha vertical com tracinhos */}
+          {ma && mesAtualIdx >= 0 && ma.max > ma.min && ma.max > ma.ate_agora && (() => {
+            const cx = pad.left + mesAtualIdx * colW + colW / 2 + barW / 2 + 5;
+            const yMin = pad.top + yEscala(Math.max(ma.min, ma.ate_agora));
+            const yMax = pad.top + yEscala(ma.max);
+            return (
+              <g pointerEvents="none" stroke="#059669" strokeWidth="1.2" strokeOpacity="0.7">
+                <line x1={cx} x2={cx} y1={yMin} y2={yMax} />
+                <line x1={cx - 3} x2={cx + 3} y1={yMin} y2={yMin} />
+                <line x1={cx - 3} x2={cx + 3} y1={yMax} y2={yMax} />
+              </g>
+            );
+          })()}
+
           {/* Linha de tendência */}
           {total_ano > 0 && (
             <polyline
@@ -509,6 +582,7 @@ export default function GraficoOSPorMes() {
             }}
           >
             <p className="font-bold text-sm">{barras[hover].nome} / {ano}</p>
+            {modo === 'ciclo' && <p className="text-slate-400 text-[11px]">{barras[hover].inicio} a {barras[hover].fim}</p>}
             <p className="text-indigo-300">{barras[hover].total} OS totais</p>
             {barras[hover].finalizadas > 0 && (
               <p className="text-emerald-300">{barras[hover].finalizadas} finalizadas</p>
@@ -517,7 +591,7 @@ export default function GraficoOSPorMes() {
               <p className="text-amber-300">{barras[hover].abertas} em aberto</p>
             )}
             {hover === mesAtualIdx && ma && (
-              <p className="text-emerald-300">deve fechar com ~{projecao}</p>
+              <p className="text-emerald-300">deve fechar com ~{projecao}{ma.max > ma.min ? ` (${ma.min} a ${ma.max})` : ''}</p>
             )}
             {barras[hover].faturamento > 0 && (
               <p className="text-slate-300 mt-1 pt-1 border-t border-slate-700">
@@ -547,7 +621,7 @@ export default function GraficoOSPorMes() {
         {ma && (
           <div className="flex items-center gap-1.5">
             <span className="inline-block w-3 h-3 rounded border-2 border-dashed border-emerald-500 bg-emerald-50" />
-            <span>Previsão do mês</span>
+            <span>Previsão do mês (com faixa provável)</span>
           </div>
         )}
         {prev?.esperado != null && (
@@ -563,8 +637,10 @@ export default function GraficoOSPorMes() {
 
       {/* Aviso de reset automático */}
       <div className="mt-3 text-[11px] text-slate-400 italic text-center">
-        Os dados reiniciam automaticamente no dia 1º de janeiro de cada ano.
-        Use as setas para consultar anos anteriores.
+        {modo === 'ciclo'
+          ? 'Mês da loja: do dia 22 ao dia 21. O ano novo começa em 22 de dezembro.'
+          : 'Os dados reiniciam automaticamente no dia 1º de janeiro de cada ano.'}
+        {' '}Use as setas para consultar anos anteriores.
       </div>
 
       </>

@@ -3,6 +3,7 @@ import { Router, multer, path, fs, __dirname } from '../roteador.js';
 import { autenticar, apenasAdmin } from '../middleware.js';
 import { exigirPermissao } from '../middleware.js';
 import { lerContas } from './lembretes-contas.js';
+import { calcularPrevisao, periodoDe, limitesPeriodo, sqlPeriodo } from '../previsao.js';
 
 const router = Router();
 router.use(autenticar);
@@ -200,35 +201,24 @@ router.get('/caixa-mes', apenasAdmin, (req, res) => {
 });
 
 // ─── Previsão de entrada de OS ───────────────────────────────────────────────
-// Responde "quantas OS posso esperar por mês?" com base no ritmo RECENTE da loja.
-//  • Início do registro contínuo: o 1º mês do trecho atual sem meses vazios (ex.: a loja
-//    usou o sistema em abr/mai, parou e voltou em out). É detectado uma vez e fica salvo:
-//    daí em diante um mês com 0 OS é real e CONTA na previsão.
-//  • Esperado por mês: média dos últimos meses FECHADOS (até 6), com peso maior para os
-//    mais recentes. Se ainda há menos de 3 meses fechados contínuos, completa com meses
-//    antigos que tiveram OS e marca a previsão como "aprendendo".
-//  • Mês atual: OS já abertas + o que falta do mês no ritmo esperado (mistura do ritmo
-//    real do mês com o histórico, pesando mais o real conforme o mês avança).
+// O modelo fica em ../previsao.js. Aqui só lemos as OS por dia e o início do uso contínuo:
+// o 1º mês do trecho atual sem meses vazios (ex.: a loja usou o sistema em abr/mai, parou
+// e voltou em out). É detectado uma vez e fica salvo: daí em diante um dia sem OS é real e conta.
 const chaveMes = (a, m) => `${a}-${String(m).padStart(2, '0')}`;
 function mesAnterior(chave, n = 1) {
   const [a, m] = chave.split('-').map(Number);
   const d = new Date(a, m - 1 - n, 1);
   return chaveMes(d.getFullYear(), d.getMonth() + 1);
 }
-function nomeMesCurto(chave) {
-  const nomes = ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
-  const [a, m] = chave.split('-').map(Number);
-  return `${nomes[m - 1]}/${String(a).slice(2)}`;
-}
 
-function previsaoOS(agora = new Date()) {
-  const contagem = {};
-  db.prepare(`SELECT strftime('%Y-%m', data_entrada, 'localtime') AS mes, COUNT(*) AS n
-              FROM ordens_servico WHERE data_entrada IS NOT NULL GROUP BY mes`).all()
-    .forEach(r => { contagem[r.mes] = r.n; });
-  const qtd = k => contagem[k] || 0;
+function previsaoOS(modo = 'ciclo', agora = new Date()) {
+  const porDia = {}, porMes = {};
+  db.prepare(`SELECT date(data_entrada, 'localtime') AS dia, COUNT(*) AS n
+              FROM ordens_servico WHERE data_entrada IS NOT NULL GROUP BY dia`).all()
+    .forEach(r => { porDia[r.dia] = r.n; const k = r.dia.slice(0, 7); porMes[k] = (porMes[k] || 0) + r.n; });
+  const qtd = k => porMes[k] || 0;
   const mesAtual = chaveMes(agora.getFullYear(), agora.getMonth() + 1);
-  const comOS = Object.keys(contagem).filter(k => qtd(k) > 0 && k <= mesAtual).sort();
+  const comOS = Object.keys(porMes).filter(k => k <= mesAtual).sort();
   if (comOS.length === 0) return null;
 
   // Início do registro contínuo (detectado uma vez, depois fica fixo)
@@ -240,115 +230,61 @@ function previsaoOS(agora = new Date()) {
     inicio = qtd(k) > 0 ? k : comOS[comOS.length - 1];
     db.prepare("INSERT OR REPLACE INTO configuracoes (chave, valor) VALUES ('inicio_registro_continuo', ?)").run(JSON.stringify(inicio));
   }
-
-  // Meses fechados do período contínuo (zeros contam), do mais recente para o mais antigo
-  const fechados = [];
-  for (let k = mesAnterior(mesAtual); k >= inicio && fechados.length < 6; k = mesAnterior(k)) fechados.push(k);
-  const mesesContinuos = fechados.length;
-  // Pouco histórico: completa com meses antigos que tiveram OS
-  const base = [...fechados];
-  for (let i = comOS.length - 1; i >= 0 && base.length < 3; i--) {
-    if (comOS[i] < inicio) base.push(comOS[i]);
-  }
-
-  let esperado = null, faixa = null;
-  if (base.length > 0) {
-    // Peso por recência: o mês mais recente vale mais
-    let soma = 0, pesos = 0;
-    base.forEach((k, i) => { const p = base.length - i; soma += qtd(k) * p; pesos += p; });
-    esperado = soma / pesos;
-    // Faixa "normal": com 5+ meses ignora o melhor e o pior (um mês atípico não estica a faixa)
-    let valores = base.map(qtd).sort((a, b) => a - b);
-    if (valores.length >= 5) valores = valores.slice(1, -1);
-    faixa = { min: valores[0], max: valores[valores.length - 1] };
-  }
-
-  // Tendência: últimos 3 meses fechados x os 3 anteriores (só com 6 meses contínuos)
-  let tendencia = null;
-  if (fechados.length >= 6) {
-    const rec = fechados.slice(0, 3).reduce((s, k) => s + qtd(k), 0) / 3;
-    const ant = fechados.slice(3, 6).reduce((s, k) => s + qtd(k), 0) / 3;
-    const perc = ant > 0 ? ((rec - ant) / ant) * 100 : (rec > 0 ? 100 : 0);
-    tendencia = { perc, direcao: perc > 10 ? 'subindo' : perc < -10 ? 'descendo' : 'estavel' };
-  }
-
-  // Projeção do mês atual
-  const diasNoMes = new Date(agora.getFullYear(), agora.getMonth() + 1, 0).getDate();
-  const decorrido = Math.min(1, Math.max(0.03, (agora.getDate() - 1 + agora.getHours() / 24 + agora.getMinutes() / 1440) / diasNoMes));
-  const ateAgora = qtd(mesAtual);
-  const ritmoReal = ateAgora / decorrido;                         // OS/mês se continuar igual
-  const ritmo = esperado == null ? ritmoReal : decorrido * ritmoReal + (1 - decorrido) * esperado;
-  const projecao = ateAgora + (1 - decorrido) * ritmo;
-  let situacao = null;
-  if (esperado != null && esperado > 0) {
-    const esperadoAteAgora = esperado * decorrido;
-    situacao = ateAgora > esperadoAteAgora * 1.15 ? 'acima' : ateAgora < esperadoAteAgora * 0.85 ? 'abaixo' : 'dentro';
-  }
-
-  // Mesmo mês do ano passado (só se a loja já registrava nessa época)
-  const mesAnoPassado = mesAnterior(mesAtual, 12);
-  const anoPassado = (mesAnoPassado >= inicio || qtd(mesAnoPassado) > 0) ? qtd(mesAnoPassado) : null;
-
-  return {
-    inicio_registro: inicio,
-    inicio_registro_nome: nomeMesCurto(inicio),
-    esperado, faixa,
-    base: base.map(k => ({ mes: k, nome: nomeMesCurto(k), total: qtd(k) })),
-    meses_continuos: mesesContinuos,
-    confianca: mesesContinuos >= 6 ? 'boa' : mesesContinuos >= 3 ? 'razoavel' : 'aprendendo',
-    tendencia,
-    mes_atual: {
-      mes: mesAtual, nome: nomeMesCurto(mesAtual), ate_agora: ateAgora,
-      decorrido, dia: agora.getDate(), dias_no_mes: diasNoMes,
-      projecao, situacao,
-      ano_passado: anoPassado,
-    },
-  };
+  // Primeiro dia com OS a partir desse mês
+  const primeiroDia = Object.keys(porDia).filter(d => d >= `${inicio}-01`).sort()[0];
+  if (!primeiroDia) return null;
+  const [a, m, d] = primeiroDia.split('-').map(Number);
+  return calcularPrevisao(porDia, new Date(a, m - 1, d), modo, agora);
 }
 
-// ─── GET /api/relatorios/os-por-mes?ano=YYYY ─────────────────────────────────
-// data_entrada é gravada em UTC (CURRENT_TIMESTAMP) → 'localtime' evita que uma OS
-// aberta depois das 21h do último dia do mês caia no mês seguinte.
-// Retorna os 12 meses do ano (Jan-Dez) com contagem de OS, mês campeão e anos disponíveis.
-// Se o ano não for informado, usa o ano corrente (reset automático a cada ano).
+// ─── GET /api/relatorios/os-por-mes?ano=YYYY&modo=ciclo|calendario ───────────
+// modo "ciclo" (padrão): mês da loja, do dia 22 ao 21 — leva o nome do mês em que termina.
+// modo "calendario": do dia 1º ao último dia do mês.
+// data_entrada é gravada em UTC → 'localtime' evita que uma OS aberta à noite caia no dia seguinte.
+// Faturamento entra no período em que a OS foi paga (contagem de OS continua pela entrada).
 router.get('/os-por-mes', (req, res) => {
-  const anoAtual = new Date().getFullYear();
+  const modo = req.query.modo === 'calendario' ? 'calendario' : 'ciclo';
+  const atual = periodoDe(new Date(), modo);
+  const anoAtual = atual.ano;
   const ano = parseInt(req.query.ano) || anoAtual;
+  const perEntrada = sqlPeriodo(`datetime(data_entrada, 'localtime')`, modo);
+  const perPago = sqlPeriodo(sqDataRecebimento, modo);
 
-  // Contagem por mês e por status do ano inteiro
   const linhas = db.prepare(`
     SELECT
-      CAST(strftime('%m', data_entrada, 'localtime') AS INTEGER) AS mes,
+      CAST(substr(${perEntrada}, 6, 2) AS INTEGER) AS mes,
       COUNT(*) AS total,
       SUM(CASE WHEN status IN ('entregue','sem_reparo') THEN 1 ELSE 0 END) AS finalizadas,
       SUM(CASE WHEN status NOT IN ('finalizado','entregue','sem_reparo','cancelado') THEN 1 ELSE 0 END) AS abertas,
       SUM(CASE WHEN status = 'cancelado' THEN 1 ELSE 0 END) AS canceladas,
       0 AS faturamento
     FROM ordens_servico
-    WHERE strftime('%Y', data_entrada, 'localtime') = ?
+    WHERE data_entrada IS NOT NULL AND substr(${perEntrada}, 1, 4) = ?
     GROUP BY mes
   `).all(String(ano));
 
   const mapa = {};
   linhas.forEach(l => { mapa[l.mes] = l; });
 
-  // Faturamento entra no mês em que a OS foi paga (contagem de OS continua pelo mês de entrada)
   db.prepare(`
-    SELECT CAST(strftime('%m', ${sqDataRecebimento}) AS INTEGER) AS mes, SUM(os.valor_total) AS faturamento
+    SELECT CAST(substr(${perPago}, 6, 2) AS INTEGER) AS mes, SUM(os.valor_total) AS faturamento
     FROM ordens_servico os
-    WHERE os.status IN ('entregue','sem_reparo') AND strftime('%Y', ${sqDataRecebimento}) = ?
+    WHERE os.status IN ('entregue','sem_reparo') AND substr(${perPago}, 1, 4) = ?
     GROUP BY mes
   `).all(String(ano)).forEach(f => {
     mapa[f.mes] = { ...(mapa[f.mes] || { total: 0, finalizadas: 0, abertas: 0, canceladas: 0 }), faturamento: f.faturamento };
   });
 
   const nomes = ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
+  const dm = dt => `${String(dt.getDate()).padStart(2, '0')}/${String(dt.getMonth() + 1).padStart(2, '0')}`;
   const meses = [];
   for (let m = 1; m <= 12; m++) {
     const row = mapa[m] || { total: 0, finalizadas: 0, abertas: 0, canceladas: 0, faturamento: 0 };
+    const [ini, fim] = limitesPeriodo(ano, m, modo);
     meses.push({
       mes: m,
       nome: nomes[m - 1],
+      inicio: dm(ini), fim: dm(fim),
       total: row.total || 0,
       finalizadas: row.finalizadas || 0,
       abertas: row.abertas || 0,
@@ -363,34 +299,31 @@ router.get('/os-por-mes', (req, res) => {
     if (m.total > 0 && (!campeao || m.total > campeao.total)) campeao = m;
   }
 
-  // Total do ano e média mensal
+  // Total do ano e média mensal (só meses com OS: meses sem uso do sistema não puxam a média)
   const total_ano = meses.reduce((s, m) => s + m.total, 0);
-  // Média só dos meses com OS registrada: meses sem uso do sistema (e os que ainda
-  // não chegaram) não entram como zero e não puxam a média para baixo.
   const mesesComOS = meses.filter(m => m.total > 0).length;
   const media = mesesComOS > 0 ? total_ano / mesesComOS : 0;
 
   // Mês mais fraco: só meses já fechados e com OS (mês corrente ainda pode crescer)
-  const hojeD = new Date();
-  const fechado = m => ano < anoAtual || (ano === anoAtual && m.mes < hojeD.getMonth() + 1);
+  const fechado = m => ano < anoAtual || (ano === anoAtual && m.mes < atual.mes);
   let mais_fraco = null;
   for (const m of meses) {
     if (m.total > 0 && fechado(m) && (!mais_fraco || m.total < mais_fraco.total)) mais_fraco = m;
   }
 
   // Anos disponíveis (para o seletor)
-  const anosRows = db.prepare(`
-    SELECT DISTINCT CAST(strftime('%Y', data_entrada, 'localtime') AS INTEGER) AS ano
-    FROM ordens_servico
-    WHERE data_entrada IS NOT NULL
-    ORDER BY ano DESC
-  `).all();
-  const anos_disponiveis = anosRows.map(r => r.ano);
+  const anos_disponiveis = db.prepare(`
+    SELECT DISTINCT CAST(substr(${perEntrada}, 1, 4) AS INTEGER) AS ano
+    FROM ordens_servico WHERE data_entrada IS NOT NULL ORDER BY ano DESC
+  `).all().map(r => r.ano);
   if (!anos_disponiveis.includes(anoAtual)) anos_disponiveis.unshift(anoAtual);
+  anos_disponiveis.sort((x, y) => y - x);
 
   res.json({
+    modo,
     ano,
     ano_atual: anoAtual,
+    mes_atual: atual.mes,
     meses,
     campeao,
     total_ano,
@@ -398,7 +331,7 @@ router.get('/os-por-mes', (req, res) => {
     mais_fraco,
     anos_disponiveis,
     // Previsão vale sempre para "agora" (a tela mostra só no ano atual)
-    previsao: (() => { try { return previsaoOS(); } catch (e) { console.error('[Previsão OS]', e.message); return null; } })(),
+    previsao: (() => { try { return previsaoOS(modo); } catch (e) { console.error('[Previsão OS]', e.message); return null; } })(),
   });
 });
 
