@@ -9,6 +9,7 @@ import { usePermissoes } from '../context/PermissoesContext';
 import { useAuth } from '../context/AuthContext';
 import { useEmpresa } from '../context/EmpresaContext';
 import { normalizar } from '../utils/texto';
+import { periodoDe, limitesPeriodo } from '../servidor/previsao.js';
 import { baixarCSV } from '../utils/csv';
 import { SITUACAO, ORIGEM, APLICA_SOBRE, RESTRICAO, enviarWhatsApp, copiarTexto } from '../utils/cupons';
 import CodigoBarras, { svgCodigoBarras } from '../components/CodigoBarras';
@@ -749,11 +750,15 @@ function AbaAutomacoes() {
 // ─── Aba: desempenho (admin) ─────────────────────────────────────────────────
 function AbaDesempenho() {
   const hoje = new Date();
+  // "Este mês" e "Este ano" seguem o mês da loja (22 a 21): o ano da loja começa em 22/12
+  const atual = periodoDe(hoje, 'ciclo');
+  const inicioMesLoja = isoLocal(limitesPeriodo(atual.ano, atual.mes, 'ciclo')[0]);
+  const inicioAnoLoja = isoLocal(limitesPeriodo(atual.ano, 1, 'ciclo')[0]);
   const PERIODOS = {
-    mes:   ['Este mês', isoLocal(new Date(hoje.getFullYear(), hoje.getMonth(), 1)), isoLocal(hoje)],
+    mes:   ['Este mês (22→21)', inicioMesLoja, isoLocal(hoje)],
     d30:   ['Últimos 30 dias', isoLocal(new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate() - 29)), isoLocal(hoje)],
     d90:   ['Últimos 90 dias', isoLocal(new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate() - 89)), isoLocal(hoje)],
-    ano:   ['Este ano', `${hoje.getFullYear()}-01-01`, isoLocal(hoje)],
+    ano:   ['Este ano', inicioAnoLoja, isoLocal(hoje)],
     tudo:  ['Tudo', '', ''],
   };
   const [periodo, setPeriodo] = useState('mes');
