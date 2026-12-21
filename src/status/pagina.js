@@ -228,6 +228,26 @@ async function carregar(primeira) {
   }
 }
 
+// Página guardada no navegador (o GitHub Pages deixa até 10 min): se o site já tem versão nova,
+// renova a cópia do navegador e recarrega uma vez, para o cliente ver as novidades na hora.
+/* global __VERSAO__ */
+const VERSAO_PAGINA = typeof __VERSAO__ !== 'undefined' ? __VERSAO__ : 'dev';
+async function conferirVersao() {
+  if (VERSAO_PAGINA === 'dev') return;
+  try {
+    const r = await fetch(`versao.json?t=${Date.now()}`, { cache: 'no-store' });
+    const { versao } = await r.json();
+    if (!versao || versao === VERSAO_PAGINA) return;
+    const chave = 'status-recarregado:' + versao;
+    if (sessionStorage.getItem(chave)) return;          // já tentou nesta aba: não fica em laço
+    sessionStorage.setItem(chave, '1');
+    await fetch(location.pathname, { cache: 'reload' });  // troca a cópia antiga guardada no navegador
+    location.reload();
+  } catch { /* sem internet ou bloqueado: segue com a página que abriu */ }
+}
+conferirVersao();
+setInterval(() => { if (document.visibilityState === 'visible') conferirVersao(); }, 600000);
+
 carregar(true).then(ok => {
   // Atualiza sozinho a cada 2 minutos enquanto a página estiver aberta
   if (ok) setInterval(() => { if (document.visibilityState === 'visible') carregar(false); }, 120000);
