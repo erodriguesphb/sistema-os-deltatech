@@ -1,6 +1,6 @@
 import { useEffect, useState, useRef } from 'react';
 import { useNavigate, useSearchParams, Link } from 'react-router-dom';
-import { ArrowLeft, Search, Camera, ImagePlus, X, ChevronLeft, ChevronRight, Plus, Check } from 'lucide-react';
+import { ArrowLeft, Search, Camera, ImagePlus, X, ChevronLeft, ChevronRight, Plus, Check, ShieldCheck } from 'lucide-react';
 import api from '../utils/api';
 import { Field, SelectField } from '../components/FormField';
 
@@ -46,7 +46,7 @@ export default function NovaOS() {
   const inputFotoRef = useRef();
 
   const [form, setForm] = useState({
-    cliente_id: '', equipamento_id: '', criado_por_id: '',
+    cliente_id: '', equipamento_id: '', criado_por_id: '', retorno_de: '',
     problema_descrito: '', data_previsao: '', observacoes: '',
     equip_tipo: 'Notebook', equip_marca: '', equip_modelo: '', equip_serie: '',
     equip_imei: '', equip_cor: '', equip_senha: '', equip_acessorios: '',
@@ -55,6 +55,23 @@ export default function NovaOS() {
   });
 
   function upd(name) { return e => setForm(f => ({ ...f, [name]: e.target.value })); }
+
+  // Retorno em garantia: OS do cliente que ainda estão na garantia (entregues há até 90 dias)
+  const [garantias, setGarantias] = useState([]);
+  useEffect(() => {
+    setForm(f => ({ ...f, retorno_de: '' }));
+    if (!form.cliente_id) { setGarantias([]); return; }
+    api.get(`/ordens/garantias-ativas?cliente_id=${form.cliente_id}`).then(r => setGarantias(r.data || [])).catch(() => setGarantias([]));
+  }, [form.cliente_id]);
+  function escolherRetorno(g) {
+    setForm(f => ({ ...f, retorno_de: g.id, equipamento_id: g.equipamento_id || f.equipamento_id }));
+    if (g.equipamento_id) {
+      const label = [g.equip_tipo, g.equip_marca, g.equip_modelo].filter(Boolean).join(' ');
+      setEquipamentos(l => (l.some(e => String(e.id) === String(g.equipamento_id)) ? l : [...l, { id: g.equipamento_id, label }]));
+      setNovoEquip(false);
+    }
+  }
+  const dataBR = iso => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : '');
 
   useEffect(() => {
     const cid = searchParams.get('cliente_id');
@@ -217,6 +234,28 @@ export default function NovaOS() {
         {clienteSelecionado && (
           <div className="card space-y-4">
             <h2 className="font-semibold text-slate-700">2. Equipamento</h2>
+            {garantias.length > 0 && (
+              <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 space-y-2">
+                <p className="text-sm font-semibold text-amber-900 flex items-center gap-1.5"><ShieldCheck size={15}/> Este cliente tem aparelho na garantia</p>
+                <p className="text-xs text-amber-800">Se o aparelho voltou por causa do serviço feito, marque a OS original. As duas ficam ligadas e entram no indicador de retorno em garantia.</p>
+                {garantias.map(g => (
+                  <label key={g.id} className="flex items-start gap-2 text-sm cursor-pointer">
+                    <input type="radio" name="retorno_de" className="mt-1" checked={String(form.retorno_de) === String(g.id)} onChange={() => escolherRetorno(g)}/>
+                    <span>
+                      É retorno da <b className="font-mono">{g.numero}</b>
+                      {[g.equip_tipo, g.equip_marca, g.equip_modelo].filter(Boolean).length > 0 && ` · ${[g.equip_tipo, g.equip_marca, g.equip_modelo].filter(Boolean).join(' ')}`}
+                      {` · saiu em ${dataBR(g.saida)} · faltam ${g.dias_restantes} dia${g.dias_restantes === 1 ? '' : 's'} de garantia`}
+                      {g.tecnico_nome && ` · técnico ${g.tecnico_nome}`}
+                      {g.solucao && <span className="block text-xs text-amber-700">Serviço feito: {g.solucao}</span>}
+                    </span>
+                  </label>
+                ))}
+                <label className="flex items-center gap-2 text-sm cursor-pointer">
+                  <input type="radio" name="retorno_de" checked={!form.retorno_de} onChange={() => setForm(f => ({ ...f, retorno_de: '' }))}/>
+                  Não é retorno em garantia (aparelho ou defeito diferente)
+                </label>
+              </div>
+            )}
             {equipamentos.length > 0 && (
               <div className="flex gap-3">
                 <button type="button" onClick={() => setNovoEquip(false)}

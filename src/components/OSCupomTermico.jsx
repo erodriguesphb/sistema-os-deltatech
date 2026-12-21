@@ -10,7 +10,9 @@
  * não como porta COM, então a Web Serial API não a enxerga. USB usa "Sistema".
  */
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { svgQR } from '../utils/qrcode';
+import { linkDaOS } from '../servidor/linkStatus';
 import CodigoBarras, { svgCodigoBarras } from './CodigoBarras';
 import { X, Bluetooth, Printer, Loader2, CheckCircle2, AlertCircle } from 'lucide-react';
 import { fmt, STATUS_LABELS, parseSQLiteDate } from '../utils/api';
@@ -268,6 +270,16 @@ function PreviewCupom({ os, itens, empresa = {}, bobina = '58' }) {
         </div>
       )}
 
+      {/* QR Code do link de acompanhamento */}
+      {os.link_acompanhamento && (
+        <div style={{ textAlign: 'center', margin: '2px 0 6px' }}>
+          <div style={{ fontWeight: 700 }}>ACOMPANHE SEU APARELHO</div>
+          <div style={{ display: 'flex', justifyContent: 'center', margin: '3px 0' }} dangerouslySetInnerHTML={{ __html: svgQR(os.link_acompanhamento, { tamanho: 112 }) }} />
+          <div style={{ fontSize: 10 }}>Aponte a câmera do celular</div>
+          <div style={{ borderTop: '2px solid #111', margin: '5px 0 0' }} />
+        </div>
+      )}
+
       {/* Rodapé */}
       <div style={{ textAlign: 'center', fontSize: 10, color: '#555' }}>Garantia: 90 dias (Art. 26 CDC)</div>
       <div style={{ textAlign: 'center', fontWeight: 700, marginTop: 4 }}>Obrigado!</div>
@@ -284,7 +296,16 @@ function PreviewCupom({ os, itens, empresa = {}, bobina = '58' }) {
 // ---------------------------------------------------------------------------
 // Modal principal
 // ---------------------------------------------------------------------------
-export default function OSCupomTermico({ os, itens, onClose, empresa = {} }) {
+export default function OSCupomTermico({ os: osOriginal, itens, onClose, empresa = {} }) {
+  // Link de acompanhamento (vira QR Code no cupom). Sem link (cancelada/expirada/sem chave), sai sem QR.
+  const [link, setLink] = useState(null);
+  useEffect(() => {
+    let vivo = true;
+    linkDaOS(osOriginal).then(i => { if (vivo) setLink(i?.url || null); }).catch(() => {});
+    return () => { vivo = false; };
+  }, [osOriginal]);
+  const os = link ? { ...osOriginal, link_acompanhamento: link } : osOriginal;
+
   const [status, setStatus]   = useState('idle');   // idle | connecting | printing | success | error
   const [mensagem, setMensagem] = useState('');
   const [bobina, setBobina]   = useState(carregarBobina);
@@ -468,6 +489,14 @@ ${os.cupom_fidelidade ? `
   <div style="margin:1mm 0">${svgCodigoBarras(os.cupom_fidelidade.codigo, { altura: 40, modulo: 1.6 })}</div>
   <div class="peq">Válido até ${esc(os.cupom_fidelidade.validade_br)}</div>
 </div>` : ''}
+
+${os.link_acompanhamento ? `
+<div class="center" style="margin:1mm 0 2mm">
+  <div style="font-weight:700">ACOMPANHE SEU APARELHO</div>
+  <div style="display:flex;justify-content:center;margin:1mm 0">${svgQR(os.link_acompanhamento, { tamanho: '30mm' })}</div>
+  <div class="peq">Aponte a câmera do celular</div>
+</div>
+<div class="divider-solid"></div>` : ''}
 
 <!-- Rodapé -->
 <div class="center peq">Garantia: 90 dias (Art. 26 CDC)</div>

@@ -4,7 +4,7 @@ import {
   BarChart2, Printer, Search, TrendingUp, DollarSign, CheckCircle,
   Clock, Lock, TrendingDown, Percent, Package, Wrench, Users,
   Calendar, Star, FileText, Wallet, CreditCard, Home, AlertTriangle,
-  LineChart, Activity, Laptop, Target, Download, MessageCircle
+  LineChart, Activity, Laptop, Target, Download, MessageCircle, Undo2
 } from 'lucide-react';
 import api, { fmt, STATUS_LABELS, STATUS_COLORS } from '../utils/api';
 import { useAuth } from '../context/AuthContext';
@@ -310,6 +310,56 @@ function AbaResumo({ dados, isAdmin, onMetaSalva }) {
               </div>
             )}
           </div>
+        </div>
+      )}
+
+      {/* Retornos em garantia — qualidade do reparo */}
+      {periodo?.retornos && (
+        <div className="card">
+          <div className="flex items-center justify-between gap-3 flex-wrap mb-3">
+            <h3 className="font-semibold text-slate-700 text-sm flex items-center gap-2">
+              <Undo2 size={15} className="text-rose-500"/> Retornos em garantia
+            </h3>
+            <span className="text-xs text-slate-400">Aparelhos que voltaram dentro dos 90 dias, pelo serviço feito</span>
+          </div>
+          <div className="grid grid-cols-3 gap-3 mb-3">
+            <div className="rounded-lg bg-rose-50 px-3 py-2">
+              <p className="text-[11px] text-rose-700 font-semibold uppercase">Retornos</p>
+              <p className="text-xl font-bold text-rose-800">{periodo.retornos.quantidade}</p>
+            </div>
+            <div className="rounded-lg bg-slate-50 px-3 py-2">
+              <p className="text-[11px] text-slate-500 font-semibold uppercase">Entregues no período</p>
+              <p className="text-xl font-bold text-slate-800">{periodo.retornos.entregues}</p>
+            </div>
+            <div className={`rounded-lg px-3 py-2 ${periodo.retornos.taxa == null ? 'bg-slate-50' : periodo.retornos.taxa <= 3 ? 'bg-emerald-50' : periodo.retornos.taxa <= 8 ? 'bg-amber-50' : 'bg-rose-50'}`}>
+              <p className="text-[11px] text-slate-500 font-semibold uppercase">Taxa de retorno</p>
+              <p className="text-xl font-bold text-slate-800">{periodo.retornos.taxa == null ? '—' : `${periodo.retornos.taxa.toFixed(1).replace('.', ',')}%`}</p>
+            </div>
+          </div>
+          {periodo.retornos.quantidade === 0 ? (
+            <p className="text-sm text-slate-400">Nenhum aparelho voltou em garantia no período. Glória a Deus!</p>
+          ) : (
+            <>
+              {periodo.retornos.por_tecnico.length > 0 && (
+                <p className="text-xs text-slate-500 mb-2">
+                  Por técnico do serviço original: {periodo.retornos.por_tecnico.map(t => `${t.tecnico} (${t.qtd})`).join(' · ')}
+                </p>
+              )}
+              <div className="divide-y divide-slate-100 border-t">
+                {periodo.retornos.lista.map(r => (
+                  <div key={r.id} className="py-2 text-sm flex items-center justify-between gap-3 flex-wrap">
+                    <span>
+                      <Link to={`/ordens/${r.id}`} className="font-mono text-blue-600 hover:underline">{r.numero}</Link>
+                      <span className="text-slate-400"> ← </span>
+                      <Link to={`/ordens/${r.origem_id}`} className="font-mono text-slate-600 hover:underline">{r.origem_numero}</Link>
+                      <span className="text-slate-500"> · {r.cliente_nome || '—'}{[r.equip_tipo, r.equip_marca, r.equip_modelo].filter(Boolean).length ? ` · ${[r.equip_tipo, r.equip_marca, r.equip_modelo].filter(Boolean).join(' ')}` : ''}</span>
+                    </span>
+                    <span className="text-xs text-slate-400">técnico {r.tecnico_origem}</span>
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
         </div>
       )}
 
