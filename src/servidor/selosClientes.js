@@ -46,7 +46,8 @@ function diaLocalDeSQLite(v) {
 function situacoesDasOS(clienteId) {
   const filtro = clienteId ? 'AND o.cliente_id = ?' : '';
   const ordens = db.prepare(`
-    SELECT o.id, o.numero, o.cliente_id, o.status, o.valor_total, o.data_pagamento_prometida
+    SELECT o.id, o.numero, o.cliente_id, o.status, o.valor_total, o.data_pagamento_prometida,
+           COALESCE((SELECT a.valor FROM os_analise_cobrada a WHERE a.ordem_id = o.id), 0) AS analise
       FROM ordens_servico o
      WHERE COALESCE(o.data_pagamento_prometida, '') <> '' AND o.status <> 'cancelado' ${filtro}
   `).all(...(clienteId ? [clienteId] : []));
@@ -66,12 +67,15 @@ function situacoesDasOS(clienteId) {
   const hoje = hojeLocal();
   return ordens.map(o => {
     const prometida = dia(o.data_pagamento_prometida);
-    // Pago = saiu de "aguardando pagamento" para outro status (o 1º status depois do último "aguardando")
+    // Pago = saiu de "aguardando pagamento" para Entregue (ou Sem reparo com análise cobrada).
+    // Voltar para "em andamento"/"finalizado" (retrabalho) ou Sem reparo sem cobrança NÃO é pagamento.
     const h = hist[o.id] || [];
     let pagoEm = null, pagoEmTs = null;
     const ultAguard = h.map(x => x.status).lastIndexOf('aguardando_pagamento');
+    const prox = ultAguard >= 0 ? h[ultAguard + 1] : null;
+    const proxPaga = prox && (prox.status === 'entregue' || (prox.status === 'sem_reparo' && o.analise > 0));
     if (o.status !== 'aguardando_pagamento') {
-      if (ultAguard >= 0 && h[ultAguard + 1]) { pagoEm = diaLocalDeSQLite(h[ultAguard + 1].inicio); pagoEmTs = String(h[ultAguard + 1].inicio); }
+      if (proxPaga) { pagoEm = diaLocalDeSQLite(prox.inicio); pagoEmTs = String(prox.inicio); }
       else if (['entregue', 'finalizado'].includes(o.status) && ultAguard < 0) pagoEm = null; // sem registro: não dá para saber
     }
     let lista = prazos[o.id] || [];

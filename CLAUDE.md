@@ -23,6 +23,8 @@ Sistema de ordens de serviço que roda **no navegador**, sem servidor:
 - Os dados ficam no repositório **privado** `erodriguesphb/sistema-os-dados`, trancados pela senha da loja.
 - Cada push para a `main` **publica o site na hora** no GitHub Pages (`.github/workflows/publicar.yml`). Peça "pode publicar" ao dono antes de cada push e depois confira com `gh run watch`.
 
+**Versão do sistema (regra do dono em 22/12/2026):** o menu mostra o selo **"Versão X.Y"** ao lado de "Versão Online" (`src/components/SeloVersao.jsx`). O número fica em `src/versaoSistema.js`. **Toda mudança publicada sobe a versão em 0.1** (7.0 → 7.1 → 7.2…). A revisão geral de erros de 22/12/2026 é a Versão 7.0.
+
 **Aviso de versão nova** (`src/components/AvisoVersaoNova.jsx`):
 - Cada build grava `versao.json` no site (`vite.config.js`, constante `__VERSAO__`).
 - Os aparelhos com o sistema aberto conferem esse arquivo a cada 1 minuto, ao voltar para a aba e quando a internet volta. Se a versão mudou, aparece o aviso "Nova versão do sistema disponível".
@@ -135,6 +137,24 @@ Na mesma data, o modelo mostrava cerca de 1,0 OS por dia de semana, esperado de 
     - Use a condição `RETORNO` de `rotas/relatorios.js` em qualquer contagem nova de OS.
   - Só aceita ligar a uma OS do mesmo cliente que estava na garantia no dia da entrada.
   - Foi feita como tabela nova (e não coluna nova) para não quebrar a sincronização com aparelhos ainda na versão antiga.
+
+## Revisão geral de erros (Versão 7.0, 22/12/2026)
+
+Regras novas que valem daqui em diante:
+- **Estoque** (`ordens.js`, `moverEstoque` / `estoqueAoMudarStatus`): a peça sai do estoque enquanto a OS a usa. **Cancelado e Sem reparo devolvem as peças**; Reabrir tira de novo. O estoque pode ficar **negativo** (mostra falta de peça), em vez de travar em zero e inventar peça.
+- **Cupom** usado numa OS que termina **Sem reparo** volta a valer (como no cancelamento). "Concluídas" no Desempenho dos cupons = só Entregue.
+- **Relatórios:** "Total de OS", "Retornos" e "Taxa de conclusão" contam pela **data de entrada** (igual ao gráfico). O dinheiro e "Pagas" contam pela data do pagamento. "Pagas" = recebeu dinheiro (valor > 0). O Excel mostra "Desconto (com cupom)".
+- **Selo de pagador:** só conta como pago quando sai de "Aguardando pagamento" para Entregue (ou Sem reparo com análise cobrada). Voltar para "Em andamento" não é pagamento.
+- **Sincronização:** um aparelho em versão antiga não apaga mais as tabelas que ele não conhece (`juntar` em `sincronizar.js`). Tabelas com uma linha por OS (`os_analise_cobrada`, `os_retornos_garantia`, `cupom_usos`) ficam só com a mais recente se dois aparelhos gravarem juntos.
+- **Data de saída** digitada é gravada em UTC, e `garantia.js` lê os dois formatos (com e sem "Z").
+- **Usuários:** e-mail sem diferença de maiúsculas, e o sistema não deixa ficar sem administrador ativo.
+- **Produtos:** editar o produto só troca o estoque se o número foi mudado no formulário.
+- **Impressão A4 e Recibo:** textos escapados (`src/utils/escaparHtml.js`). Valores em dinheiro digitados usam `lerNumeroBR` (`src/utils/numeroBR.js`).
+- **Nova OS:** falha nas fotos não cria OS repetida; máximo de 3 fotos; "Equipamento existente" volta a listar os aparelhos do cliente.
+- **Página do cliente:** nos primeiros 10 minutos, se a OS ainda não foi publicada, mostra "Preparando o acompanhamento…" e continua tentando.
+- **Trocar o cliente da OS:** o aparelho vai junto para o novo cliente (ou é copiado, se tiver outras OS) e a ligação de garantia sai.
+
+Ficou de fora, por ser de arquitetura: as permissões valem só dentro do navegador. Quem sabe usar as ferramentas do navegador num aparelho conectado consegue se passar por administrador. Para a loja, isso só importa se alguém da equipe não for de confiança.
 
 ## Pendências
 

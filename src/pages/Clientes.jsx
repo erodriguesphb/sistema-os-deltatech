@@ -187,7 +187,7 @@ export default function Clientes() {
   }
 
   function load() {
-    api.get(`/clientes${busca ? `?busca=${busca}` : ''}`)
+    api.get(`/clientes${busca ? `?busca=${encodeURIComponent(busca)}` : ''}`)
       .then(r => setClientes(r.data));
   }
 
