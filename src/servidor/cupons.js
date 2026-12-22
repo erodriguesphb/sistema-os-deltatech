@@ -325,8 +325,8 @@ function aoMudarStatus(osId, anterior, novo, usuarioId) {
   const os = db.prepare('SELECT id, cliente_id, cupom_id FROM ordens_servico WHERE id = ?').get(osId);
   if (!os) return;
 
-  // Cancelou ou voltou para orçamento → devolve o uso do cupom
-  if (['cancelado', 'orcamento'].includes(novo) && os.cupom_id) removerDaOS(osId);
+  // Cancelou, voltou para orçamento ou terminou sem reparo (nada cobrado) → devolve o uso do cupom
+  if (['cancelado', 'orcamento', 'sem_reparo'].includes(novo) && os.cupom_id) removerDaOS(osId);
 
   if (novo !== 'entregue' || !os.cliente_id) return;
   const cfg = lerConfig();

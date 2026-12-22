@@ -1,3 +1,4 @@
+import { escaparTextos } from '../utils/escaparHtml';
 import { fmt, STATUS_LABELS } from '../utils/api';
 import { svgQR } from '../utils/qrcode';
 import { linkDaOS } from '../servidor/linkStatus';
@@ -11,6 +12,8 @@ import { linkDaOS } from '../servidor/linkStatus';
 export async function imprimirOS(os, itens, empresa = {}) {
   // Link de acompanhamento → QR Code no cabeçalho (sem link, a folha sai sem QR)
   const link = await linkDaOS(os).then(i => i?.url || null).catch(() => null);
+  // Textos digitados escapados (nome, problema, itens…): "<" não some e nada vira código na folha
+  os = escaparTextos(os); empresa = escaparTextos(empresa || {}); itens = (itens || []).map(escaparTextos);
 
   // Logo: usa base64 da empresa → /logo.png (se empresa não tiver logo)
   const logoSrc = empresa?.logo || new URL('logo.png', document.baseURI).href;

@@ -2,6 +2,7 @@
 // Muda de cor e texto se estiver sem internet, com erro ou sem conexão com o GitHub.
 import { useEffect, useState } from 'react';
 import { aoMudarEstado } from '../servidor/sincronizar';
+import { VERSAO_SISTEMA } from '../versaoSistema';
 
 const ESTADOS = {
   ok:            { texto: 'Versão Online',        cor: '#059669', pulsa: true  },
@@ -17,6 +18,7 @@ export default function SeloVersao() {
   const e = ESTADOS[situacao] || ESTADOS.desligado;
 
   return (
+    <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
     <div
       style={{
         display: 'inline-flex', alignItems: 'center', gap: 6,
@@ -36,6 +38,12 @@ export default function SeloVersao() {
         @keyframes selo-pulso { 0%,100% { box-shadow: 0 0 0 0 rgba(5,150,105,.55) } 50% { box-shadow: 0 0 0 6px rgba(5,150,105,0) } }
         @keyframes selo-ponto { 0%,100% { opacity: 1 } 50% { opacity: .35 } }
       `}</style>
+    </div>
+    <span title="Versão do sistema" style={{
+      display: 'inline-flex', alignItems: 'center', background: '#1d4ed8', color: '#fff',
+      font: '700 10px system-ui, sans-serif', padding: '2px 8px', borderRadius: 999, opacity: 0.95,
+      boxShadow: '0 1px 3px rgba(0,0,0,.2)',
+    }}>Versão {VERSAO_SISTEMA}</span>
     </div>
   );
 }

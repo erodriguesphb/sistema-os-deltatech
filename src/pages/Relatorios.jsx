@@ -1186,7 +1186,7 @@ function exportarAba(aba, dados, isAdmin, inicio, fim) {
     $('Entrada', o => fmt.data(o.data_entrada)), $('Pago em', o => paga(o) ? dataBR(o.data_recebimento) : ''),
     // Dinheiro só nas OS pagas (Entregue, ou Sem reparo com análise cobrada): assim somar as colunas no Excel bate com o relatório.
     // OS ainda não pagas mostram o valor em "Previsto (não pago)"; cancelada e sem reparo ficam em branco.
-    valor('Forma de pagamento', o => paga(o) ? o.forma_pagamento : ''), valor('Desconto', o => paga(o) ? o.desconto || 0 : ''),
+    valor('Forma de pagamento', o => paga(o) ? o.forma_pagamento : ''), valor('Desconto (com cupom)', o => paga(o) ? (Number(o.desconto) || 0) + (Number(o.valor_cupom) || 0) : ''),
     valor('Total', o => paga(o) ? o.valor_total || 0 : ''), valor('Custo', o => paga(o) ? custoOS(o) : ''),
     valor('Lucro', o => paga(o) ? (o.valor_total || 0) - custoOS(o) : ''),
     valor('Previsto (não pago)', o => !paga(o) && !['cancelado','sem_reparo'].includes(o.status) && o.valor_total ? o.valor_total : ''),

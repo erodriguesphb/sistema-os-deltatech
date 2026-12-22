@@ -69,7 +69,8 @@ router.get('/:id', (req, res) => {
   // Histórico de OS do cliente
   const ordens = db.prepare(`
     SELECT os.id, os.numero, os.status, os.data_entrada, os.valor_total,
-           e.tipo, e.marca, e.modelo
+           os.equipamento_id, e.tipo, e.marca, e.modelo,
+           e.tipo AS equip_tipo, e.marca AS equip_marca, e.modelo AS equip_modelo
     FROM ordens_servico os
     LEFT JOIN equipamentos e ON e.id = os.equipamento_id
     WHERE os.cliente_id = ?

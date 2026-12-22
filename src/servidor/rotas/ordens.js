@@ -1,6 +1,7 @@
 import db from '../banco.js';
 import { prazosDaOS } from '../selosClientes.js';
 import { osEmGarantia, garantiaDaOS, definirRetorno } from '../garantia.js';
+import { lerNumeroBR } from '../../utils/numeroBR.js';
 import { Router, multer, path, fs, __dirname } from '../roteador.js';
 import { autenticar } from '../middleware.js';
 import { exigirPermissao, temPermissao } from '../middleware.js';
@@ -242,6 +243,19 @@ function registrarPrazoPagamento(ordemId, anterior, nova, atualizadoEm, usuarioI
 
 // Status em que o aparelho já saiu da loja: OS fechada, só muda pelo Reabrir
 const FECHADOS = ['entregue', 'sem_reparo', 'cancelado'];
+
+// Estoque (regra do dono em 22/12/2026): a peça fica fora do estoque enquanto a OS a usa.
+// Cancelado e Sem reparo devolvem as peças; reabrir a OS tira de novo. Estoque pode ficar negativo (falta de peça visível).
+const SEM_BAIXA = ['cancelado', 'sem_reparo'];
+const temBaixa = st => !SEM_BAIXA.includes(st);
+function moverEstoque(itens, sinal) {   // sinal +1 devolve, -1 tira
+  const up = db.prepare('UPDATE produtos SET estoque = COALESCE(estoque, 0) + ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?');
+  for (const it of itens) if (it.tipo === 'produto' && it.item_id) up.run(sinal * (Number(it.quantidade) || 0), it.item_id);
+}
+function estoqueAoMudarStatus(ordemId, anterior, novo) {
+  if (temBaixa(anterior) === temBaixa(novo)) return;
+  moverEstoque(db.prepare('SELECT tipo, item_id, quantidade FROM itens_os WHERE ordem_id = ?').all(ordemId), temBaixa(novo) ? -1 : +1);
+}
 // Status que guardam a data de saída
 // (Finalizado = pronto, mas ainda na loja: sem data de saída e sem garantia)
 const COM_SAIDA = ['aguardando_pagamento', 'entregue', 'sem_reparo', 'cancelado'];
@@ -268,6 +282,7 @@ router.post('/:id/reabrir', exigirPermissao('ordens','editar'), (req, res) => {
   const manterSaida = destino === 'aguardando_pagamento';
   db.prepare('UPDATE ordens_servico SET status = ?, data_saida = ' + (manterSaida ? 'data_saida' : 'NULL') + ', updated_at = CURRENT_TIMESTAMP WHERE id = ?').run(destino, os.id);
   registrarStatus(os.id, os.status, destino, req.usuario.id);
+  estoqueAoMudarStatus(os.id, os.status, destino);   // reabriu cancelada/sem reparo: as peças saem do estoque de novo
   db.prepare('INSERT INTO os_motivos (ordem_id, tipo, status_de, status_para, motivo, usuario_id) VALUES (?, ?, ?, ?, ?, ?)')
     .run(os.id, 'reaberta', os.status, destino, motivo.slice(0, 300), req.usuario.id);
   res.json({ status: destino });
@@ -328,7 +343,7 @@ router.put('/:id/analise', exigirPermissao('ordens','editar'), (req, res) => {
   const os = db.prepare('SELECT id, status FROM ordens_servico WHERE id = ?').get(req.params.id);
   if (!os) return res.status(404).json({ erro: 'OS não encontrada.' });
   if (os.status !== 'sem_reparo') return res.status(400).json({ erro: 'Só OS "Sem reparo" têm valor de análise.' });
-  const valor = Math.round(Math.max(0, parseFloat(String(req.body?.valor ?? 0).replace(',', '.')) || 0) * 100) / 100;
+  const valor = Math.round(Math.max(0, lerNumeroBR(req.body?.valor)) * 100) / 100;
   db.prepare('DELETE FROM os_analise_cobrada WHERE ordem_id = ?').run(os.id);
   if (valor > 0) db.prepare('INSERT INTO os_analise_cobrada (ordem_id, valor, usuario_id) VALUES (?, ?, ?)').run(os.id, valor, req.usuario.id);
   res.json({ valor_analise: valor });
@@ -365,7 +380,7 @@ router.put('/:id', exigirPermissao('ordens','editar'), (req, res) => {
     }
   }
 
-  const {
+  let {
     cliente_id, equipamento_id, tecnico_id, criado_por_id, status,
     data_previsao, data_saida,
     problema_descrito, diagnostico, solucao,
@@ -398,10 +413,32 @@ router.put('/:id', exigirPermissao('ordens','editar'), (req, res) => {
   // Ao sair agora (ex.: Finalizado → Entregue), vale o momento atual, a não ser que a data tenha sido digitada na mão.
   // Entregue depois de "Aguardando pagamento" mantém a data em que o cliente levou o aparelho.
   const saiuAgora = statusFinal !== statusAnterior && COM_SAIDA.includes(statusFinal) && statusAnterior !== 'aguardando_pagamento';
+  // Data digitada no campo vem sem fuso ("2026-12-22T01:30", hora local): guarda em UTC como o resto do sistema
+  if (data_saida && !/[Zz]$|[+-]\d\d:?\d\d$/.test(data_saida) && !isNaN(new Date(data_saida))) data_saida = new Date(data_saida).toISOString();
   const digitadaNaMao = (data_saida || '') !== (atual.data_saida || '');
   const dataSaidaFinal = !COM_SAIDA.includes(statusFinal) ? null
     : (saiuAgora && !digitadaNaMao) ? new Date().toISOString()
     : (data_saida || atual.data_saida || new Date().toISOString());
+
+  // OS passou para outro cliente: o aparelho vai junto (era do cliente anterior) e a ligação de garantia sai,
+  // porque retorno em garantia só vale entre OS do mesmo cliente.
+  if (cliente_id && String(cliente_id) !== String(atual.cliente_id)) {
+    if (equipamento_id) {
+      const usadoEmOutras = db.prepare('SELECT COUNT(*) AS n FROM ordens_servico WHERE equipamento_id = ? AND id <> ?').get(equipamento_id, req.params.id).n;
+      if (usadoEmOutras > 0) {
+        // O aparelho tem outras OS do cliente anterior: faz uma cópia para o novo cliente
+        const e = db.prepare('SELECT * FROM equipamentos WHERE id = ?').get(equipamento_id);
+        if (e) {
+          const r = db.prepare(`INSERT INTO equipamentos (cliente_id, tipo, marca, modelo, numero_serie, imei, cor, senha_aparelho, acessorios, condicao_tela, condicao_carcaca, condicao_bateria, condicao_carregador, observacoes)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(cliente_id, e.tipo, e.marca, e.modelo, e.numero_serie, e.imei, e.cor, e.senha_aparelho, e.acessorios, e.condicao_tela, e.condicao_carcaca, e.condicao_bateria, e.condicao_carregador, e.observacoes);
+          equipamento_id = r.lastInsertRowid;
+        }
+      } else {
+        db.prepare('UPDATE equipamentos SET cliente_id = ? WHERE id = ?').run(cliente_id, equipamento_id);
+      }
+    }
+    definirRetorno(Number(req.params.id), null);
+  }
 
   db.prepare(`
     UPDATE ordens_servico SET
@@ -455,12 +492,7 @@ router.put('/:id', exigirPermissao('ordens','editar'), (req, res) => {
     try {
       // 1. Devolve estoque dos itens antigos (produto)
       const itensAntigos = db.prepare('SELECT * FROM itens_os WHERE ordem_id = ?').all(req.params.id);
-      for (const item of itensAntigos) {
-        if (item.tipo === 'produto' && item.item_id) {
-          db.prepare('UPDATE produtos SET estoque = estoque + ? WHERE id = ?')
-            .run(item.quantidade, item.item_id);
-        }
-      }
+      if (temBaixa(statusAnterior)) moverEstoque(itensAntigos, +1);
 
       // 2. Remove itens antigos e insere os novos, debitando estoque
       db.prepare('DELETE FROM itens_os WHERE ordem_id = ?').run(req.params.id);
@@ -470,16 +502,17 @@ router.put('/:id', exigirPermissao('ordens','editar'), (req, res) => {
       `);
       for (const item of itens) {
         insItem.run(req.params.id, item.tipo, item.item_id || null, item.descricao, item.quantidade, item.valor_unitario, item.valor_total, item.valor_custo || 0);
-        if (item.tipo === 'produto' && item.item_id) {
-          db.prepare('UPDATE produtos SET estoque = MAX(0, estoque - ?) WHERE id = ?')
-            .run(item.quantidade, item.item_id);
-        }
       }
+      // Tira do estoque exatamente o que devolveu acima (sem "piso" em zero, que criava peça que não existe)
+      if (temBaixa(statusFinal)) moverEstoque(itens, -1);
       db.exec('COMMIT');
     } catch (e) {
       db.exec('ROLLBACK');
       throw e;
     }
+  } else {
+    // Sem lista de itens: só a troca de status mexe no estoque (cancelar/sem reparo devolve, reabrir tira)
+    estoqueAoMudarStatus(req.params.id, statusAnterior, statusFinal);
   }
 
   // Cupom: cancelamento/orçamento devolve o uso, entrega dispara as automações;
@@ -496,12 +529,13 @@ router.patch('/:id/status', exigirPermissao('ordens','editar'), (req, res) => {
   const validos = ['orcamento','aberto','em_andamento','aguardando_peca','aguardando_cliente','finalizado','aguardando_pagamento','entregue','sem_reparo','cancelado'];
   if (!validos.includes(status)) return res.status(400).json({ erro: 'Status inválido.' });
 
+  const statusAnterior = db.prepare('SELECT status FROM ordens_servico WHERE id=?').get(req.params.id)?.status;
   const updates = { status };
-  if (['entregue', 'sem_reparo', 'cancelado', 'aguardando_pagamento'].includes(status)) {
+  // Saída = quando o aparelho saiu; Entregue depois de "Aguardando pagamento" mantém a data em que ele saiu
+  if (COM_SAIDA.includes(status) && !COM_SAIDA.includes(statusAnterior)) {
     updates.data_saida = new Date().toISOString();
   }
 
-  const statusAnterior = db.prepare('SELECT status FROM ordens_servico WHERE id=?').get(req.params.id)?.status;
   if (FECHADOS.includes(statusAnterior) && status !== statusAnterior) return res.status(400).json({ erro: 'Esta OS está fechada. Use o botão "Reabrir OS".' });
   db.prepare('UPDATE ordens_servico SET status=?, data_saida=COALESCE(?,data_saida), updated_at=CURRENT_TIMESTAMP WHERE id=?')
     .run(status, updates.data_saida || null, req.params.id);
@@ -513,6 +547,7 @@ router.patch('/:id/status', exigirPermissao('ordens','editar'), (req, res) => {
   }
   registrarStatus(req.params.id, statusAnterior, status, req.usuario.id);
   Cupons.aoMudarStatus(req.params.id, statusAnterior, status, req.usuario.id);
+  estoqueAoMudarStatus(req.params.id, statusAnterior, status);
 
   res.json({ mensagem: 'Status atualizado.' });
 });
@@ -520,13 +555,9 @@ router.patch('/:id/status', exigirPermissao('ordens','editar'), (req, res) => {
 // DELETE /api/ordens/:id
 router.delete('/:id', exigirPermissao('ordens','excluir'), (req, res) => {
   // Devolve estoque dos produtos usados na OS antes de excluir
-  const itensAntigos = db.prepare('SELECT * FROM itens_os WHERE ordem_id = ?').all(req.params.id);
-  for (const item of itensAntigos) {
-    if (item.tipo === 'produto' && item.item_id) {
-      db.prepare('UPDATE produtos SET estoque = estoque + ? WHERE id = ?')
-        .run(item.quantidade, item.item_id);
-    }
-  }
+  // (OS cancelada ou sem reparo já devolveu as peças: não devolve de novo)
+  const st = db.prepare('SELECT status FROM ordens_servico WHERE id = ?').get(req.params.id)?.status;
+  if (temBaixa(st)) moverEstoque(db.prepare('SELECT * FROM itens_os WHERE ordem_id = ?').all(req.params.id), +1);
   db.prepare('DELETE FROM os_status_historico WHERE ordem_id = ?').run(req.params.id);
   db.prepare('DELETE FROM ordens_servico WHERE id = ?').run(req.params.id);
   res.json({ mensagem: 'OS excluída.' });

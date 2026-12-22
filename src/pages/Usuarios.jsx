@@ -194,10 +194,12 @@ export default function Usuarios() {
 
   async function salvar(e) {
     e.preventDefault();
-    if (editando) await api.put(`/auth/usuarios/${editando}`, form);
-    else          await api.post('/auth/usuarios', form);
-    setModal(false);
-    load();
+    try {
+      if (editando) await api.put(`/auth/usuarios/${editando}`, form);
+      else          await api.post('/auth/usuarios', form);
+      setModal(false);
+      load();
+    } catch (err) { alert(err.response?.data?.erro || 'Erro ao salvar o usuário.'); }
   }
 
   // Ao selecionar arquivo → abre o editor de recorte

@@ -113,7 +113,7 @@ export default function Produtos() {
   useEffect(() => { load(); }, [busca, apenasEsgotados]);
 
   function abrirNovo() { setForm(EMPTY); setEditando(null); setModal(true); }
-  function abrirEditar(p) { setForm(p); setEditando(p.id); setModal(true); }
+  function abrirEditar(p) { setForm({ ...p, estoque_lido: p.estoque }); setEditando(p.id); setModal(true); }
 
   // Clicar na linha sempre abre o modal de informações (admin e técnico)
   function handleRowClick(p) {
@@ -135,8 +135,10 @@ export default function Produtos() {
   }
 
   async function ajustarEstoque() {
-    await api.patch(`/produtos/${ajusteModal}/estoque`, { quantidade: parseFloat(ajusteQtd), operacao: ajusteOp });
-    setAjusteModal(null); setAjusteQtd(0); load();
+    try {
+      await api.patch(`/produtos/${ajusteModal}/estoque`, { quantidade: parseFloat(String(ajusteQtd).replace(',', '.')), operacao: ajusteOp });
+      setAjusteModal(null); setAjusteQtd(0); load();
+    } catch (err) { alert(err.response?.data?.erro || 'Erro ao ajustar o estoque.'); }
   }
 
   function upd(name) { return e => setForm(f => ({ ...f, [name]: e.target.value })); }

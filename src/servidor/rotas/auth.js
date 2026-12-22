@@ -79,18 +79,29 @@ router.post('/usuarios', autenticar, apenasAdmin, (req, res) => {
   const { nome, email, senha, perfil } = req.body;
   if (!nome || !email || !senha) return res.status(400).json({ erro: 'Nome, email e senha são obrigatórios.' });
 
-  const existe = db.prepare('SELECT id FROM usuarios WHERE email = ?').get(email);
+  const emailNorm = String(email).trim().toLowerCase();
+  const existe = db.prepare('SELECT id FROM usuarios WHERE lower(email) = ?').get(emailNorm);
   if (existe) return res.status(409).json({ erro: 'Email já cadastrado.' });
 
   const senhaHash = bcrypt.hashSync(senha, 10);
-  const result = db.prepare('INSERT INTO usuarios (nome, email, senha, perfil) VALUES (?, ?, ?, ?)').run(nome, email, senhaHash, perfil || 'tecnico');
+  const result = db.prepare('INSERT INTO usuarios (nome, email, senha, perfil) VALUES (?, ?, ?, ?)').run(nome, emailNorm, senhaHash, perfil || 'tecnico');
   res.status(201).json({ id: result.lastInsertRowid, mensagem: 'Usuário criado com sucesso.' });
 });
 
 // ── PUT /api/auth/usuarios/:id ────────────────────────────────
 router.put('/usuarios/:id', autenticar, apenasAdmin, (req, res) => {
-  const { nome, email, senha, perfil, ativo } = req.body;
+  const { nome, senha, perfil, ativo } = req.body;
   const { id } = req.params;
+  const email = String(req.body.email || '').trim().toLowerCase();
+  if (!nome || !email) return res.status(400).json({ erro: 'Nome e email são obrigatórios.' });
+  if (db.prepare('SELECT id FROM usuarios WHERE lower(email) = ? AND id <> ?').get(email, id))
+    return res.status(409).json({ erro: 'Email já cadastrado para outro usuário.' });
+  // Nunca deixar o sistema sem administrador ativo (senão ninguém abre Usuários, Permissões e Sincronização)
+  const ficaAdmin = perfil === 'admin' && Number(ativo ?? 1) === 1;
+  if (!ficaAdmin) {
+    const outrosAdmins = db.prepare("SELECT COUNT(*) AS n FROM usuarios WHERE perfil = 'admin' AND ativo = 1 AND id <> ?").get(id).n;
+    if (outrosAdmins === 0) return res.status(400).json({ erro: 'Este é o único administrador ativo. Crie ou ative outro administrador antes de mudar este.' });
+  }
 
   if (senha) {
     const senhaHash = bcrypt.hashSync(senha, 10);

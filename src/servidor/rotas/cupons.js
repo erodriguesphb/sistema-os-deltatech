@@ -61,6 +61,10 @@ router.put('/config', apenasAdmin, (req, res) => {
     },
     mensagens: { ...atual.mensagens },
   };
+  // Porcentagem nunca passa de 100% (senão o serviço sairia de graça)
+  if (nova.indicacao.tipo === 'percentual') nova.indicacao.valor = Math.min(100, nova.indicacao.valor);
+  if (nova.indicacao.recompensa_tipo === 'percentual') nova.indicacao.recompensa_valor = Math.min(100, nova.indicacao.recompensa_valor);
+  if (nova.indicacao.ativo && !(nova.indicacao.valor > 0)) return res.status(400).json({ erro: 'Informe o valor do desconto da indicação (maior que zero).' });
   for (const k of Object.keys(C.CONFIG_PADRAO.mensagens)) {
     if (typeof b.mensagens?.[k] === 'string' && b.mensagens[k].trim()) nova.mensagens[k] = b.mensagens[k];
   }
@@ -79,7 +83,7 @@ router.get('/relatorio', apenasAdmin, (req, res) => {
            COUNT(u.id) AS usos,
            COALESCE(SUM(u.valor_desconto), 0) AS total_desconto,
            COALESCE(SUM(CASE WHEN os.status = 'entregue' THEN os.valor_total ELSE 0 END), 0) AS faturamento,
-           SUM(CASE WHEN os.status IN ('finalizado','entregue','sem_reparo') THEN 1 ELSE 0 END) AS concluidas,
+           SUM(CASE WHEN os.status = 'entregue' THEN 1 ELSE 0 END) AS concluidas,
            COUNT(DISTINCT u.cliente_id) AS clientes
     FROM cupom_usos u
     JOIN cupons c ON c.id = u.cupom_id
@@ -154,7 +158,8 @@ router.post('/cliente/:clienteId/gerar', criar, (req, res) => {
   if (req.body?.tipo) sobrescrever.tipo = req.body.tipo;
   if (parseFloat(req.body?.valor) > 0) sobrescrever.valor = parseFloat(req.body.valor);
   if (parseInt(req.body?.validade_dias, 10) > 0) sobrescrever.validade_dias = parseInt(req.body.validade_dias, 10);
-  if (sobrescrever.tipo === 'percentual' && sobrescrever.valor > 100) return res.status(400).json({ erro: 'A porcentagem não pode passar de 100%.' });
+  const tipoFinal = sobrescrever.tipo || C.lerConfig()?.[origem]?.tipo;
+  if (tipoFinal === 'percentual' && (sobrescrever.valor ?? 0) > 100) return res.status(400).json({ erro: 'A porcentagem não pode passar de 100%.' });
   const cupom = C.criarPessoal(cli.id, origem, { usuarioId: req.usuario.id, sobrescrever });
   res.status(201).json({ cupom: { ...cupom, texto_desconto: C.textoDesconto(cupom) }, mensagem: C.montarMensagem(origem, cupom, cli), telefone: cli.telefone });
 });

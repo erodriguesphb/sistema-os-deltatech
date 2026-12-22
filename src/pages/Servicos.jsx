@@ -87,7 +87,7 @@ export default function Servicos() {
   const [form, setForm] = useState(EMPTY);
   const [visualizando, setVisualizando] = useState(null);
 
-  function load() { api.get(`/servicos${busca ? `?busca=${busca}` : ''}`).then(r => setLista(r.data)); }
+  function load() { api.get(`/servicos${busca ? `?busca=${encodeURIComponent(busca)}` : ''}`).then(r => setLista(r.data)); }
   useEffect(() => { load(); }, [busca]);
 
   function abrirNovo() { setForm(EMPTY); setEditando(null); setModal(true); }
@@ -100,9 +100,11 @@ export default function Servicos() {
 
   async function salvar(e) {
     e.preventDefault();
-    if (editando) await api.put(`/servicos/${editando}`, form);
-    else await api.post('/servicos', form);
-    setModal(false); load();
+    try {
+      if (editando) await api.put(`/servicos/${editando}`, form);
+      else await api.post('/servicos', form);
+      setModal(false); load();
+    } catch (err) { alert(err.response?.data?.erro || 'Erro ao salvar o serviço.'); }
   }
 
   async function excluir(id) {

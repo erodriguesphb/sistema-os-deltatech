@@ -390,7 +390,8 @@ export default function OSDetalhe() {
               <Field label="Previsão de entrega" value={os.data_previsao||''} onChange={setField('data_previsao')} type="date"/>
               <Field label="Data de saída" value={paraInputLocal(os.data_saida)} onChange={e => {
                 const val = e.target.value;
-                setOs(o => ({ ...o, data_saida: val }));
+                // Guarda em UTC (como o sistema faz sozinho): o banco converte para hora local ao calcular garantia
+                setOs(o => ({ ...o, data_saida: val ? new Date(val).toISOString() : '' }));
               }} type="datetime-local"/>
               <Field label="Problema descrito" value={os.problema_descrito||''} onChange={setField('problema_descrito')} rows={3} span={2}/>
               <Field label="Diagnóstico técnico" value={os.diagnostico||''} onChange={setField('diagnostico')} rows={3} span={2}/>

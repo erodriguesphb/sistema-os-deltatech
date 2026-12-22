@@ -114,7 +114,7 @@ export default function NovaOS() {
 
   useEffect(() => {
     if (buscaCliente.length >= 2) {
-      api.get(`/clientes?busca=${buscaCliente}`).then(r => setClientes(r.data));
+      api.get(`/clientes?busca=${encodeURIComponent(buscaCliente)}`).then(r => setClientes(r.data));
     } else setClientes([]);
   }, [buscaCliente]);
 
@@ -154,7 +154,14 @@ export default function NovaOS() {
     const arquivos = Array.from(e.target.files);
     if (!arquivos.length) return;
     const novas = arquivos.map(file => ({ file, preview: URL.createObjectURL(file) }));
-    setFotosSelecionadas(prev => [...prev, ...novas]);
+    setFotosSelecionadas(prev => {
+      const juntas = [...prev, ...novas];
+      if (juntas.length > 3) {
+        alert('Cada OS pode ter no máximo 3 fotos. Ficaram as 3 primeiras.');
+        juntas.slice(3).forEach(f => URL.revokeObjectURL(f.preview));
+      }
+      return juntas.slice(0, 3);
+    });
     e.target.value = '';
   }
 
@@ -192,20 +199,28 @@ export default function NovaOS() {
   async function salvar(e) {
     e.preventDefault();
     if (!form.cliente_id) { alert('Selecione um cliente.'); return; }
+    if (!novoEquip && !form.equipamento_id) { alert('Selecione o equipamento (ou escolha "Novo equipamento").'); return; }
+    if (novoEquip && !String(form.equip_tipo || '').trim()) { alert('Informe o tipo do equipamento.'); return; }
+    if (salvando) return;   // evita criar duas OS com clique duplo
     setSalvando(true);
     try {
       const payload = { ...form };
-      if (!novoEquip) { delete payload.equip_tipo; }
+      if (novoEquip) delete payload.equipamento_id;   // aparelho novo: não usa o que estava escolhido antes
+      else delete payload.equip_tipo;
       const r = await api.post('/ordens', payload);
       const novaId = r.data.id;
 
-      // Upload das fotos selecionadas (se houver)
+      // Fotos: se falharem, a OS já existe — avisa e abre a OS (antes ficava no formulário e criava OS repetida)
       if (fotosSelecionadas.length > 0) {
-        const fd = new FormData();
-        fotosSelecionadas.forEach(f => fd.append('fotos', f.file));
-        await api.post(`/ordens/${novaId}/fotos`, fd, {
-          headers: { 'Content-Type': 'multipart/form-data' }
-        });
+        try {
+          const fd = new FormData();
+          fotosSelecionadas.slice(0, 3).forEach(f => fd.append('fotos', f.file));
+          await api.post(`/ordens/${novaId}/fotos`, fd, {
+            headers: { 'Content-Type': 'multipart/form-data' }
+          });
+        } catch (errFoto) {
+          alert(`A OS foi criada, mas as fotos não foram enviadas: ${errFoto.response?.data?.erro || 'erro ao enviar'}.\nVocê pode adicionar as fotos na tela da OS.`);
+        }
       }
 
       // Notifica todos os componentes (sino, dashboard, etc) que há nova OS

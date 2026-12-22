@@ -210,6 +210,8 @@ function telaStatus(emp, os) {
 
 let empresa = null;
 let ultimoTexto = null;
+const abertoEm = Date.now();
+let jaMostrouOS = false;
 async function carregar(primeira) {
   const codigo = normalizarCodigo(decodeURIComponent(location.hash.slice(1)));
   if (primeira) {
@@ -223,22 +225,32 @@ async function carregar(primeira) {
   }
   try {
     const texto = await baixar('s/' + await nomeArquivo(codigo));
-    if (!primeira && texto && texto === ultimoTexto) return true;   // nada mudou: não redesenha a tela
-    ultimoTexto = texto;
     if (!texto) {
+      // OS acabou de ser criada: a loja publica a página alguns segundos depois. Nos primeiros 10 minutos
+      // mostra "preparando" e continua tentando (antes dizia "expirou" e parava de tentar).
+      if (!jaMostrouOS && Date.now() - abertoEm < 10 * 60000) {
+        if (primeira || ultimoTexto !== null) telaAviso(empresa, 'Preparando o acompanhamento…', 'A loja acabou de registrar sua OS. Esta página se atualiza sozinha em alguns segundos.');
+        ultimoTexto = null;
+        return true;
+      }
+      ultimoTexto = null;
       telaAviso(empresa, 'Este link expirou', 'O acompanhamento desta OS não está mais disponível (o prazo de garantia terminou ou o link não existe). Fale com a loja se precisar de ajuda.');
       return false;
     }
+    if (!primeira && texto === ultimoTexto) return true;   // nada mudou: não redesenha a tela
+    ultimoTexto = texto;
     const os = await destrancar(codigo, texto);
     if (os.expiraEm && new Date(os.expiraEm) < new Date()) {
       telaAviso(empresa, 'Este link expirou', 'O prazo de acompanhamento desta OS terminou. Fale com a loja se precisar de ajuda.');
       return false;
     }
     telaStatus(empresa, os);
+    jaMostrouOS = true;
     return true;
   } catch {
-    if (primeira) telaAviso(empresa, 'Não foi possível carregar', 'Verifique sua internet e tente abrir o link de novo em instantes.');
-    return primeira ? false : true;
+    // Sem internet na primeira abertura: avisa, mas continua tentando sozinho
+    if (primeira) telaAviso(empresa, 'Não foi possível carregar', 'Verifique sua internet. A página tenta de novo sozinha.');
+    return true;
   }
 }
 

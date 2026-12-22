@@ -22,6 +22,9 @@ export function invalidarCacheTemplates() {
   templatesCache = null;
 }
 
+// Mensagens editadas em outro aparelho chegam pela sincronização: limpa o cache para usar o texto novo
+if (typeof window !== 'undefined') window.addEventListener('dados-sincronizados', invalidarCacheTemplates);
+
 // Formata número brasileiro para o padrão wa.me: somente dígitos com DDI 55
 export function normalizarTelefone(telefone) {
   if (!telefone) return '';

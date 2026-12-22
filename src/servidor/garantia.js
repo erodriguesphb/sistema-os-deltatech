@@ -5,7 +5,12 @@
 import db from './banco.js';
 
 export const DIAS_GARANTIA = 90;
-const SAIDA = "date(COALESCE(o.data_saida, o.updated_at), 'localtime')";
+// Dia (local) em que o aparelho saiu. Data gravada pelo sistema vem em UTC ("...Z") e vira hora local;
+// data antiga digitada no campo, sem fuso, já é hora local. Vazio cai para updated_at (UTC).
+const SAIDA = `(CASE
+  WHEN NULLIF(o.data_saida, '') IS NULL THEN date(o.updated_at, 'localtime')
+  WHEN o.data_saida LIKE '%Z' THEN date(o.data_saida, 'localtime')
+  ELSE date(o.data_saida) END)`;
 
 export function hojeLocal() {
   const d = new Date();
@@ -87,6 +92,7 @@ export function retornosNoPeriodo(inicio, fim) {
   const entregues = db.prepare(`
     SELECT COUNT(*) AS n FROM ordens_servico o
      WHERE o.status IN ('entregue', 'aguardando_pagamento') AND ${SAIDA} BETWEEN ? AND ?
+       AND NOT EXISTS (SELECT 1 FROM os_retornos_garantia rg WHERE rg.ordem_id = o.id)   -- o próprio retorno não é "entregue" da conta
   `).get(inicio, fim)?.n || 0;
   const porTecnico = {};
   for (const r of lista) porTecnico[r.tecnico_origem] = (porTecnico[r.tecnico_origem] || 0) + 1;

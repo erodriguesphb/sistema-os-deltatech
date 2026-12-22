@@ -205,6 +205,9 @@ function juntar(base, local, remoto) {
   const res = {};
   const tabelas = new Set([...Object.keys(local), ...Object.keys(remoto)]);
   for (const t of tabelas) {
+    // Tabela que este aparelho ainda não tem (versão antiga): não mexe, fica como está no GitHub.
+    // Antes, a falta da tabela aqui parecia "apagado aqui" e as linhas sumiam em todos os aparelhos.
+    if (local[t] === undefined) { if (remoto[t] !== undefined) res[t] = remoto[t]; continue; }
     const B = base[t] || {}, L = local[t] || {}, R = remoto[t] || {};
     const m = {};
     for (const k of new Set([...Object.keys(L), ...Object.keys(R), ...Object.keys(B)])) {
@@ -248,6 +251,22 @@ function corrigirRepetidos(dados, trocas) {
     return `OS-${ano}-${String(Math.max(0, ...seqs) + 1).padStart(4, '0')}`;
   });
   ajustar('cupons', 'codigo', o => `${o.codigo}-2`);
+
+  // Tabelas com uma linha por OS (UNIQUE ordem_id): se os dois aparelhos gravaram para a mesma OS,
+  // fica só a mais recente. Antes a gravação no banco batia no UNIQUE e a sincronização travava de vez.
+  for (const [t, colData] of [['os_analise_cobrada', 'criado_em'], ['os_retornos_garantia', 'criado_em'], ['cupom_usos', 'usado_em']]) {
+    const m = dados[t]; if (!m) continue;
+    const porOS = new Map();
+    for (const [k, txt] of Object.entries(m)) {
+      const o = JSON.parse(txt); const os = o.ordem_id; if (os == null) continue;
+      const ja = porOS.get(os);
+      if (!ja) { porOS.set(os, { k, d: String(o[colData] || ''), n: Number(k) }); continue; }
+      const novo = { k, d: String(o[colData] || ''), n: Number(k) };
+      const ganha = (novo.d > ja.d || (novo.d === ja.d && novo.n > ja.n)) ? novo : ja;
+      delete m[ganha === novo ? ja.k : k];
+      porOS.set(os, ganha);
+    }
+  }
 }
 
 // ── Sincronizar ─────────────────────────────────────────────

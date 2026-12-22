@@ -1,3 +1,4 @@
+import { escaparTextos } from '../utils/escaparHtml';
 import { fmt, parseSQLiteDate } from '../utils/api';
 import { valorPorExtenso } from '../utils/extenso';
 
@@ -8,6 +9,8 @@ import { valorPorExtenso } from '../utils/extenso';
  * Recibo NÃO é documento fiscal — o aviso sai no rodapé.
  */
 export function imprimirRecibo(os, itens, empresa = {}) {
+  // Textos digitados escapados (nome, problema, itens…): "<" não some e nada vira código na folha
+  os = escaparTextos(os); empresa = escaparTextos(empresa || {}); itens = (itens || []).map(escaparTextos);
   // Sem reparo: o recibo é só da análise cobrada (o valor do conserto que ficou na OS não foi pago)
   const total = os.status === 'sem_reparo' ? (Number(os.valor_analise) || 0) : (Number(os.valor_total) || 0);
 
