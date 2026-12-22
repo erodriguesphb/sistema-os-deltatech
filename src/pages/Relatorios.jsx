@@ -190,8 +190,8 @@ function AbaResumo({ dados, isAdmin, onMetaSalva }) {
         <KPI label="Total de OS" value={t.total_os} icon={FileText} color="bg-blue-600">
           <Variacao atual={t.total_os} anterior={a?.total_os}/>
         </KPI>
-        <KPI label="Pagas" value={t.finalizadas} icon={CheckCircle} color="bg-emerald-600">
-          <Variacao atual={t.finalizadas} anterior={a?.finalizadas}/>
+        <KPI label="Pagas" value={t.pagas ?? t.finalizadas} icon={CheckCircle} color="bg-emerald-600">
+          <Variacao atual={t.pagas ?? t.finalizadas} anterior={a?.pagas ?? a?.finalizadas}/>
         </KPI>
         <KPI label="Taxa de conclusão" value={t.total_os > 0 ? Math.round(t.finalizadas/t.total_os*100)+'%' : '—'} icon={TrendingUp} color="bg-indigo-600"/>
         {isAdmin
@@ -463,7 +463,7 @@ function AbaResumo({ dados, isAdmin, onMetaSalva }) {
 // ─── Aba: Lucro & Custo ───────────────────────────────────────────────────────
 function AbaLucro({ dados }) {
   const t = dados.periodo.totais;
-  const ordens = dados.periodo.ordens.filter(o => ['entregue','sem_reparo'].includes(o.status));
+  const ordens = dados.periodo.ordens.filter(o => o.status === 'entregue' || (o.status === 'sem_reparo' && o.valor_total > 0));
 
   return (
     <div className="space-y-5">
@@ -1172,20 +1172,21 @@ function exportarAba(aba, dados, isAdmin, inicio, fim) {
   const so = (cols) => cols.filter(Boolean);
   const valor = (titulo, fn) => isAdmin && $(titulo, fn);
   const custoOS = o => (o.custo_itens || 0) + (o.custo_mao_obra || 0);
-  const paga = o => ['entregue','sem_reparo'].includes(o.status);
+  // Paga: entregue, ou sem reparo com análise cobrada (o servidor já troca o valor da OS sem reparo pelo da análise)
+  const paga = o => o.status === 'entregue' || (o.status === 'sem_reparo' && o.valor_total > 0);
   const sufixo = `${inicio}_a_${fim}`;
 
   const colsOS = so([
     $('OS', o => o.numero), $('Cliente', o => o.cliente_nome),
     $('Equipamento', o => [o.equip_tipo, o.equip_marca, o.equip_modelo].filter(Boolean).join(' ')),
     $('Status', o => STATUS_LABELS[o.status] || o.status), $('Técnico', o => o.tecnico_nome),
-    $('Entrada', o => fmt.data(o.data_entrada)), $('Pago em', o => ['entregue','sem_reparo'].includes(o.status) ? dataBR(o.data_recebimento) : ''),
-    // Dinheiro só nas OS pagas (Entregue / Sem reparo): assim somar as colunas no Excel bate com o relatório.
-    // OS ainda não pagas mostram o valor em "Previsto (não pago)"; cancelada fica em branco.
+    $('Entrada', o => fmt.data(o.data_entrada)), $('Pago em', o => paga(o) ? dataBR(o.data_recebimento) : ''),
+    // Dinheiro só nas OS pagas (Entregue, ou Sem reparo com análise cobrada): assim somar as colunas no Excel bate com o relatório.
+    // OS ainda não pagas mostram o valor em "Previsto (não pago)"; cancelada e sem reparo ficam em branco.
     valor('Forma de pagamento', o => paga(o) ? o.forma_pagamento : ''), valor('Desconto', o => paga(o) ? o.desconto || 0 : ''),
     valor('Total', o => paga(o) ? o.valor_total || 0 : ''), valor('Custo', o => paga(o) ? custoOS(o) : ''),
     valor('Lucro', o => paga(o) ? (o.valor_total || 0) - custoOS(o) : ''),
-    valor('Previsto (não pago)', o => !paga(o) && o.status !== 'cancelado' && o.valor_total ? o.valor_total : ''),
+    valor('Previsto (não pago)', o => !paga(o) && !['cancelado','sem_reparo'].includes(o.status) && o.valor_total ? o.valor_total : ''),
   ]);
   const colsItens = qtd => so([
     $('Nome', r => r.nome), $('Categoria', r => r.categoria), $('Quantidade', r => r[qtd]), $('Nº de OS', r => r.num_os),
@@ -1198,7 +1199,7 @@ function exportarAba(aba, dados, isAdmin, inicio, fim) {
 
   const mapa = {
     resumo: ['ordens-servico', colsOS, dados.periodo.ordens],
-    lucro: ['lucro-por-os', colsOS, dados.periodo.ordens.filter(o => ['entregue','sem_reparo'].includes(o.status))],
+    lucro: ['lucro-por-os', colsOS, dados.periodo.ordens.filter(paga)],
     porDia: ['por-dia', so([
       $('Data', d => dataBR(d.dia)), $('OS no dia', d => d.total_os), $('Finalizadas', d => d.finalizadas),
       valor('Faturamento', d => d.faturamento), valor('Custo', d => (d.custo_itens || 0) + (d.custo_mo || 0)),

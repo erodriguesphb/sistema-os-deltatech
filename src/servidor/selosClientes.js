@@ -116,7 +116,8 @@ function pagamentosNaHora(clienteId) {
            COALESCE((SELECT MAX(h.inicio) FROM os_status_historico h WHERE h.ordem_id = o.id AND h.status = o.status),
                     o.data_saida, o.data_entrada) AS pago_em
       FROM ordens_servico o
-     WHERE o.status IN ('entregue', 'sem_reparo') AND COALESCE(o.valor_total, 0) > 0
+     WHERE ((o.status = 'entregue' AND COALESCE(o.valor_total, 0) > 0)   -- "Sem reparo" só é pagamento se cobrou a análise
+        OR (o.status = 'sem_reparo' AND EXISTS (SELECT 1 FROM os_analise_cobrada a WHERE a.ordem_id = o.id AND a.valor > 0)))
        AND COALESCE(o.data_pagamento_prometida, '') = ''
        AND NOT EXISTS (SELECT 1 FROM os_status_historico h WHERE h.ordem_id = o.id AND h.status = 'aguardando_pagamento') ${filtro}
   `).all(...(clienteId ? [clienteId] : []))

@@ -98,7 +98,16 @@ A rota `/relatorios/os-por-mes` monta tudo a partir das OS por dia, em `previsao
 
 Na mesma data, o modelo mostrava cerca de 1,0 OS por dia de semana, esperado de ~23 por mês (de 14 a 33) e o próximo mês (Jan/27) com ~22, já descontando Natal e Ano Novo.
 
-**Exportar Excel:** desde 21/12/2026 os valores (forma, desconto, total, custo e lucro) aparecem **só nas OS pagas** (Entregue e Sem reparo). As OS não pagas mostram o valor em "Previsto (não pago)", e as canceladas ficam em branco. Assim, somar as colunas no Excel bate com o relatório.
+**Exportar Excel:** desde 21/12/2026 os valores (forma, desconto, total, custo e lucro) aparecem **só nas OS pagas**. As OS não pagas mostram o valor em "Previsto (não pago)", e as canceladas e sem reparo sem análise ficam em branco. Assim, somar as colunas no Excel bate com o relatório.
+
+## OS "Sem reparo" e o dinheiro (regra do dono em 22/12/2026)
+
+- "Sem reparo" conta como OS **concluída** (o aparelho voltou para o cliente), mas **não entra no dinheiro pelo valor da OS**.
+- O único dinheiro de uma OS sem reparo é o **"Cobrado pela análise"** (tabela `os_analise_cobrada`, cartão `AnaliseSemReparo.jsx` na tela da OS, rota `PUT /ordens/:id/analise`). Começa em R$ 0,00. Não tem custos.
+- Em `rotas/relatorios.js`: `sqRecebido` (Entregue = valor total; Sem reparo = análise), `RECEBEU` (o que conta como pago) e `PAGA` (só Entregue, para custos, peças e desconto). Use esses nomes em qualquer soma nova de dinheiro.
+- O recibo de uma OS sem reparo mostra só a análise. Os selos de pagador só contam sem reparo como pagamento se a análise foi cobrada.
+- Caso que originou a regra: OS-2026-0053 (Caio Nascimento). Pagou R$ 280, voltou com o mesmo defeito, virou Sem reparo e a loja **devolveu tudo**. Análise = R$ 0, então não conta em mês nenhum.
+- Quando um aparelho entregue volta com o mesmo defeito, o melhor é abrir uma **OS nova marcada como retorno em garantia**, e não reabrir a OS paga. Assim o pagamento antigo e o retorno ficam separados.
 
 ## Comprovantes, etiqueta e retorno em garantia (21/12/2026)
 

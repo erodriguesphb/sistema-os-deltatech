@@ -78,7 +78,7 @@ router.get('/relatorio', apenasAdmin, (req, res) => {
     SELECT c.id, c.codigo, c.descricao, c.origem, c.tipo, c.valor, c.aplica_sobre, c.desconto_maximo, c.valor_minimo,
            COUNT(u.id) AS usos,
            COALESCE(SUM(u.valor_desconto), 0) AS total_desconto,
-           COALESCE(SUM(CASE WHEN os.status IN ('entregue','sem_reparo') THEN os.valor_total ELSE 0 END), 0) AS faturamento,
+           COALESCE(SUM(CASE WHEN os.status = 'entregue' THEN os.valor_total ELSE 0 END), 0) AS faturamento,
            SUM(CASE WHEN os.status IN ('finalizado','entregue','sem_reparo') THEN 1 ELSE 0 END) AS concluidas,
            COUNT(DISTINCT u.cliente_id) AS clientes
     FROM cupom_usos u

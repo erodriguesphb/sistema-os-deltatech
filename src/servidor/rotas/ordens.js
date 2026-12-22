@@ -202,7 +202,8 @@ router.get('/:id', (req, res) => {
   const cupom_fidelidade = fid
     ? { codigo: fid.codigo, texto: Cupons.textoDesconto(fid), validade: fid.data_fim, validade_br: Cupons.dataBR(fid.data_fim) }
     : null;
-  res.json({ ...os, itens, cupom, cupom_codigo: cupom?.codigo || null, cupom_fidelidade, ...garantiaDaOS(os.id) });
+  const valor_analise = db.prepare('SELECT valor FROM os_analise_cobrada WHERE ordem_id = ?').get(os.id)?.valor || 0;
+  res.json({ ...os, itens, cupom, cupom_codigo: cupom?.codigo || null, cupom_fidelidade, ...garantiaDaOS(os.id), valor_analise });
 });
 
 // GET /api/ordens/:id/historico-status - linha do tempo com quanto tempo ficou em cada status
@@ -318,6 +319,18 @@ router.post('/', exigirPermissao('ordens','criar'), (req, res) => {
   if (retorno_de) definirRetorno(result.lastInsertRowid, retorno_de, req.usuario.id);
 
   res.status(201).json({ id: result.lastInsertRowid, numero, mensagem: 'OS criada com sucesso.' });
+});
+
+// PUT /api/ordens/:id/analise { valor } — quanto foi cobrado pela análise numa OS "Sem reparo".
+// É o único dinheiro que uma OS sem reparo conta nos relatórios (o valor do conserto que ficou na OS é ignorado).
+router.put('/:id/analise', exigirPermissao('ordens','editar'), (req, res) => {
+  const os = db.prepare('SELECT id, status FROM ordens_servico WHERE id = ?').get(req.params.id);
+  if (!os) return res.status(404).json({ erro: 'OS não encontrada.' });
+  if (os.status !== 'sem_reparo') return res.status(400).json({ erro: 'Só OS "Sem reparo" têm valor de análise.' });
+  const valor = Math.round(Math.max(0, parseFloat(String(req.body?.valor ?? 0).replace(',', '.')) || 0) * 100) / 100;
+  db.prepare('DELETE FROM os_analise_cobrada WHERE ordem_id = ?').run(os.id);
+  if (valor > 0) db.prepare('INSERT INTO os_analise_cobrada (ordem_id, valor, usuario_id) VALUES (?, ?, ?)').run(os.id, valor, req.usuario.id);
+  res.json({ valor_analise: valor });
 });
 
 // PUT /api/ordens/:id/retorno-garantia { origem_id } — marca/desmarca a OS como retorno em garantia
