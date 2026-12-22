@@ -18,7 +18,7 @@ export default function SeloVersao() {
   const e = ESTADOS[situacao] || ESTADOS.desligado;
 
   return (
-    <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, flexWrap: 'wrap' }}>
     <div
       style={{
         display: 'inline-flex', alignItems: 'center', gap: 6,
