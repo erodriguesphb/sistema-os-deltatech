@@ -128,6 +128,11 @@ Na mesma data, o modelo mostrava cerca de 1,0 OS por dia de semana, esperado de 
   - Botão **"Retorno em garantia"** no topo da Nova OS (22/12/2026): lista as OS na garantia de todos os clientes, com busca por nº, cliente ou aparelho. Escolher uma já preenche o cliente, o aparelho e a ligação (rota `/ordens/garantias-ativas?todas=1`).
   - Tela da OS: a OS nova mostra "Retorno em garantia da OS-X" (com técnico e serviço feito, e opção Desmarcar); a original mostra "Este aparelho voltou em garantia". Uma OS aberta sem marcar pode ser marcada depois.
   - Relatórios: cartão "Retornos em garantia" com quantidade, entregues no período, **taxa de retorno** (retornos ÷ entregues) e retornos por técnico do serviço original.
+  - **Retorno não entra no "Total de OS"** (regra do dono em 22/12/2026): o total conta só OS novas, e os retornos têm contador próprio. Vale para:
+    - Painel: cartão "Total de OS" e cartão novo "Retornos em garantia" (todos os tempos);
+    - Relatórios: cartões "Total de OS (novas)" e "Retornos em garantia" (com comparação ao período anterior; subir fica em vermelho). A "Taxa de conclusão" também conta só as novas;
+    - Gráfico "Entrada de OS por Mês" e a previsão: retorno não é procura nova.
+    - Use a condição `RETORNO` de `rotas/relatorios.js` em qualquer contagem nova de OS.
   - Só aceita ligar a uma OS do mesmo cliente que estava na garantia no dia da entrada.
   - Foi feita como tabela nova (e não coluna nova) para não quebrar a sincronização com aparelhos ainda na versão antiga.
 
