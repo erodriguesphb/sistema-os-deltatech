@@ -60,17 +60,28 @@ const linkZap = (tel, msg) => {
   return `https://wa.me/${n}?text=${encodeURIComponent(msg)}`;
 };
 
-// Busca um arquivo público do repositório de status (sempre a versão mais nova)
+// Busca um arquivo público do repositório de status (sempre a versão mais nova).
+// 1º a API do GitHub: entrega o dado novo na hora (testado em 22/12/2026: não guarda resposta no meio do caminho).
+//    Sem login, ela tem limite de 60 consultas por hora POR REDE (Wi-Fi da loja = uma rede só), e a resposta
+//    304 "não mudou" também conta. Por isso a página consulta com moderação (veja "Quando atualizar" abaixo).
+// 2º raw.githubusercontent, só se a API falhar ou o limite acabar: ele guarda o arquivo por até 5 min e ignora ?t=.
+const etags = {}, guardados = {};
 async function baixar(caminho) {
   const { dono, nome, ramo } = REPO_STATUS;
   try {
-    const r = await fetch(`https://api.github.com/repos/${dono}/${nome}/contents/${caminho}?ref=${ramo}`, {
-      headers: { Accept: 'application/vnd.github.raw' }, cache: 'no-store',
-    });
+    const headers = { Accept: 'application/vnd.github.raw' };
+    if (etags[caminho]) headers['If-None-Match'] = etags[caminho];
+    const r = await fetch(`https://api.github.com/repos/${dono}/${nome}/contents/${caminho}?ref=${ramo}`, { headers, cache: 'no-store' });
+    if (r.status === 304) return guardados[caminho];
     if (r.status === 404) return null;
-    if (r.ok) return await r.text();
+    if (r.ok) {
+      const texto = await r.text();
+      const et = r.headers.get('ETag');
+      if (et) { etags[caminho] = et; guardados[caminho] = texto; }
+      return texto;
+    }
   } catch { /* tenta pelo outro caminho */ }
-  const r2 = await fetch(`https://raw.githubusercontent.com/${dono}/${nome}/${ramo}/${caminho}?t=${Date.now()}`, { cache: 'no-store' });
+  const r2 = await fetch(`https://raw.githubusercontent.com/${dono}/${nome}/${ramo}/${caminho}`, { cache: 'no-store' });
   if (r2.status === 404) return null;
   if (!r2.ok) throw new Error('falha');
   return r2.text();
@@ -198,6 +209,7 @@ function telaStatus(emp, os) {
 }
 
 let empresa = null;
+let ultimoTexto = null;
 async function carregar(primeira) {
   const codigo = normalizarCodigo(decodeURIComponent(location.hash.slice(1)));
   if (primeira) {
@@ -211,6 +223,8 @@ async function carregar(primeira) {
   }
   try {
     const texto = await baixar('s/' + await nomeArquivo(codigo));
+    if (!primeira && texto && texto === ultimoTexto) return true;   // nada mudou: não redesenha a tela
+    ultimoTexto = texto;
     if (!texto) {
       telaAviso(empresa, 'Este link expirou', 'O acompanhamento desta OS não está mais disponível (o prazo de garantia terminou ou o link não existe). Fale com a loja se precisar de ajuda.');
       return false;
@@ -248,8 +262,26 @@ async function conferirVersao() {
 conferirVersao();
 setInterval(() => { if (document.visibilityState === 'visible') conferirVersao(); }, 600000);
 
+// ── Quando atualizar ──
+// Rápido (a cada 20 s) nos 5 primeiros minutos depois de abrir ou de voltar para a página;
+// depois, a cada 2 minutos. Ao voltar para a aba/app, busca na hora. Fica bem abaixo do limite de 60/hora.
+let rapidoAte = 0, timerAtualizar = null;
+function proximaAtualizacao() {
+  clearTimeout(timerAtualizar);
+  timerAtualizar = setTimeout(async () => {
+    if (document.visibilityState === 'visible') await carregar(false);
+    proximaAtualizacao();
+  }, Date.now() < rapidoAte ? 20000 : 120000);
+}
 carregar(true).then(ok => {
-  // Atualiza sozinho a cada 2 minutos enquanto a página estiver aberta
-  if (ok) setInterval(() => { if (document.visibilityState === 'visible') carregar(false); }, 120000);
+  if (!ok) return;
+  rapidoAte = Date.now() + 5 * 60000;
+  proximaAtualizacao();
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible') return;
+    rapidoAte = Date.now() + 5 * 60000;
+    carregar(false);
+    proximaAtualizacao();
+  });
 });
 window.addEventListener('hashchange', () => carregar(false));
