@@ -58,11 +58,45 @@ export default function NovaOS() {
 
   // Retorno em garantia: OS do cliente que ainda estão na garantia (entregues há até 90 dias)
   const [garantias, setGarantias] = useState([]);
+  // Botão "Retorno em garantia": escolhe a OS original de qualquer cliente; o cliente, o aparelho e a ligação vêm prontos
+  const [painelRetorno, setPainelRetorno] = useState(false);
+  const [todasGarantias, setTodasGarantias] = useState([]);
+  const [buscaRetorno, setBuscaRetorno] = useState('');
+  const retornoPendente = useRef(null);
   useEffect(() => {
     setForm(f => ({ ...f, retorno_de: '' }));
     if (!form.cliente_id) { setGarantias([]); return; }
-    api.get(`/ordens/garantias-ativas?cliente_id=${form.cliente_id}`).then(r => setGarantias(r.data || [])).catch(() => setGarantias([]));
+    api.get(`/ordens/garantias-ativas?cliente_id=${form.cliente_id}`).then(r => {
+      const lista = r.data || [];
+      setGarantias(lista);
+      const pend = retornoPendente.current;
+      retornoPendente.current = null;
+      const g = pend && lista.find(x => String(x.id) === String(pend));
+      if (g) escolherRetorno(g);
+    }).catch(() => setGarantias([]));
   }, [form.cliente_id]);
+  function abrirPainelRetorno() {
+    setPainelRetorno(p => !p);
+    setBuscaRetorno('');
+    api.get('/ordens/garantias-ativas?todas=1').then(r => setTodasGarantias(r.data || [])).catch(() => setTodasGarantias([]));
+  }
+  function escolherRetornoDoPainel(g) {
+    setPainelRetorno(false);
+    retornoPendente.current = g.id;
+    if (String(form.cliente_id) === String(g.cliente_id)) {
+      const local = garantias.find(x => String(x.id) === String(g.id));
+      retornoPendente.current = null;
+      escolherRetorno(local || g);
+      return;
+    }
+    api.get(`/clientes/${g.cliente_id}`).then(r => selecionarCliente(r.data));
+  }
+  const normal = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const garantiasFiltradas = todasGarantias.filter(g => {
+    const q = normal(buscaRetorno).trim();
+    if (!q) return true;
+    return normal([g.numero, g.cliente_nome, g.cliente_telefone, g.equip_tipo, g.equip_marca, g.equip_modelo].join(' ')).includes(q);
+  });
   function escolherRetorno(g) {
     setForm(f => ({ ...f, retorno_de: g.id, equipamento_id: g.equipamento_id || f.equipamento_id }));
     if (g.equipamento_id) {
@@ -193,7 +227,39 @@ export default function NovaOS() {
       <form onSubmit={salvar} className="space-y-5">
         {/* 1. Cliente */}
         <div className="card space-y-4">
-          <h2 className="font-semibold text-slate-700">1. Cliente</h2>
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <h2 className="font-semibold text-slate-700">1. Cliente</h2>
+            <button type="button" onClick={abrirPainelRetorno}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-sm font-semibold text-amber-800 hover:bg-amber-100">
+              <ShieldCheck size={15}/> Retorno em garantia
+            </button>
+          </div>
+          {painelRetorno && (
+            <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 space-y-2">
+              <p className="text-sm font-semibold text-amber-900">Qual OS o aparelho voltou?</p>
+              <p className="text-xs text-amber-800">Aparelhos entregues há até 90 dias. Ao escolher, o cliente e o aparelho já vêm preenchidos e a OS nova fica ligada à original.</p>
+              <div className="relative">
+                <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"/>
+                <input autoFocus className="input-field pl-9 bg-white" placeholder="Nº da OS, cliente ou aparelho..."
+                  value={buscaRetorno} onChange={e => setBuscaRetorno(e.target.value)}/>
+              </div>
+              <div className="max-h-72 overflow-y-auto divide-y divide-amber-200 rounded-lg bg-white border border-amber-200">
+                {garantiasFiltradas.length === 0 && (
+                  <p className="px-3 py-3 text-sm text-slate-500">{todasGarantias.length === 0 ? 'Nenhum aparelho na garantia agora.' : 'Nada encontrado.'}</p>
+                )}
+                {garantiasFiltradas.map(g => (
+                  <button key={g.id} type="button" onClick={() => escolherRetornoDoPainel(g)}
+                    className="w-full text-left px-3 py-2 text-sm hover:bg-amber-50">
+                    <span className="font-mono font-semibold">{g.numero}</span> · <span className="font-medium">{g.cliente_nome}</span>
+                    {[g.equip_tipo, g.equip_marca, g.equip_modelo].filter(Boolean).length > 0 && <span className="text-slate-600"> · {[g.equip_tipo, g.equip_marca, g.equip_modelo].filter(Boolean).join(' ')}</span>}
+                    <span className="block text-xs text-slate-500">
+                      Saiu em {dataBR(g.saida)} · faltam {g.dias_restantes} dia{g.dias_restantes === 1 ? '' : 's'} de garantia{g.tecnico_nome ? ` · técnico ${g.tecnico_nome}` : ''}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
           <div className="relative">
             <label className="label">Buscar cliente *</label>
             <div className="relative">
