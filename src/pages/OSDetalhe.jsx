@@ -10,6 +10,7 @@ import { imprimirRecibo } from '../components/OSRecibo';
 import OSCupomTermico from '../components/OSCupomTermico';
 import OSEtiqueta from '../components/OSEtiqueta';
 import RetornoGarantia from '../components/RetornoGarantia';
+import AnaliseSemReparo from '../components/AnaliseSemReparo';
 import LembreteCupomModal from '../components/LembreteCupomModal';
 import { Field, SelectField } from '../components/FormField';
 import GarantiaBadge from '../components/GarantiaBadge';
@@ -366,6 +367,8 @@ export default function OSDetalhe() {
         pedido={pedidoStatus} onPedidoVisto={() => setPedidoStatus(null)} />
 
       <RetornoGarantia os={os} podeEditar={pode('ordens','editar')} fechada={fechada} onMudou={() => { window.dispatchEvent(new Event('os-atualizada')); load(); }} />
+
+      {statusSalvo === 'sem_reparo' && <AnaliseSemReparo os={os} podeEditar={pode('ordens','editar')} onMudou={load} />}
 
       <div className="grid lg:grid-cols-3 gap-5">
         {/* Coluna principal */}

@@ -8,14 +8,17 @@ import { valorPorExtenso } from '../utils/extenso';
  * Recibo NÃO é documento fiscal — o aviso sai no rodapé.
  */
 export function imprimirRecibo(os, itens, empresa = {}) {
-  const total = Number(os.valor_total) || 0;
+  // Sem reparo: o recibo é só da análise cobrada (o valor do conserto que ficou na OS não foi pago)
+  const total = os.status === 'sem_reparo' ? (Number(os.valor_analise) || 0) : (Number(os.valor_total) || 0);
 
   if (os.status === 'orcamento' || os.status === 'cancelado') {
     alert('Não há recibo para OS em orçamento ou cancelada.');
     return;
   }
   if (total <= 0) {
-    alert('Esta OS está com valor total R$ 0,00 — não há valor a dar recibo.');
+    alert(os.status === 'sem_reparo'
+      ? 'Esta OS sem reparo não tem valor de análise cobrado — não há valor a dar recibo.\nSe cobrou a análise, lance o valor em "Cobrado pela análise" na OS.'
+      : 'Esta OS está com valor total R$ 0,00 — não há valor a dar recibo.');
     return;
   }
   if (os.status === 'aguardando_pagamento' &&
@@ -46,7 +49,7 @@ export function imprimirRecibo(os, itens, empresa = {}) {
     ? 'análise técnica / diagnóstico (equipamento devolvido sem reparo)'
     : 'prestação de serviço de assistência técnica';
 
-  const linhaItens = (itens || []).map(item => `
+  const linhaItens = (os.status === 'sem_reparo' ? [] : (itens || [])).map(item => `
     <tr>
       <td style="padding:5px 8px;border:1px solid #ccc">${item.descricao || ''}</td>
       <td style="padding:5px 8px;border:1px solid #ccc;text-align:center">${item.quantidade}</td>
@@ -149,10 +152,11 @@ export function imprimirRecibo(os, itens, empresa = {}) {
   </table>` : ''}
 
   <table cellpadding="0" cellspacing="0" align="right" style="margin:14px 0 20px;font-size:12px;min-width:240px;border-collapse:collapse">
+    ${semReparo ? linhaTotal('Análise técnica:', fmt.moeda(total)) : `
     ${linhaTotal('Peças e Serviços:', fmt.moeda(os.valor_pecas))}
     ${linhaTotal('Mão de Obra:', fmt.moeda(os.valor_mao_obra))}
     ${os.desconto > 0 ? linhaTotal('Desconto:', `- ${fmt.moeda(os.desconto)}`, '#dc2626') : ''}
-    ${(os.cupom_codigo && os.valor_cupom > 0) ? linhaTotal(`Cupom ${os.cupom_codigo}:`, `- ${fmt.moeda(os.valor_cupom)}`, '#059669') : ''}
+    ${(os.cupom_codigo && os.valor_cupom > 0) ? linhaTotal(`Cupom ${os.cupom_codigo}:`, `- ${fmt.moeda(os.valor_cupom)}`, '#059669') : ''}`}
     <tr style="border-top:2px solid #1d4ed8;background:#eff6ff">
       <td style="padding:7px 10px;font-weight:900;font-size:14px;color:#1d4ed8">TOTAL PAGO</td>
       <td style="padding:7px 10px;text-align:right;font-weight:900;font-size:16px;color:#1d4ed8">${fmt.moeda(total)}</td>

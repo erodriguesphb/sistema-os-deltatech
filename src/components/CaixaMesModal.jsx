@@ -91,7 +91,7 @@ export default function CaixaMesModal({ onFechar }) {
           })}
         </div>
         <div className="px-5 py-3 border-t flex items-center justify-between text-xs text-slate-500">
-          <span>Conta só OS pagas (Entregue / Sem reparo), no dia do pagamento.</span>
+          <span>Conta só OS pagas (Entregue, ou Sem reparo com análise cobrada), no dia do pagamento.</span>
           <Link to="/relatorios" onClick={onFechar} className="text-blue-600 hover:underline whitespace-nowrap">Abrir relatórios →</Link>
         </div>
       </div>
