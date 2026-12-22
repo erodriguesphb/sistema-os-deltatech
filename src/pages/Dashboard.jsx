@@ -1,6 +1,6 @@
 import { useEffect, useState, useRef } from 'react';
 import { Link } from 'react-router-dom';
-import { ClipboardList, Users, DollarSign, AlertTriangle, Plus, ArrowRight, TrendingUp, Clock, Cloud, MapPin, Search, X, Wind, Droplets, ChevronDown, ChevronRight, Eye, EyeOff, CalendarClock, MessageCircle, ImagePlus, Cake, Package } from 'lucide-react';
+import { ClipboardList, Users, DollarSign, AlertTriangle, Plus, ArrowRight, TrendingUp, Clock, Cloud, MapPin, Search, X, Wind, Droplets, ChevronDown, ChevronRight, Eye, EyeOff, CalendarClock, MessageCircle, ImagePlus, Cake, Package, Undo2 } from 'lucide-react';
 import api, { fmt, STATUS_LABELS, STATUS_COLORS, urlUpload } from '../utils/api';
 import { chaveMesLoja, dataLocal, infoMesLoja } from '../utils/mesLoja';
 import { versiculoDoDia } from '../utils/versiculos';
@@ -310,7 +310,7 @@ export default function Dashboard() {
     </div>
   );
 
-  const { total_os, os_abertas, os_hoje, total_clientes, faturamento_mes, faturamento_hoje, lucro_mes, por_status, ultimas_os, estoque_critico } = dados;
+  const { total_os, total_retornos, os_abertas, os_hoje, total_clientes, faturamento_mes, faturamento_hoje, lucro_mes, por_status, ultimas_os, estoque_critico } = dados;
 
   // ── Agrupamento por mês da loja (22 a 21) ──────────────────────────────
   const mesAtual = chaveMesLoja();
@@ -595,9 +595,10 @@ export default function Dashboard() {
       <GraficoOSPorMes />
 
       {/* KPIs — números gerais no final */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
         <KpiCard title="OS em Aberto"  value={os_abertas}     sub={`${os_hoje} abertas hoje`} icon={ClipboardList} color="bg-blue-600"   to="/ordens?status=ativas" />
-        <KpiCard title="Total de OS"   value={total_os}        sub="todos os tempos"            icon={TrendingUp}   color="bg-indigo-600" to="/ordens" />
+        <KpiCard title="Total de OS"   value={total_os}        sub="novas · todos os tempos"    icon={TrendingUp}   color="bg-indigo-600" to="/ordens" />
+        <KpiCard title="Retornos em garantia" value={total_retornos ?? 0} sub="à parte do total · todos os tempos" icon={Undo2} color="bg-rose-500" to="/relatorios" />
         <KpiCard title="Clientes"      value={total_clientes}  sub="cadastrados"                icon={Users}        color="bg-violet-600" to="/clientes" />
         {isAdmin
           ? (

@@ -186,9 +186,12 @@ function AbaResumo({ dados, isAdmin, onMetaSalva }) {
       )}
 
       {/* KPIs principais */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <KPI label="Total de OS" value={t.total_os} icon={FileText} color="bg-blue-600">
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+        <KPI label="Total de OS (novas)" value={t.total_os} icon={FileText} color="bg-blue-600">
           <Variacao atual={t.total_os} anterior={a?.total_os}/>
+        </KPI>
+        <KPI label="Retornos em garantia" value={t.retornos ?? 0} icon={Undo2} color="bg-rose-500">
+          <Variacao atual={t.retornos ?? 0} anterior={a?.retornos} inverso/>
         </KPI>
         <KPI label="Pagas" value={t.pagas ?? t.finalizadas} icon={CheckCircle} color="bg-emerald-600">
           <Variacao atual={t.pagas ?? t.finalizadas} anterior={a?.pagas ?? a?.finalizadas}/>

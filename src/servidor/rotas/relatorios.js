@@ -42,7 +42,10 @@ const FINALIZADA = `os.status IN ('entregue','sem_reparo')`;   // concluída: o 
 // - Entregue: entra o valor total da OS, com os custos.
 // - Sem reparo: entra SÓ o valor cobrado pela análise (tabela os_analise_cobrada), sem custos.
 //   Sem análise lançada (R$ 0), não entra nada — o valor do conserto que ficou na OS é ignorado.
-const PAGA = `os.status = 'entregue'`;   // custos, peças, mão de obra e desconto: só de OS entregue
+const PAGA = `os.status = 'entregue'`;
+// Retorno em garantia: OS aberta porque um aparelho voltou (tabela os_retornos_garantia).
+// Não entra no "Total de OS" (só OS novas); tem contador próprio (regra do dono em 22/12/2026).
+const RETORNO = `EXISTS (SELECT 1 FROM os_retornos_garantia rg WHERE rg.ordem_id = os.id)`;   // custos, peças, mão de obra e desconto: só de OS entregue
 const sqAnalise = `COALESCE((SELECT a.valor FROM os_analise_cobrada a WHERE a.ordem_id = os.id), 0)`;
 const sqRecebido = `(CASE WHEN os.status = 'entregue' THEN os.valor_total WHEN os.status = 'sem_reparo' THEN ${sqAnalise} ELSE 0 END)`;
 const RECEBEU = `(os.status = 'entregue' OR (os.status = 'sem_reparo' AND ${sqAnalise} > 0))`;
@@ -84,8 +87,9 @@ function despesasFixas(inicio, fim) {
 function totaisPeriodo(inicio, fim) {
   const t = db.prepare(`
     SELECT
-      COUNT(*) as total_os,
-      COALESCE(SUM(CASE WHEN ${FINALIZADA} THEN 1 ELSE 0 END), 0) as finalizadas,
+      COALESCE(SUM(CASE WHEN ${RETORNO} THEN 0 ELSE 1 END), 0) as total_os,
+      COALESCE(SUM(CASE WHEN ${RETORNO} THEN 1 ELSE 0 END), 0) as retornos,
+      COALESCE(SUM(CASE WHEN ${FINALIZADA} AND NOT ${RETORNO} THEN 1 ELSE 0 END), 0) as finalizadas,
       COALESCE(SUM(CASE WHEN ${RECEBEU} THEN 1 ELSE 0 END), 0) as pagas,
       COALESCE(SUM(${sqRecebido}), 0) as faturamento,
       COALESCE(SUM(CASE WHEN ${PAGA} THEN os.valor_pecas ELSE 0 END), 0) as total_pecas,
@@ -135,7 +139,8 @@ function mesDaLoja(chave = null) {
 
 // ─── GET /api/relatorios/dashboard ───────────────────────────────────────────
 router.get('/dashboard', (req, res) => {
-  const total_os    = db.prepare("SELECT COUNT(*) as total FROM ordens_servico").get().total;
+  const total_os    = db.prepare(`SELECT COUNT(*) as total FROM ordens_servico os WHERE NOT ${RETORNO}`).get().total;
+  const total_retornos = db.prepare("SELECT COUNT(*) as total FROM os_retornos_garantia rg JOIN ordens_servico os ON os.id = rg.ordem_id").get().total;
   const os_abertas  = db.prepare("SELECT COUNT(*) as total FROM ordens_servico WHERE status NOT IN ('finalizado','entregue','sem_reparo','cancelado')").get().total;
   const os_hoje     = db.prepare("SELECT COUNT(*) as total FROM ordens_servico WHERE date(data_entrada, 'localtime') = date('now','localtime')").get().total;
   const total_clientes = db.prepare("SELECT COUNT(*) as total FROM clientes").get().total;
@@ -194,7 +199,7 @@ router.get('/dashboard', (req, res) => {
   `).all();
 
   res.json({
-    total_os, os_abertas, os_hoje, total_clientes,
+    total_os, total_retornos, os_abertas, os_hoje, total_clientes,
     faturamento_mes, faturamento_hoje, lucro_mes, mes_loja: mesLoja,
     por_status, ultimas_os, estoque_critico
   });
@@ -241,8 +246,9 @@ function mesAnterior(chave, n = 1) {
 
 function previsaoOS(modo = 'ciclo', agora = new Date()) {
   const porDia = {}, porMes = {};
-  db.prepare(`SELECT date(data_entrada, 'localtime') AS dia, COUNT(*) AS n
-              FROM ordens_servico WHERE data_entrada IS NOT NULL GROUP BY dia`).all()
+  // Só OS novas: retorno em garantia não é procura nova (tem contador próprio)
+  db.prepare(`SELECT date(os.data_entrada, 'localtime') AS dia, COUNT(*) AS n
+              FROM ordens_servico os WHERE os.data_entrada IS NOT NULL AND NOT ${RETORNO} GROUP BY dia`).all()
     .forEach(r => { porDia[r.dia] = r.n; const k = r.dia.slice(0, 7); porMes[k] = (porMes[k] || 0) + r.n; });
   const qtd = k => porMes[k] || 0;
   const mesAtual = chaveMes(agora.getFullYear(), agora.getMonth() + 1);
@@ -288,8 +294,8 @@ router.get('/os-por-mes', (req, res) => {
       SUM(CASE WHEN status NOT IN ('finalizado','entregue','sem_reparo','cancelado') THEN 1 ELSE 0 END) AS abertas,
       SUM(CASE WHEN status = 'cancelado' THEN 1 ELSE 0 END) AS canceladas,
       0 AS faturamento
-    FROM ordens_servico
-    WHERE data_entrada IS NOT NULL AND substr(${perEntrada}, 1, 4) = ?
+    FROM ordens_servico os
+    WHERE data_entrada IS NOT NULL AND NOT ${RETORNO} AND substr(${perEntrada}, 1, 4) = ?
     GROUP BY mes
   `).all(String(ano));
 
