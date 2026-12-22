@@ -125,6 +125,7 @@ Na mesma data, o modelo mostrava cerca de 1,0 OS por dia de semana, esperado de 
 - **Retorno em garantia** (`src/servidor/garantia.js`, tabela nova `os_retornos_garantia`, ligação na `LIGACOES` do `sincronizar.js`):
   - Em garantia = OS Entregue ou Aguardando pagamento com saída há até 90 dias.
   - Nova OS: se o cliente tem OS na garantia, aparece o aviso para marcar "É retorno da OS-X". Marcar já escolhe o mesmo aparelho.
+  - Botão **"Retorno em garantia"** no topo da Nova OS (22/12/2026): lista as OS na garantia de todos os clientes, com busca por nº, cliente ou aparelho. Escolher uma já preenche o cliente, o aparelho e a ligação (rota `/ordens/garantias-ativas?todas=1`).
   - Tela da OS: a OS nova mostra "Retorno em garantia da OS-X" (com técnico e serviço feito, e opção Desmarcar); a original mostra "Este aparelho voltou em garantia". Uma OS aberta sem marcar pode ser marcada depois.
   - Relatórios: cartão "Retornos em garantia" com quantidade, entregues no período, **taxa de retorno** (retornos ÷ entregues) e retornos por técnico do serviço original.
   - Só aceita ligar a uma OS do mesmo cliente que estava na garantia no dia da entrada.

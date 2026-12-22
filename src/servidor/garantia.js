@@ -12,10 +12,12 @@ export function hojeLocal() {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
-// OS do cliente que estavam na garantia na data de referência ('AAAA-MM-DD'), mais recentes primeiro
+// OS do cliente que estavam na garantia na data de referência ('AAAA-MM-DD'), mais recentes primeiro.
+// Sem cliente (clienteId = 0): todas as OS na garantia, de todos os clientes (botão "Retorno em garantia" da Nova OS).
 export function osEmGarantia(clienteId, ref = hojeLocal(), excluirId = 0) {
   return db.prepare(`
-    SELECT o.id, o.numero, o.status, o.equipamento_id, o.problema_descrito, o.solucao,
+    SELECT o.id, o.numero, o.status, o.equipamento_id, o.cliente_id, o.problema_descrito, o.solucao,
+           c.nome AS cliente_nome, c.telefone AS cliente_telefone,
            ${SAIDA} AS saida, date(${SAIDA}, '+${DIAS_GARANTIA} days') AS garantia_ate,
            CAST(julianday(date(${SAIDA}, '+${DIAS_GARANTIA} days')) - julianday(?) AS INTEGER) AS dias_restantes,
            e.tipo AS equip_tipo, e.marca AS equip_marca, e.modelo AS equip_modelo,
@@ -23,11 +25,12 @@ export function osEmGarantia(clienteId, ref = hojeLocal(), excluirId = 0) {
       FROM ordens_servico o
       LEFT JOIN equipamentos e ON e.id = o.equipamento_id
       LEFT JOIN usuarios u ON u.id = o.tecnico_id
-     WHERE o.cliente_id = ? AND o.id <> ?
+      LEFT JOIN clientes c ON c.id = o.cliente_id
+     WHERE (? = 0 OR o.cliente_id = ?) AND o.id <> ?
        AND o.status IN ('entregue', 'aguardando_pagamento')
        AND ${SAIDA} <= ? AND date(${SAIDA}, '+${DIAS_GARANTIA} days') >= ?
      ORDER BY ${SAIDA} DESC, o.id DESC
-  `).all(ref, clienteId, excluirId || 0, ref, ref);
+  `).all(ref, clienteId || 0, clienteId || 0, excluirId || 0, ref, ref);
 }
 
 // Ligação de uma OS: de qual OS ela é retorno e quais OS voltaram depois dela

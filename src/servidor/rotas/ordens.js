@@ -74,10 +74,11 @@ function normalizarItens(itens, itensAntigos, { travarPreco, travarCusto }) {
 const utc = s => new Date(String(s).replace(' ', 'T') + 'Z');
 
 // GET /api/ordens/garantias-ativas?cliente_id=&ref=AAAA-MM-DD — OS do cliente na garantia (para marcar retorno)
+// ?todas=1 — OS na garantia de todos os clientes (botão "Retorno em garantia" da Nova OS)
 // IMPORTANTE: precisa vir ANTES de /:id
 router.get('/garantias-ativas', (req, res) => {
   const cliente = Number(req.query.cliente_id);
-  if (!cliente) return res.json([]);
+  if (!cliente && req.query.todas !== '1') return res.json([]);
   res.json(osEmGarantia(cliente, req.query.ref || undefined, Number(req.query.excluir) || 0));
 });
 
