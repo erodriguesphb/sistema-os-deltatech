@@ -501,10 +501,10 @@ export default function Layout() {
       <div className="px-5 py-6" style={{ borderBottom: '1px solid rgba(255,255,255,0.1)' }}>
         <div className="flex items-center gap-3">
           <EmpresaLogo size={52} logoBase64={empresa?.logo} />
-          <div>
+          <div className="flex flex-col items-center text-center">
             <p className="text-white font-bold text-base leading-tight tracking-wide">{nomeExibicao}</p>
-            <p className="text-white/50 text-xs mt-0.5" style={{ marginLeft: '11px' }}>{segmento}</p>
-            <div style={{ marginLeft: '11px', marginTop: '5px' }}><SeloVersao /></div>
+            <p className="text-white/50 text-xs mt-0.5">{segmento}</p>
+            <div style={{ marginTop: '5px' }}><SeloVersao /></div>
           </div>
         </div>
       </div>
