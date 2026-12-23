@@ -190,6 +190,8 @@ router.get('/dashboard', (req, res) => {
 
   const ultimas_os = db.prepare(`
     SELECT os.id, os.numero, os.status, os.data_entrada, os.data_saida, os.updated_at, os.valor_total,
+           os.data_previsao, os.data_pagamento_prometida,
+           (SELECT MAX(h.inicio) FROM os_status_historico h WHERE h.ordem_id = os.id) AS status_desde,
            c.nome AS cliente_nome, c.foto AS cliente_foto, c.telefone AS cliente_telefone, os.problema_descrito,
            e.tipo AS equip_tipo, e.marca AS equip_marca, e.modelo AS equip_modelo
     FROM ordens_servico os
