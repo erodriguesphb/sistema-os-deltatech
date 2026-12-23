@@ -78,7 +78,7 @@ export function avisoDaOS(os) {
       const saida = dia(os.data_saida || os.updated_at);
       if (!saida) return { cor: 'cinza', texto: 'entregue' };
       const fim = new Date(saida); fim.setDate(fim.getDate() + 90);
-      return hoje <= fim ? { cor: 'verde', texto: `gar. ${ddmm(fim)}` } : { cor: 'cinza', texto: `entregue ${ddmm(saida)}` };
+      return hoje <= fim ? { cor: 'verde', texto: `Garantia ${ddmm(fim)}` } : { cor: 'cinza', texto: `entregue ${ddmm(saida)}` };
     }
     case 'sem_reparo': {
       const saida = dia(os.data_saida || os.updated_at);
