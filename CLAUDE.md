@@ -138,6 +138,15 @@ Na mesma data, o modelo mostrava cerca de 1,0 OS por dia de semana, esperado de 
   - Só aceita ligar a uma OS do mesmo cliente que estava na garantia no dia da entrada.
   - Foi feita como tabela nova (e não coluna nova) para não quebrar a sincronização com aparelhos ainda na versão antiga.
 
+## Cartão de OS na visão em blocos (Versão 7.5, 22/12/2026)
+
+`src/components/OSCartao.jsx`, usado no Painel ("Ordens por Mês" → botão de blocos). Branco e compacto, escolhido pelo dono depois de recusar o estilo ingresso e o metalizado:
+- foto do cliente com ponto na cor do status, etiqueta do status e número curto da OS;
+- aparelho com ícone pelo tipo (notebook, celular, impressora…) e o defeito relatado;
+- barra de 4 etapas (Entrada, Bancada, Pronto, Entregue) na cor do status;
+- aviso de prazo (`avisoDaOS`): no prazo/atrasada pela previsão de entrega, "sem resposta há X dias" (aguardando cliente), "pronto há X dias · avisar" (finalizado), data prometida de pagamento, garantia até (entregue).
+- A rota `/relatorios/dashboard` manda também `data_previsao`, `data_pagamento_prometida` e `status_desde` (último registro do histórico de status).
+
 ## Revisão geral de erros (Versão 7.0, 22/12/2026)
 
 Regras novas que valem daqui em diante:

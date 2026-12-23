@@ -8,6 +8,7 @@ import { useAuth } from '../context/AuthContext';
 import { useEmpresa } from '../context/EmpresaContext';
 import GarantiaBadge from '../components/GarantiaBadge';
 import GraficoOSPorMes from '../components/GraficoOSPorMes';
+import OSCartao from '../components/OSCartao';
 import ViewToggle, { useViewMode } from '../components/ViewToggle';
 import { abrirWhatsAppLembrete, tipoTemplatePorSituacao } from '../utils/whatsapp';
 import LembreteCupomModal from '../components/LembreteCupomModal';
@@ -447,31 +448,8 @@ export default function Dashboard() {
                 {/* Lista de OS do mês */}
                 {aberto && (
                   modoOS === 'blocos' ? (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3 p-4">
-                      {oss.map(os => (
-                        <Link
-                          key={os.id}
-                          to={`/ordens/${os.id}`}
-                          className="flex flex-col gap-2 p-3 rounded-xl border border-slate-200 hover:border-blue-300 hover:shadow-sm transition-all overflow-hidden min-w-0 bg-white"
-                        >
-                          <div className="flex items-center justify-between gap-2 min-w-0">
-                            <span className="font-mono text-xs font-bold text-blue-700 truncate">{os.numero}</span>
-                            <span className="text-xs text-slate-400 flex-shrink-0 whitespace-nowrap">{fmt.data(os.data_entrada)}</span>
-                          </div>
-                          <div className="flex items-center gap-1.5 flex-wrap">
-                            <span className={STATUS_COLORS[os.status]}>{STATUS_LABELS[os.status]}</span>
-                            <GarantiaBadge status={os.status} dataSaida={os.data_saida} updatedAt={os.updated_at} mini />
-                          </div>
-                          <div className="flex items-center gap-2.5 min-w-0">
-                            <AvatarCliente foto={os.cliente_foto} nome={os.cliente_nome} />
-                            <div className="min-w-0">
-                              <p className="text-sm font-medium text-slate-700 truncate">{os.cliente_nome}</p>
-                              <p className="text-xs text-slate-400 truncate">{textoEquipamento(os)}</p>
-                            </div>
-                          </div>
-                          <p className="text-sm font-semibold text-slate-700 mt-auto pt-2 border-t border-slate-100">{fmt.moeda(os.valor_total)}</p>
-                        </Link>
-                      ))}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3 p-4 bg-slate-50/60">
+                      {oss.map(os => <OSCartao key={os.id} os={os} equipamento={textoEquipamento(os)} />)}
                     </div>
                   ) : (
                     <div className="divide-y divide-slate-50">
