@@ -233,15 +233,19 @@ export default function NovaOS() {
   }
 
   return (
-    <div className="space-y-5 max-w-3xl">
+    <div className="space-y-5 max-w-[1600px] w-full">
       <div className="flex items-center gap-3">
         <Link to="/ordens" className="text-slate-500 hover:text-slate-700"><ArrowLeft size={20}/></Link>
         <h1 className="text-xl font-bold text-slate-800">Nova Ordem de Serviço</h1>
       </div>
 
       <form onSubmit={salvar} className="space-y-5">
+        {/* Telas grandes: 2 colunas (Cliente, Problema e Fotos à esquerda; Equipamento à direita) */}
+        <div className="grid xl:grid-cols-2 gap-5 items-start">
+        {/* Coluna da esquerda (em telas pequenas os cartões ficam na ordem 1, 2, 3, 4) */}
+        <div className={`contents xl:flex xl:flex-col xl:gap-5 xl:min-w-0 ${clienteSelecionado ? '' : 'xl:col-span-2'}`}>
         {/* 1. Cliente */}
-        <div className="card space-y-4">
+        <div className={`card space-y-4 min-w-0 order-1`}>
           <div className="flex items-center justify-between gap-2 flex-wrap">
             <h2 className="font-semibold text-slate-700">1. Cliente</h2>
             <button type="button" onClick={abrirPainelRetorno}
@@ -311,9 +315,91 @@ export default function NovaOS() {
           )}
         </div>
 
+        {/* 3. Problema */}
+        {clienteSelecionado && (
+          <div className="card space-y-4 min-w-0 order-3">
+            <h2 className="font-semibold text-slate-700">3. Problema e Detalhes</h2>
+            <div className="grid sm:grid-cols-2 gap-4">
+              <Field label="Descrição do Problema *" value={form.problema_descrito} onChange={upd('problema_descrito')} rows={3} span={2} required/>
+              <Field label="Previsão de entrega" value={form.data_previsao} onChange={upd('data_previsao')} type="date"/>
+              <SelectField label="Aberta por" value={form.criado_por_id} onChange={upd('criado_por_id')}
+                options={tecnicos.map(t => ({ value: t.id, label: t.nome }))}/>
+            </div>
+          </div>
+        )}
+
+        {/* 4. Fotos do Equipamento */}
+        {clienteSelecionado && (
+          <div className="card space-y-4 min-w-0 order-4">
+            <div className="flex items-center justify-between">
+              <h2 className="font-semibold text-slate-700 flex items-center gap-2">
+                <Camera size={16}/> 4. Fotos do Equipamento
+              </h2>
+              <div className="flex gap-2">
+                {fotosSelecionadas.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => abrirCarrossel(0)}
+                    className="btn-secondary py-1.5 text-xs"
+                  >
+                    <ChevronLeft size={13}/><ChevronRight size={13}/>
+                    Ver fotos ({fotosSelecionadas.length})
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => inputFotoRef.current?.click()}
+                  className="btn-secondary py-1.5 text-xs"
+                >
+                  <ImagePlus size={14}/> Adicionar Fotos
+                </button>
+              </div>
+              <input
+                ref={inputFotoRef}
+                type="file"
+                accept="image/*"
+                multiple
+                className="hidden"
+                onChange={adicionarFotos}
+              />
+            </div>
+
+            {fotosSelecionadas.length === 0 ? (
+              <p className="text-slate-400 text-sm text-center py-4">
+                Opcional — adicione fotos do equipamento. As fotos não aparecem na impressão.
+              </p>
+            ) : (
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                {fotosSelecionadas.map((f, idx) => (
+                  <div key={idx} className="relative group rounded-lg overflow-hidden border border-slate-200">
+                    <img
+                      src={f.preview}
+                      alt={f.file.name}
+                      className="w-full h-32 object-cover cursor-pointer hover:opacity-90 transition-opacity"
+                      onClick={() => abrirCarrossel(idx)}
+                    />
+                    <div className="absolute inset-x-0 bottom-0 bg-black/50 text-white text-xs px-2 py-1 truncate opacity-0 group-hover:opacity-100 transition-opacity">
+                      {f.file.name}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => removerFoto(idx)}
+                      className="absolute top-1 right-1 bg-red-500 hover:bg-red-600 text-white rounded-full p-0.5 opacity-0 group-hover:opacity-100 transition-opacity"
+                    >
+                      <X size={12}/>
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        </div>
+
         {/* 2. Equipamento */}
         {clienteSelecionado && (
-          <div className="card space-y-4">
+          <div className="card space-y-4 min-w-0 order-2 xl:order-none">
             <h2 className="font-semibold text-slate-700">2. Equipamento</h2>
             {garantias.length > 0 && (
               <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 space-y-2">
@@ -402,85 +488,7 @@ export default function NovaOS() {
           </div>
         )}
 
-        {/* 3. Problema */}
-        {clienteSelecionado && (
-          <div className="card space-y-4">
-            <h2 className="font-semibold text-slate-700">3. Problema e Detalhes</h2>
-            <div className="grid sm:grid-cols-2 gap-4">
-              <Field label="Descrição do Problema *" value={form.problema_descrito} onChange={upd('problema_descrito')} rows={3} span={2} required/>
-              <Field label="Previsão de entrega" value={form.data_previsao} onChange={upd('data_previsao')} type="date"/>
-              <SelectField label="Aberta por" value={form.criado_por_id} onChange={upd('criado_por_id')}
-                options={tecnicos.map(t => ({ value: t.id, label: t.nome }))}/>
-            </div>
-          </div>
-        )}
-
-        {/* 4. Fotos do Equipamento */}
-        {clienteSelecionado && (
-          <div className="card space-y-4">
-            <div className="flex items-center justify-between">
-              <h2 className="font-semibold text-slate-700 flex items-center gap-2">
-                <Camera size={16}/> 4. Fotos do Equipamento
-              </h2>
-              <div className="flex gap-2">
-                {fotosSelecionadas.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => abrirCarrossel(0)}
-                    className="btn-secondary py-1.5 text-xs"
-                  >
-                    <ChevronLeft size={13}/><ChevronRight size={13}/>
-                    Ver fotos ({fotosSelecionadas.length})
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => inputFotoRef.current?.click()}
-                  className="btn-secondary py-1.5 text-xs"
-                >
-                  <ImagePlus size={14}/> Adicionar Fotos
-                </button>
-              </div>
-              <input
-                ref={inputFotoRef}
-                type="file"
-                accept="image/*"
-                multiple
-                className="hidden"
-                onChange={adicionarFotos}
-              />
-            </div>
-
-            {fotosSelecionadas.length === 0 ? (
-              <p className="text-slate-400 text-sm text-center py-4">
-                Opcional — adicione fotos do equipamento. As fotos não aparecem na impressão.
-              </p>
-            ) : (
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                {fotosSelecionadas.map((f, idx) => (
-                  <div key={idx} className="relative group rounded-lg overflow-hidden border border-slate-200">
-                    <img
-                      src={f.preview}
-                      alt={f.file.name}
-                      className="w-full h-32 object-cover cursor-pointer hover:opacity-90 transition-opacity"
-                      onClick={() => abrirCarrossel(idx)}
-                    />
-                    <div className="absolute inset-x-0 bottom-0 bg-black/50 text-white text-xs px-2 py-1 truncate opacity-0 group-hover:opacity-100 transition-opacity">
-                      {f.file.name}
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => removerFoto(idx)}
-                      className="absolute top-1 right-1 bg-red-500 hover:bg-red-600 text-white rounded-full p-0.5 opacity-0 group-hover:opacity-100 transition-opacity"
-                    >
-                      <X size={12}/>
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
+        </div>
 
         <div className="flex justify-end gap-3">
           <Link to="/ordens" className="btn-secondary">Cancelar</Link>
