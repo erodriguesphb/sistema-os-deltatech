@@ -246,3 +246,7 @@ html.dark .label {
   box-shadow: inset 0 1px 0 rgba(255,255,255,.9), inset 0 -1px 0 rgba(0,0,0,.12), 0 1px 2px rgba(15,23,42,.15);
 }
 .os-placa-metal small { font-size: 9px; font-weight: 600; color: #64748b; margin-right: 2px; letter-spacing: 0; }
+
+/* Sombra dos cartões de OS (Versão 7.8): separa um cartão do outro */
+.os-cartao { box-shadow: 0 1px 2px rgba(15,23,42,.06), 0 4px 10px -2px rgba(15,23,42,.10); }
+.os-cartao:hover { box-shadow: 0 2px 4px rgba(15,23,42,.08), 0 10px 20px -4px rgba(15,23,42,.18); }

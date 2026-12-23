@@ -121,7 +121,7 @@ export default function OSCartao({ os, equipamento }) {
 
   return (
     <Link to={`/ordens/${os.id}`}
-      className="flex flex-col gap-2.5 p-3 rounded-xl border border-slate-200 bg-white hover:border-blue-300 hover:shadow-md transition-all min-w-0 overflow-hidden">
+      className="os-cartao flex flex-col gap-2.5 p-3 rounded-xl border border-slate-200 bg-white hover:border-blue-300 hover:-translate-y-0.5 transition-all min-w-0 overflow-hidden">
       {/* Cliente + status + número */}
       <div className="flex items-center gap-2.5 min-w-0">
         <FotoCliente foto={os.cliente_foto} nome={os.cliente_nome} cor={cor} />

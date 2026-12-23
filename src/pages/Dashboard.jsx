@@ -448,7 +448,7 @@ export default function Dashboard() {
                 {/* Lista de OS do mês */}
                 {aberto && (
                   modoOS === 'blocos' ? (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3 p-4 bg-slate-50/60">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4 p-4 bg-slate-100/70">
                       {oss.map(os => <OSCartao key={os.id} os={os} equipamento={textoEquipamento(os)} />)}
                     </div>
                   ) : (
