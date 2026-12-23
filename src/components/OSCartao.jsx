@@ -2,9 +2,9 @@
 // (ponto na foto, etiqueta, ícone do aparelho e barra de etapas) e um aviso de prazo que muda sozinho.
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Laptop, Smartphone, Tablet, Printer, Monitor, Gamepad2, Tv, Watch, Headphones, Camera, Speaker, Cpu, Wrench } from 'lucide-react';
 import { STATUS_LABELS, fmt, urlUpload } from '../utils/api';
 import { dataLocal } from '../utils/mesLoja';
+import { IconeAparelho } from '../utils/iconeAparelho';
 import GarantiaBadge from './GarantiaBadge';
 
 // Cor de cada status (mesmos tons das etiquetas de "OS por Status")
@@ -31,23 +31,6 @@ const AVISO = {
   cinza:    'bg-slate-100 text-slate-600',
 };
 
-function IconeAparelho({ tipo, className }) {
-  const t = String(tipo || '').toLowerCase();
-  const I = /note|laptop|macbook|chromebook/.test(t) ? Laptop
-    : /celular|smart|iphone|telefone|fone celular/.test(t) ? Smartphone
-    : /tablet|ipad/.test(t) ? Tablet
-    : /impress|multifunc/.test(t) ? Printer
-    : /\btv\b|televis/.test(t) ? Tv
-    : /monitor|pc|desktop|computador|gabinete|all.?in.?one|imac/.test(t) ? Monitor
-    : /video.?game|console|playstation|ps[2345]|xbox|nintendo|switch|controle/.test(t) ? Gamepad2
-    : /rel[oó]gio|watch/.test(t) ? Watch
-    : /fone|headset|headphone/.test(t) ? Headphones
-    : /c[aâ]mera/.test(t) ? Camera
-    : /caixa de som|som|speaker/.test(t) ? Speaker
-    : /placa|processador|hd|ssd|mem[oó]ria/.test(t) ? Cpu
-    : Wrench;
-  return <I size={15} className={className} />;
-}
 
 const hojeZero = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d; };
 const dia = v => { const d = dataLocal(v); if (!d) return null; const z = new Date(d); z.setHours(0, 0, 0, 0); return z; };
@@ -112,7 +95,7 @@ function FotoCliente({ foto, nome, cor }) {
   );
 }
 
-export default function OSCartao({ os, equipamento }) {
+export default function OSCartao({ os, equipamento, iconesTipos }) {
   const cor = COR[os.status] || COR.aberto;
   const etapa = ETAPA[os.status] || 1;
   const aviso = avisoDaOS(os);
@@ -138,7 +121,7 @@ export default function OSCartao({ os, equipamento }) {
       {/* Aparelho */}
       <div className="flex items-center gap-2.5 bg-slate-50 rounded-lg px-2.5 py-2 min-w-0">
         <div className={`w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0 ${cor.icone}`}>
-          <IconeAparelho tipo={os.equip_tipo} />
+          <IconeAparelho tipo={os.equip_tipo} escolhidos={iconesTipos} extras={[os.equip_marca, os.equip_modelo]} />
         </div>
         <div className="min-w-0">
           <p className="text-[13px] text-slate-700 truncate">{equipamento || os.equip_tipo || 'Aparelho'}</p>
