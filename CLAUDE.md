@@ -139,6 +139,7 @@ A rota `/relatorios/os-por-mes` monta tudo a partir das OS por dia, em `previsao
 - aparelho com ícone pelo tipo (notebook, celular, impressora…) e o defeito relatado;
 - barra de 4 etapas (Entrada, Bancada, Pronto, Entregue) na cor do status;
 - aviso de prazo (`avisoDaOS`): no prazo/atrasada pela previsão de entrega, "sem resposta há X dias" (aguardando cliente), "pronto há X dias · avisar" (finalizado), data prometida de pagamento, garantia até (entregue).
+- **Cores dos status** (aprovadas pelo dono, Versão 7.6): uma cor só para cada status. Orçamento cinza com contorno, Aberto azul, Em andamento violeta, Aguardando peça **marrom**, Aguardando cliente rosa, Finalizado turquesa, Aguardando pagamento amarelo, **Entregue verde cheio** e **Sem reparo grafite cheio** (letra branca, os dois de destaque), Cancelado vermelho. Ficam em `.badge-*` (`src/index.css`), no `COR` do `OSCartao.jsx` e no `ST` de `src/status/pagina.js` (página do cliente). "Ativo" e "Administrador" usam `.badge-ativo` e `.badge-admin`.
 - A rota `/relatorios/dashboard` manda também `data_previsao`, `data_pagamento_prometida` e `status_desde` (último registro do histórico de status).
 
 ## Revisão geral de erros (Versão 7.0, 22/12/2026)

@@ -279,10 +279,10 @@ export default function Usuarios() {
                 </div>
               </div>
               <div className="flex items-center gap-2 flex-wrap pt-2 border-t border-slate-100 mt-auto">
-                <span className={u.perfil === 'admin' ? 'badge-em_andamento' : 'badge-aberto'}>
+                <span className={u.perfil === 'admin' ? 'badge-admin' : 'badge-aberto'}>
                   {u.perfil === 'admin' ? 'Admin' : 'Técnico'}
                 </span>
-                <span className={u.ativo ? 'badge-finalizado' : 'badge-cancelado'}>
+                <span className={u.ativo ? 'badge-ativo' : 'badge-cancelado'}>
                   {u.ativo ? 'Ativo' : 'Inativo'}
                 </span>
                 <button onClick={e => { e.stopPropagation(); abrirEditar(u); }} className="ml-auto p-1.5 hover:bg-blue-50 rounded text-blue-600" title="Editar">
@@ -317,12 +317,12 @@ export default function Usuarios() {
                     </td>
                     <td className="px-4 py-3 text-slate-500 hidden sm:table-cell">{u.email}</td>
                     <td className="px-4 py-3">
-                      <span className={u.perfil === 'admin' ? 'badge-em_andamento' : 'badge-aberto'}>
+                      <span className={u.perfil === 'admin' ? 'badge-admin' : 'badge-aberto'}>
                         {u.perfil === 'admin' ? 'Admin' : 'Técnico'}
                       </span>
                     </td>
                     <td className="px-4 py-3">
-                      <span className={u.ativo ? 'badge-finalizado' : 'badge-cancelado'}>
+                      <span className={u.ativo ? 'badge-ativo' : 'badge-cancelado'}>
                         {u.ativo ? 'Ativo' : 'Inativo'}
                       </span>
                     </td>

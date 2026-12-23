@@ -9,16 +9,16 @@ import GarantiaBadge from './GarantiaBadge';
 
 // Cor de cada status (mesmos tons das etiquetas de "OS por Status")
 const COR = {
-  orcamento:            { ponto: 'bg-cyan-500',   suave: 'bg-cyan-100 text-cyan-800',     icone: 'bg-cyan-100 text-cyan-700',     barra: 'bg-cyan-500' },
-  aberto:               { ponto: 'bg-blue-500',   suave: 'bg-blue-100 text-blue-800',     icone: 'bg-blue-100 text-blue-700',     barra: 'bg-blue-500' },
-  em_andamento:         { ponto: 'bg-amber-500',  suave: 'bg-amber-100 text-amber-800',   icone: 'bg-amber-100 text-amber-700',   barra: 'bg-amber-500' },
-  aguardando_peca:      { ponto: 'bg-orange-500', suave: 'bg-orange-100 text-orange-800', icone: 'bg-orange-100 text-orange-700', barra: 'bg-orange-500' },
-  aguardando_cliente:   { ponto: 'bg-purple-500', suave: 'bg-purple-100 text-purple-800', icone: 'bg-purple-100 text-purple-700', barra: 'bg-purple-500' },
-  finalizado:           { ponto: 'bg-green-500',  suave: 'bg-green-100 text-green-800',   icone: 'bg-green-100 text-green-700',   barra: 'bg-green-500' },
-  aguardando_pagamento: { ponto: 'bg-yellow-500', suave: 'bg-yellow-100 text-yellow-800', icone: 'bg-yellow-100 text-yellow-700', barra: 'bg-yellow-500' },
-  entregue:             { ponto: 'bg-slate-400',  suave: 'bg-slate-100 text-slate-700',   icone: 'bg-slate-100 text-slate-600',   barra: 'bg-slate-400' },
-  sem_reparo:           { ponto: 'bg-stone-400',  suave: 'bg-stone-200 text-stone-700',   icone: 'bg-stone-100 text-stone-600',   barra: 'bg-stone-400' },
-  cancelado:            { ponto: 'bg-red-500',    suave: 'bg-red-100 text-red-800',       icone: 'bg-red-100 text-red-700',       barra: 'bg-red-400' },
+  orcamento:            { ponto: 'bg-slate-400', suave: 'bg-slate-100 text-slate-600 ring-1 ring-inset ring-slate-300', icone: 'bg-slate-100 text-slate-600', barra: 'bg-slate-400' },
+  aberto:               { ponto: 'bg-blue-500', suave: 'bg-blue-100 text-blue-800', icone: 'bg-blue-100 text-blue-700', barra: 'bg-blue-500' },
+  em_andamento:         { ponto: 'bg-violet-500', suave: 'bg-violet-100 text-violet-800', icone: 'bg-violet-100 text-violet-700', barra: 'bg-violet-500' },
+  aguardando_peca:      { ponto: 'bg-[#8b5a2b]', suave: 'bg-[#e7d8c9] text-[#5c3a1e]', icone: 'bg-[#efe4d8] text-[#6b4423]', barra: 'bg-[#8b5a2b]' },
+  aguardando_cliente:   { ponto: 'bg-pink-500', suave: 'bg-pink-100 text-pink-800', icone: 'bg-pink-100 text-pink-700', barra: 'bg-pink-500' },
+  finalizado:           { ponto: 'bg-cyan-500', suave: 'bg-cyan-100 text-cyan-800', icone: 'bg-cyan-100 text-cyan-700', barra: 'bg-cyan-500' },
+  aguardando_pagamento: { ponto: 'bg-yellow-400', suave: 'bg-yellow-100 text-yellow-800', icone: 'bg-yellow-100 text-yellow-700', barra: 'bg-yellow-400' },
+  entregue:             { ponto: 'bg-green-600', suave: 'bg-green-600 text-white', icone: 'bg-green-100 text-green-700', barra: 'bg-green-600' },
+  sem_reparo:           { ponto: 'bg-slate-800', suave: 'bg-slate-800 text-white', icone: 'bg-slate-200 text-slate-800', barra: 'bg-slate-800' },
+  cancelado:            { ponto: 'bg-red-500', suave: 'bg-red-100 text-red-800', icone: 'bg-red-100 text-red-700', barra: 'bg-red-500' },
 };
 
 // Etapas: Entrada → Bancada → Pronto → Entregue

@@ -47,7 +47,7 @@ function ModalVisualizacao({ servico, onFechar, onEditar, podeEditar }) {
             </div>
             <div className="bg-slate-50 rounded-xl p-3">
               <p className="text-xs text-slate-400 font-medium mb-1">Status</p>
-              <span className={servico.ativo ? 'badge-finalizado' : 'badge-cancelado'}>
+              <span className={servico.ativo ? 'badge-ativo' : 'badge-cancelado'}>
                 {servico.ativo ? 'Ativo' : 'Inativo'}
               </span>
             </div>
@@ -152,7 +152,7 @@ export default function Servicos() {
               </div>
               {s.descricao && <p className="text-xs text-slate-500 line-clamp-2 break-words">{s.descricao}</p>}
               <div className="flex items-end justify-between gap-2 pt-2 border-t border-slate-100 mt-auto">
-                <span className={s.ativo ? 'badge-finalizado' : 'badge-cancelado'}>{s.ativo ? 'Ativo' : 'Inativo'}</span>
+                <span className={s.ativo ? 'badge-ativo' : 'badge-cancelado'}>{s.ativo ? 'Ativo' : 'Inativo'}</span>
                 <span className="font-bold text-blue-700 text-lg">{fmt.moeda(s.preco)}</span>
               </div>
               <div className="flex justify-end gap-1">
@@ -191,7 +191,7 @@ export default function Servicos() {
                     <td className="px-4 py-3 text-slate-500 hidden md:table-cell">{s.categoria || '—'}</td>
                     <td className="px-4 py-3 font-semibold text-slate-700">{fmt.moeda(s.preco)}</td>
                     <td className="px-4 py-3">
-                      <span className={s.ativo ? 'badge-finalizado' : 'badge-cancelado'}>{s.ativo ? 'Ativo' : 'Inativo'}</span>
+                      <span className={s.ativo ? 'badge-ativo' : 'badge-cancelado'}>{s.ativo ? 'Ativo' : 'Inativo'}</span>
                     </td>
                     <td className="px-4 py-3">
                       <div className="flex gap-1 justify-end">

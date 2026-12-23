@@ -174,16 +174,21 @@ html.dark .hover\:bg-slate-100:hover  { background-color: #1e293b !important; }
   .card {
     @apply bg-white rounded-xl shadow-sm border border-slate-200 p-5;
   }
-  .badge-aberto             { @apply bg-blue-100   text-blue-800   text-xs font-semibold px-2 py-0.5 rounded-full; }
-  .badge-em_andamento       { @apply bg-amber-100  text-amber-800  text-xs font-semibold px-2 py-0.5 rounded-full; }
-  .badge-aguardando_peca    { @apply bg-orange-100 text-orange-800 text-xs font-semibold px-2 py-0.5 rounded-full; }
-  .badge-orcamento          { @apply bg-cyan-100 text-cyan-800 text-xs font-semibold px-2 py-0.5 rounded-full; }
-  .badge-aguardando_cliente { @apply bg-purple-100 text-purple-800 text-xs font-semibold px-2 py-0.5 rounded-full; }
-  .badge-finalizado         { @apply bg-green-100  text-green-800  text-xs font-semibold px-2 py-0.5 rounded-full; }
-  .badge-aguardando_pagamento { @apply bg-yellow-100 text-yellow-800 text-xs font-semibold px-2 py-0.5 rounded-full; }
-  .badge-entregue           { @apply bg-slate-100  text-slate-700  text-xs font-semibold px-2 py-0.5 rounded-full; }
-  .badge-cancelado          { @apply bg-red-100    text-red-800    text-xs font-semibold px-2 py-0.5 rounded-full; }
-  .badge-sem_reparo         { @apply bg-stone-200  text-stone-700  text-xs font-semibold px-2 py-0.5 rounded-full; }
+  /* Cores dos status (aprovadas pelo dono, 22/12/2026): uma cor só para cada status.
+     Destaque: Entregue = verde cheio, Sem reparo = grafite cheio. Aguardando peça = marrom (não confundir com o amarelo do pagamento). */
+  .badge-orcamento             { @apply bg-slate-100 text-slate-600 ring-1 ring-inset ring-slate-300 text-xs font-semibold px-2 py-0.5 rounded-full; }
+  .badge-aberto                { @apply bg-blue-100 text-blue-800 text-xs font-semibold px-2 py-0.5 rounded-full; }
+  .badge-em_andamento          { @apply bg-violet-100 text-violet-800 text-xs font-semibold px-2 py-0.5 rounded-full; }
+  .badge-aguardando_peca       { @apply bg-[#e7d8c9] text-[#5c3a1e] text-xs font-semibold px-2 py-0.5 rounded-full; }
+  .badge-aguardando_cliente    { @apply bg-pink-100 text-pink-800 text-xs font-semibold px-2 py-0.5 rounded-full; }
+  .badge-finalizado            { @apply bg-cyan-100 text-cyan-800 text-xs font-semibold px-2 py-0.5 rounded-full; }
+  .badge-aguardando_pagamento  { @apply bg-yellow-100 text-yellow-800 text-xs font-semibold px-2 py-0.5 rounded-full; }
+  .badge-entregue              { @apply bg-green-600 text-white text-xs font-semibold px-2 py-0.5 rounded-full; }
+  .badge-sem_reparo            { @apply bg-slate-800 text-white text-xs font-semibold px-2 py-0.5 rounded-full; }
+  .badge-cancelado             { @apply bg-red-100 text-red-800 text-xs font-semibold px-2 py-0.5 rounded-full; }
+  /* Etiquetas que não são status de OS */
+  .badge-ativo                 { @apply bg-green-100 text-green-800 text-xs font-semibold px-2 py-0.5 rounded-full; }
+  .badge-admin                 { @apply bg-amber-100 text-amber-800 text-xs font-semibold px-2 py-0.5 rounded-full; }
 }
 
 /* Modo escuro para componentes customizados */
