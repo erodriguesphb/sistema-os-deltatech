@@ -711,7 +711,7 @@ export default function Layout() {
         </header>
 
         {/* Conteúdo das páginas */}
-        <main ref={mainRef} className="flex-1 overflow-y-auto overscroll-contain p-4 lg:p-6">
+        <main ref={mainRef} className="flex-1 overflow-y-auto overflow-x-hidden overscroll-contain p-4 lg:p-6">
           {verContas && (
             <AlertasContas alertas={alertasContas} onAtualizado={d => setAlertasContas(d.alertas || [])} />
           )}

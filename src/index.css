@@ -219,3 +219,13 @@ html.dark .label {
   .no-print { display: none !important; }
   body { background: white !important; }
 }
+
+/* Celular (22/12/2026): itens de grade não alargam a tela por causa de um texto comprido
+   (as linhas com "…" passam a encolher dentro do cartão, em vez de empurrar a página para fora). */
+.grid > * { min-width: 0; }
+
+/* iPhone/iPad: o Safari dá zoom sozinho ao tocar num campo com letra menor que 16 px
+   e o app às vezes reabre com esse zoom. Com 16 px nos campos, ele não amplia mais sozinho. */
+@supports (-webkit-touch-callout: none) {
+  input, select, textarea { font-size: 16px !important; }
+}
