@@ -31,14 +31,14 @@ const svg = (n, extra = '') => `<svg viewBox="0 0 24 24" fill="none" stroke="cur
 const ST = {
   recebido:             { t: 'Recebido na loja',        d: 'Seu aparelho chegou e já está registrado conosco.',                                  cor: '#2563eb', ic: 'inbox',    etapa: 0 },
   aberto:               { t: 'Recebido na loja',        d: 'Seu aparelho está na fila e logo será analisado pelo técnico.',                     cor: '#2563eb', ic: 'inbox',    etapa: 0 },
-  orcamento:            { t: 'Em análise',              d: 'Estamos avaliando o defeito para preparar o orçamento.',                            cor: '#7c3aed', ic: 'busca',    etapa: 1 },
-  em_andamento:         { t: 'Em reparo',               d: 'Nosso técnico está trabalhando no seu aparelho.',                                   cor: '#2563eb', ic: 'chave',    etapa: 1 },
-  aguardando_peca:      { t: 'Aguardando peça',         d: 'Estamos aguardando a chegada de uma peça para concluir o reparo.',                  cor: '#d97706', ic: 'caixa',    etapa: 1 },
-  aguardando_cliente:   { t: 'Aguardando seu retorno',  d: 'Precisamos falar com você para seguir com o serviço. Fale conosco pelo WhatsApp.', cor: '#d97706', ic: 'fala',     etapa: 1 },
-  finalizado:           { t: 'Pronto para retirada',    d: 'Seu aparelho está pronto! Já pode vir buscar.',                                     cor: '#059669', ic: 'checkC',   etapa: 2 },
-  aguardando_pagamento: { t: 'Aguardando pagamento',    d: 'O serviço foi concluído e está aguardando o pagamento.',                            cor: '#d97706', ic: 'carteira', etapa: 2 },
-  entregue:             { t: 'Entregue',                d: 'Aparelho entregue. Obrigado pela confiança!',                                       cor: '#059669', ic: 'maos',     etapa: 3 },
-  sem_reparo:           { t: 'Finalizado sem reparo',   d: 'Infelizmente não foi possível realizar o reparo. Em caso de dúvida, fale conosco.', cor: '#64748b', ic: 'x',        etapa: 3 },
+  orcamento:            { t: 'Em análise',              d: 'Estamos avaliando o defeito para preparar o orçamento.',                            cor: '#64748b', ic: 'busca',    etapa: 1 },
+  em_andamento:         { t: 'Em reparo',               d: 'Nosso técnico está trabalhando no seu aparelho.',                                   cor: '#7c3aed', ic: 'chave',    etapa: 1 },
+  aguardando_peca:      { t: 'Aguardando peça',         d: 'Estamos aguardando a chegada de uma peça para concluir o reparo.',                  cor: '#8b5a2b', ic: 'caixa',    etapa: 1 },
+  aguardando_cliente:   { t: 'Aguardando seu retorno',  d: 'Precisamos falar com você para seguir com o serviço. Fale conosco pelo WhatsApp.', cor: '#db2777', ic: 'fala',     etapa: 1 },
+  finalizado:           { t: 'Pronto para retirada',    d: 'Seu aparelho está pronto! Já pode vir buscar.',                                     cor: '#0891b2', ic: 'checkC',   etapa: 2 },
+  aguardando_pagamento: { t: 'Aguardando pagamento',    d: 'O serviço foi concluído e está aguardando o pagamento.',                            cor: '#ca8a04', ic: 'carteira', etapa: 2 },
+  entregue:             { t: 'Entregue',                d: 'Aparelho entregue. Obrigado pela confiança!',                                       cor: '#16a34a', ic: 'maos',     etapa: 3 },
+  sem_reparo:           { t: 'Finalizado sem reparo',   d: 'Infelizmente não foi possível realizar o reparo. Em caso de dúvida, fale conosco.', cor: '#1e293b', ic: 'x',        etapa: 3 },
 };
 const ETAPAS = ['Recebido', 'Em reparo', 'Pronto', 'Entregue'];
 
