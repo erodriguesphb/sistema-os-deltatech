@@ -141,10 +141,10 @@ Na mesma data, o modelo mostrava cerca de 1,0 OS por dia de semana, esperado de 
 ## Cartão de OS na visão em blocos (Versão 7.5, 22/12/2026)
 
 `src/components/OSCartao.jsx`, usado no Painel ("Ordens por Mês" → botão de blocos). Branco e compacto, escolhido pelo dono depois de recusar o estilo ingresso e o metalizado:
-- foto do cliente com ponto na cor do status, etiqueta do status e número curto da OS;
+- foto do cliente com ponto na cor do status, etiqueta do status e número curto da OS numa **placa prateada metalizada** (`.os-placa-metal` em `index.css`, Versão 7.7);
 - aparelho com ícone pelo tipo (notebook, celular, impressora…) e o defeito relatado;
 - barra de 4 etapas (Entrada, Bancada, Pronto, Entregue) na cor do status;
-- aviso de prazo (`avisoDaOS`): no prazo/atrasada pela previsão de entrega, "sem resposta há X dias" (aguardando cliente), "pronto há X dias · avisar" (finalizado), data prometida de pagamento, garantia até (entregue).
+- aviso de prazo (`avisoDaOS`): no prazo/atrasada pela previsão de entrega, "sem resposta há X dias" (aguardando cliente), "pronto há X dias · avisar" (finalizado), data prometida de pagamento, "gar. DD/MM" (entregue; o selo "🛡 X dias" ao lado do status continua).
 - **Cores dos status** (aprovadas pelo dono, Versão 7.6): uma cor só para cada status. Orçamento cinza com contorno, Aberto azul, Em andamento violeta, Aguardando peça **marrom**, Aguardando cliente rosa, Finalizado turquesa, Aguardando pagamento amarelo, **Entregue verde cheio** e **Sem reparo grafite cheio** (letra branca, os dois de destaque), Cancelado vermelho. Ficam em `.badge-*` (`src/index.css`), no `COR` do `OSCartao.jsx` e no `ST` de `src/status/pagina.js` (página do cliente). "Ativo" e "Administrador" usam `.badge-ativo` e `.badge-admin`.
 - A rota `/relatorios/dashboard` manda também `data_previsao`, `data_pagamento_prometida` e `status_desde` (último registro do histórico de status).
 

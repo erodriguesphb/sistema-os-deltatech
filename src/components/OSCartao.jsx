@@ -78,7 +78,7 @@ export function avisoDaOS(os) {
       const saida = dia(os.data_saida || os.updated_at);
       if (!saida) return { cor: 'cinza', texto: 'entregue' };
       const fim = new Date(saida); fim.setDate(fim.getDate() + 90);
-      return hoje <= fim ? { cor: 'verde', texto: `garantia até ${ddmm(fim)}` } : { cor: 'cinza', texto: `entregue ${ddmm(saida)}` };
+      return hoje <= fim ? { cor: 'verde', texto: `gar. ${ddmm(fim)}` } : { cor: 'cinza', texto: `entregue ${ddmm(saida)}` };
     }
     case 'sem_reparo': {
       const saida = dia(os.data_saida || os.updated_at);
@@ -128,11 +128,11 @@ export default function OSCartao({ os, equipamento }) {
         <div className="min-w-0 flex-1">
           <p className="text-sm font-semibold text-slate-800 truncate">{os.cliente_nome || '—'}</p>
           <div className="flex items-center gap-1 flex-wrap mt-0.5">
-            <span className={`text-[11px] font-semibold px-2 py-px rounded-full ${cor.suave}`}>{STATUS_LABELS[os.status] || os.status}</span>
+            <span className={`text-[11px] font-semibold px-2 py-px rounded-full whitespace-nowrap ${cor.suave}`}>{STATUS_LABELS[os.status] || os.status}</span>
             <GarantiaBadge status={os.status} dataSaida={os.data_saida} updatedAt={os.updated_at} mini />
           </div>
         </div>
-        <span className="font-mono text-[11px] text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded-md flex-shrink-0" title={os.numero}>{numeroCurto}</span>
+        <span className="os-placa-metal flex-shrink-0" title={os.numero}><small>OS</small>{numeroCurto}</span>
       </div>
 
       {/* Aparelho */}
