@@ -65,6 +65,27 @@ export function EmpresaProvider({ children }) {
     }
     link.type = 'image/png';
     link.href = logoSrc;
+    // Logo redonda com fundo preto nos cantos (como a da loja): recorta em círculo para não sobrar "pontas pretas"
+    let cancelado = false;
+    const img = new Image();
+    img.onload = () => {
+      if (cancelado) return;
+      try {
+        const T = 64, cv = document.createElement('canvas');
+        cv.width = cv.height = T;
+        const cx = cv.getContext('2d');
+        cx.drawImage(img, 0, 0, T, T);
+        const canto = [[0, 0], [T - 1, 0], [0, T - 1], [T - 1, T - 1]].map(([x, y]) => cx.getImageData(x, y, 1, 1).data);
+        const cantosEscuros = canto.every(d => d[3] > 200 && d[0] + d[1] + d[2] < 90);
+        if (!cantosEscuros) return;   // logo quadrada/clara: deixa como está
+        cx.clearRect(0, 0, T, T);
+        cx.save(); cx.beginPath(); cx.arc(T / 2, T / 2, T / 2, 0, Math.PI * 2); cx.clip();
+        cx.drawImage(img, 0, 0, T, T); cx.restore();
+        link.href = cv.toDataURL('image/png');
+      } catch { /* mantém a logo original */ }
+    };
+    img.src = logoSrc;
+    return () => { cancelado = true; };
   }, [empresa, carregando]);
 
   return (
