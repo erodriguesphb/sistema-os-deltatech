@@ -122,9 +122,24 @@ function lerTiposCriados() {
   try { const l = JSON.parse(row?.valor || '[]'); return Array.isArray(l) ? l : []; } catch (_) { return []; }
 }
 
-// GET /api/configuracoes/tipos-equipamento — lista completa (padrão + criados)
+// Ícone escolhido para cada tipo criado ({ "Nome do tipo": "chave" }, chaves de src/utils/iconeAparelho.js)
+function lerIconesTipos() {
+  const row = db.prepare("SELECT valor FROM configuracoes WHERE chave = 'tipos_equipamento_icones'").get();
+  try { const m = JSON.parse(row?.valor || '{}'); return m && typeof m === 'object' && !Array.isArray(m) ? m : {}; } catch (_) { return {}; }
+}
+function gravarIconesTipos(mapa) {
+  const valor = JSON.stringify(mapa);
+  if (db.prepare("SELECT chave FROM configuracoes WHERE chave = 'tipos_equipamento_icones'").get()) {
+    db.prepare("UPDATE configuracoes SET valor = ? WHERE chave = 'tipos_equipamento_icones'").run(valor);
+  } else {
+    db.prepare("INSERT INTO configuracoes (chave, valor) VALUES ('tipos_equipamento_icones', ?)").run(valor);
+  }
+}
+const chaveIconeValida = c => typeof c === 'string' && /^[a-z]{1,20}$/.test(c);
+
+// GET /api/configuracoes/tipos-equipamento — lista completa (padrão + criados) e os ícones escolhidos
 router.get('/tipos-equipamento', autenticar, (req, res) => {
-  res.json({ tipos: juntarTipos(lerTiposCriados()) });
+  res.json({ tipos: juntarTipos(lerTiposCriados()), icones: lerIconesTipos() });
 });
 
 // POST /api/configuracoes/tipos-equipamento — cria um tipo novo (qualquer usuário logado)
@@ -132,9 +147,13 @@ router.post('/tipos-equipamento', autenticar, (req, res) => {
   const nome = String(req.body?.nome || '').trim().replace(/\s+/g, ' ');
   if (!nome) return res.status(400).json({ erro: 'Digite o nome do tipo.' });
   if (nome.length > 40) return res.status(400).json({ erro: 'Nome muito grande (máximo 40 letras).' });
+  const icone = chaveIconeValida(req.body?.icone) ? req.body.icone : null;
   const atuais = juntarTipos(lerTiposCriados());
   const igual = atuais.find(t => t.toLowerCase() === nome.toLowerCase());
-  if (igual) return res.json({ tipo: igual, tipos: atuais, jaExistia: true });
+  if (igual) {
+    if (icone) gravarIconesTipos({ ...lerIconesTipos(), [igual]: icone });
+    return res.json({ tipo: igual, tipos: atuais, icones: lerIconesTipos(), jaExistia: true });
+  }
   const criados = [...lerTiposCriados(), nome];
   const valor = JSON.stringify(criados);
   if (db.prepare("SELECT chave FROM configuracoes WHERE chave = 'tipos_equipamento'").get()) {
@@ -142,7 +161,8 @@ router.post('/tipos-equipamento', autenticar, (req, res) => {
   } else {
     db.prepare("INSERT INTO configuracoes (chave, valor) VALUES ('tipos_equipamento', ?)").run(valor);
   }
-  res.json({ tipo: nome, tipos: juntarTipos(criados) });
+  if (icone) gravarIconesTipos({ ...lerIconesTipos(), [nome]: icone });
+  res.json({ tipo: nome, tipos: juntarTipos(criados), icones: lerIconesTipos() });
 });
 
 export default router;

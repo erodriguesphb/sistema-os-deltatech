@@ -273,6 +273,9 @@ export default function Dashboard() {
     });
   }
 
+  const [iconesTipos, setIconesTipos] = useState({});
+  useEffect(() => { api.get('/configuracoes/tipos-equipamento').then(r => setIconesTipos(r.data.icones || {})).catch(() => {}); }, []);
+
   function carregarDados() {
     api.get('/relatorios/dashboard')
       .then(r => setDados(r.data))
@@ -449,7 +452,7 @@ export default function Dashboard() {
                 {aberto && (
                   modoOS === 'blocos' ? (
                     <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4 p-4 bg-slate-100/70">
-                      {oss.map(os => <OSCartao key={os.id} os={os} equipamento={textoEquipamento(os)} />)}
+                      {oss.map(os => <OSCartao key={os.id} os={os} equipamento={textoEquipamento(os)} iconesTipos={iconesTipos} />)}
                     </div>
                   ) : (
                     <div className="divide-y divide-slate-50">

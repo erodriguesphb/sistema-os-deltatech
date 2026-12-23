@@ -12,6 +12,7 @@ const CONDICOES = [
   {value:'N/A', label:'N/A (Não se aplica)'},
 ];
 import { juntarTipos } from '../utils/tiposEquipamento';
+import { ICONES_APARELHO, adivinharIcone } from '../utils/iconeAparelho';
 import SeloPagador, { SeloDoCliente, useSelosClientes } from '../components/SeloPagador';
 
 export default function NovaOS() {
@@ -28,14 +29,16 @@ export default function NovaOS() {
   const [criandoTipo, setCriandoTipo] = useState(false);
   const [nomeTipo, setNomeTipo] = useState('');
   const [erroTipo, setErroTipo] = useState('');
+  const [iconeTipo, setIconeTipo] = useState(null);   // null = adivinhar pelo nome
+  const iconeDoTipoNovo = iconeTipo || adivinharIcone(nomeTipo);
   useEffect(() => { api.get('/configuracoes/tipos-equipamento').then(r => setTiposEquip(r.data.tipos)).catch(() => {}); }, []);
   const salvarTipo = async () => {
     setErroTipo('');
     try {
-      const r = await api.post('/configuracoes/tipos-equipamento', { nome: nomeTipo });
+      const r = await api.post('/configuracoes/tipos-equipamento', { nome: nomeTipo, icone: iconeDoTipoNovo });
       setTiposEquip(r.data.tipos);
       setForm(f => ({ ...f, equip_tipo: r.data.tipo }));
-      setCriandoTipo(false); setNomeTipo('');
+      setCriandoTipo(false); setNomeTipo(''); setIconeTipo(null);
     } catch (e) { setErroTipo(e.response?.data?.erro || 'Não foi possível criar o tipo.'); }
   };
 
@@ -459,8 +462,17 @@ export default function NovaOS() {
                           onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); salvarTipo(); } if (e.key === 'Escape') setCriandoTipo(false); }}/>
                         <button type="button" onClick={salvarTipo} title="Criar tipo"
                           className="shrink-0 px-3 rounded-lg bg-blue-600 hover:bg-blue-700 text-white"><Check size={16}/></button>
-                        <button type="button" onClick={() => { setCriandoTipo(false); setNomeTipo(''); }} title="Cancelar"
+                        <button type="button" onClick={() => { setCriandoTipo(false); setNomeTipo(''); setIconeTipo(null); }} title="Cancelar"
                           className="shrink-0 px-3 rounded-lg border border-slate-300 text-slate-500 hover:bg-slate-50"><X size={16}/></button>
+                      </div>
+                      <p className="text-[11px] text-slate-500 mt-2 mb-1">Ícone do tipo (aparece nos cartões das OS):</p>
+                      <div className="flex flex-wrap gap-1">
+                        {Object.entries(ICONES_APARELHO).map(([chave, { I, nome }]) => (
+                          <button key={chave} type="button" title={nome} aria-label={nome} onClick={() => setIconeTipo(chave)}
+                            className={`w-8 h-8 rounded-lg flex items-center justify-center border transition-colors ${iconeDoTipoNovo === chave ? 'bg-blue-600 border-blue-600 text-white' : 'border-slate-200 text-slate-500 hover:bg-slate-100'}`}>
+                            <I size={15}/>
+                          </button>
+                        ))}
                       </div>
                       {erroTipo && <p className="text-xs text-red-600 mt-1">{erroTipo}</p>}
                     </div>
