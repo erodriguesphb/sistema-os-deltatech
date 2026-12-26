@@ -19,8 +19,12 @@ const sqCustoItens = `(SELECT COALESCE(SUM(io.valor_custo * io.quantidade),0) FR
 // Data do pagamento: quando a OS entrou em "Entregue" (ou "Sem reparo"), pelo histórico de status.
 // Sem histórico, usa a data de saída; sem ela, a data de entrada.
 const sqEntrouNoStatus = `(SELECT MAX(h.inicio) FROM os_status_historico h WHERE h.ordem_id = os.id AND h.status = os.status)`;
+// OS cancelada (orçamento não aprovado) em que o cliente pagou a taxa de bancada da Análise Técnica:
+// o dinheiro que entra é só a taxa, no dia do cancelamento. Cancelada sem taxa recebida continua valendo zero.
+const TAXA_CANCELADA = `(os.status = 'cancelado' AND EXISTS (SELECT 1 FROM os_taxa_bancada tb JOIN os_analise_cobrada ac ON ac.ordem_id = tb.ordem_id
+  WHERE tb.ordem_id = os.id AND ac.valor > 0))`;
 const sqDataRecebimento = `(CASE
-  WHEN os.status IN ('entregue','sem_reparo') AND ${sqEntrouNoStatus} IS NOT NULL THEN datetime(${sqEntrouNoStatus}, 'localtime')
+  WHEN os.status IN ('entregue','sem_reparo','cancelado') AND ${sqEntrouNoStatus} IS NOT NULL THEN datetime(${sqEntrouNoStatus}, 'localtime')
   WHEN os.data_saida IS NULL OR os.data_saida = '' THEN datetime(os.data_entrada, 'localtime')
   WHEN os.data_saida LIKE '%Z' THEN datetime(os.data_saida, 'localtime')
   ELSE datetime(os.data_saida)
@@ -28,7 +32,7 @@ END)`;
 
 // Data de referência dos relatórios por período: OS paga (entregue / sem reparo) conta no dia
 // em que foi paga; "Finalizado" é só pronto para retirada, ainda não entra no dinheiro; OS em aberto/cancelada conta no dia em que entrou.
-const sqDataRef = `(CASE WHEN os.status IN ('entregue','sem_reparo')
+const sqDataRef = `(CASE WHEN os.status IN ('entregue','sem_reparo') OR ${TAXA_CANCELADA}
   THEN ${sqDataRecebimento} ELSE datetime(os.data_entrada, 'localtime') END)`;
 const noPeriodo = `date(${sqDataRef}) BETWEEN ? AND ?`;
 
@@ -47,8 +51,8 @@ const PAGA = `os.status = 'entregue'`;
 // Não entra no "Total de OS" (só OS novas); tem contador próprio (regra do dono em 22/12/2026).
 const RETORNO = `EXISTS (SELECT 1 FROM os_retornos_garantia rg WHERE rg.ordem_id = os.id)`;   // custos, peças, mão de obra e desconto: só de OS entregue
 const sqAnalise = `COALESCE((SELECT a.valor FROM os_analise_cobrada a WHERE a.ordem_id = os.id), 0)`;
-const sqRecebido = `(CASE WHEN os.status = 'entregue' THEN os.valor_total WHEN os.status = 'sem_reparo' THEN ${sqAnalise} ELSE 0 END)`;
-const RECEBEU = `(os.status = 'entregue' OR (os.status = 'sem_reparo' AND ${sqAnalise} > 0))`;
+const sqRecebido = `(CASE WHEN os.status = 'entregue' THEN os.valor_total WHEN os.status = 'sem_reparo' OR ${TAXA_CANCELADA} THEN ${sqAnalise} ELSE 0 END)`;
+const RECEBEU = `(os.status = 'entregue' OR (os.status = 'sem_reparo' AND ${sqAnalise} > 0) OR ${TAXA_CANCELADA})`;
 
 // ─── Valores financeiros só para admin ───────────────────────────────────────
 // A tela já esconde, mas o servidor também não envia para o técnico.
@@ -90,7 +94,7 @@ function totaisPeriodo(inicio, fim) {
       COALESCE(SUM(CASE WHEN ${RECEBEU} AND ${sqRecebido} > 0 THEN 1 ELSE 0 END), 0) as pagas,
       COALESCE(SUM(${sqRecebido}), 0) as faturamento,
       COALESCE(SUM(CASE WHEN ${PAGA} THEN os.valor_pecas ELSE 0 END), 0) as total_pecas,
-      COALESCE(SUM(CASE WHEN ${PAGA} THEN os.valor_mao_obra WHEN os.status = 'sem_reparo' THEN ${sqAnalise} ELSE 0 END), 0) as total_mao_obra,
+      COALESCE(SUM(CASE WHEN ${PAGA} THEN os.valor_mao_obra WHEN os.status = 'sem_reparo' OR ${TAXA_CANCELADA} THEN ${sqAnalise} ELSE 0 END), 0) as total_mao_obra,
       COALESCE(SUM(CASE WHEN ${PAGA} THEN os.desconto + COALESCE(os.valor_cupom, 0) ELSE 0 END), 0) as total_desconto,
       COALESCE(SUM(CASE WHEN ${PAGA} THEN os.custo_mao_obra ELSE 0 END), 0) as custo_total_mao_obra,
       COALESCE(SUM(CASE WHEN ${PAGA} THEN ${sqCustoItens} ELSE 0 END), 0) as custo_total_itens
@@ -401,7 +405,7 @@ router.get('/periodo', exigirPermissao('relatorios','visualizar'), (req, res) =>
            e.tipo AS equip_tipo, e.marca AS equip_marca, e.modelo AS equip_modelo,
            u.nome AS tecnico_nome,
            ${sqCustoItens} AS custo_itens,
-           ${sqAnalise} AS valor_analise,
+           ${sqAnalise} AS valor_analise, ${TAXA_CANCELADA} AS taxa_cancelada,
            ${sqDataRecebimento} AS data_recebimento
     FROM ordens_servico os
     LEFT JOIN clientes c ON c.id = os.cliente_id
@@ -409,8 +413,8 @@ router.get('/periodo', exigirPermissao('relatorios','visualizar'), (req, res) =>
     LEFT JOIN usuarios u ON u.id = os.tecnico_id
     WHERE ${noPeriodo}
     ORDER BY os.data_entrada DESC
-  `).all(inicio, fim).map(o => o.status !== 'sem_reparo' ? o : {
-    // Sem reparo: o dinheiro é só a análise cobrada; o valor do conserto que ficou na OS não conta
+  `).all(inicio, fim).map(o => o.status !== 'sem_reparo' && !o.taxa_cancelada ? o : {
+    // Sem reparo (ou cancelada com taxa de bancada paga): o dinheiro é só a análise cobrada; o valor do conserto que ficou na OS não conta
     ...o, valor_total: o.valor_analise, valor_pecas: 0, valor_mao_obra: o.valor_analise, desconto: 0, valor_cupom: 0, custo_mao_obra: 0, custo_itens: 0,
   });
 
@@ -496,7 +500,7 @@ router.get('/evolucao', apenasAdmin, (req, res) => {
            COALESCE(SUM(${sqRecebido}), 0) AS faturamento,
            COALESCE(SUM(CASE WHEN ${PAGA} THEN ${sqCustoItens} + os.custo_mao_obra ELSE 0 END), 0) AS custo
     FROM ordens_servico os
-    WHERE ${FINALIZADA} AND ${perPago} BETWEEN ? AND ?
+    WHERE (${FINALIZADA} OR ${TAXA_CANCELADA}) AND ${perPago} BETWEEN ? AND ?
     GROUP BY mes
   `).all(meses[0], meses[11]);
   const mapa = Object.fromEntries(linhas.map(l => [l.mes, l]));
@@ -603,7 +607,7 @@ router.get('/equipamentos', exigirPermissao('relatorios','visualizar'), (req, re
            AVG(${sqDiasReparo}) AS dias_reparo
     FROM ordens_servico os
     LEFT JOIN equipamentos e ON e.id = os.equipamento_id
-    WHERE ${FINALIZADA} AND ${noPeriodo}
+    WHERE (${FINALIZADA} OR ${TAXA_CANCELADA}) AND ${noPeriodo}
     GROUP BY norm(${expr})
     ORDER BY faturamento DESC
   `).all(inicio, fim).map(r => ({ ...r, lucro: r.faturamento - r.custo, ticket: r.faturamento / r.total_os }));

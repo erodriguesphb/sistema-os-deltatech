@@ -10,13 +10,16 @@ import { imprimirRecibo } from '../components/OSRecibo';
 import OSCupomTermico from '../components/OSCupomTermico';
 import OSEtiqueta from '../components/OSEtiqueta';
 import RetornoGarantia from '../components/RetornoGarantia';
+import AnaliseTecnicaOS from '../components/AnaliseTecnica';
+import { ehOrcamento, taxaDaOS, textosTaxa, textoOrcamentoWhatsApp } from '../utils/taxaBancada';
+import { linkDaOS } from '../servidor/linkStatus';
 import AnaliseSemReparo from '../components/AnaliseSemReparo';
 import LembreteCupomModal from '../components/LembreteCupomModal';
 import { Field, SelectField } from '../components/FormField';
 import GarantiaBadge from '../components/GarantiaBadge';
 import LinhaTempoStatus from '../components/LinhaTempoStatus';
 import LinkAcompanhamento from '../components/LinkAcompanhamento';
-import FluxoStatus, { FECHADOS, CONFIRMAR_STATUS } from '../components/FluxoStatus';
+import FluxoStatus, { FECHADOS, CONFIRMAR_STATUS, PAGAMENTOS } from '../components/FluxoStatus';
 import SeloPagador, { SeloDoCliente, PrazosDaOS, useSelosClientes } from '../components/SeloPagador';
 import { normalizar } from '../utils/texto';
 import { abrirWhatsAppLembrete, tipoTemplatePorSituacao } from '../utils/whatsapp';
@@ -24,7 +27,6 @@ import { calcularDescontoCupom } from '../utils/cupons';
 import { TicketPercent, Receipt } from 'lucide-react';
 
 const STATUSES = ['orcamento','aberto','em_andamento','aguardando_peca','aguardando_cliente','finalizado','aguardando_pagamento','entregue','sem_reparo','cancelado'];
-const PAGAMENTOS = ['Dinheiro','Pix','Pix / Dinheiro em espécie','Cartão de Débito','Cartão de Crédito','Boleto','Outro'];
 const CONDICOES = [
   {value:'bom', label:'Bom'},
   {value:'regular', label:'Regular'},
@@ -297,10 +299,29 @@ export default function OSDetalhe() {
   }
 
   // Muda o status pelo fluxo (botões de próximo passo) e continua na OS
-  async function mudarStatus(novo, motivo) {
-    await api.put(`/ordens/${id}`, { ...os, itens, status: novo, motivo_status: motivo || undefined });
+  async function mudarStatus(novo, motivo, extra = {}) {
+    await api.put(`/ordens/${id}`, { ...os, itens, status: novo, motivo_status: motivo || undefined, ...extra });
     window.dispatchEvent(new Event('os-atualizada'));
     load();
+  }
+
+  // Link do cliente já pronto: o WhatsApp precisa abrir no próprio clique (senão o navegador bloqueia)
+  const [linkCliente, setLinkCliente] = useState('');
+  useEffect(() => {
+    if (os?.created_at) linkDaOS(os).then(i => setLinkCliente(i?.url || '')).catch(() => {});
+  }, [os?.created_at, os?.status, os?.data_saida]);
+  async function enviarOrcamento() {
+    if (!(parseFloat(os.valor_total) > 0)) { alert('Preencha as peças, os serviços ou a mão de obra antes de enviar o orçamento.'); return; }
+    let tel = String(os.cliente_telefone || '').replace(/\D/g, '');
+    if (tel && tel.length <= 11) tel = '55' + tel;
+    window.open(`https://wa.me/${tel}?text=${encodeURIComponent(textoOrcamentoWhatsApp(os, itens, empresa, linkCliente))}`, '_blank', 'noopener,noreferrer');
+    // Grava o que foi enviado, para a OS ficar igual à mensagem do cliente
+    if (!pode('ordens','editar')) return;
+    try {
+      await api.put(`/ordens/${id}`, { ...os, itens, status: statusSalvo });
+      window.dispatchEvent(new Event('os-atualizada'));
+      load();
+    } catch (err) { alert(err.response?.data?.erro || 'A mensagem abriu, mas a OS não foi salva. Clique em Salvar.'); }
   }
 
   async function excluir() {
@@ -368,7 +389,7 @@ export default function OSDetalhe() {
 
       <RetornoGarantia os={os} podeEditar={pode('ordens','editar')} fechada={fechada} onMudou={() => { window.dispatchEvent(new Event('os-atualizada')); load(); }} />
 
-      {statusSalvo === 'sem_reparo' && <AnaliseSemReparo os={os} podeEditar={pode('ordens','editar')} onMudou={load} />}
+      {(statusSalvo === 'sem_reparo' || (statusSalvo === 'cancelado' && taxaDaOS(os) > 0)) && <AnaliseSemReparo os={os} podeEditar={pode('ordens','editar')} onMudou={load} />}
 
       <div className="grid lg:grid-cols-3 gap-5">
         {/* Coluna principal */}
@@ -487,6 +508,8 @@ export default function OSDetalhe() {
               </p>
             </div>
           )}
+
+          <AnaliseTecnicaOS os={os} podeEditar={pode('ordens','editar')} fechada={fechada} onMudou={d => setOs(o => ({ ...o, ...d }))}/>
 
           {/* Itens */}
           <fieldset disabled={fechada} className="card space-y-4 min-w-0">
@@ -840,6 +863,15 @@ export default function OSDetalhe() {
                 <span className="text-slate-500 text-sm">Total da OS</span>
                 <span className="text-3xl font-bold text-blue-700">{fmt.moeda(os.valor_total)}</span>
               </div>
+              {taxaDaOS(os) > 0 && !['sem_reparo', 'cancelado'].includes(os.status) && (
+                <p className="text-xs text-violet-700 font-semibold text-right mt-1">{textosTaxa(taxaDaOS(os)).incluida}</p>
+              )}
+              {ehOrcamento(os) && ehOrcamento({ status: statusSalvo }) && (
+                <button type="button" onClick={enviarOrcamento}
+                  className="mt-3 w-full flex items-center justify-center gap-1.5 text-sm font-semibold bg-green-600 hover:bg-green-700 text-white rounded-lg px-3 py-2">
+                  <MessageCircle size={15}/> Enviar orçamento pelo WhatsApp
+                </button>
+              )}
             </div>
 
             {/* Bloco de Lucro — APENAS ADMIN, nunca imprime */}

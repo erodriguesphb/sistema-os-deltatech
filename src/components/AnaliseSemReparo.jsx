@@ -23,16 +23,17 @@ export default function AnaliseSemReparo({ os, podeEditar, onMudou }) {
   }
 
   const cobrado = Number(os.valor_analise) || 0;
+  const taxa = Number(os.taxa_bancada) || 0;
   return (
     <div className="rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm flex items-center justify-between gap-3 flex-wrap">
       <div className="flex items-start gap-2">
         <Search size={16} className="mt-0.5 shrink-0 text-slate-500" />
         <div>
           <p className="font-semibold text-slate-700">
-            Cobrado pela análise: <span className={cobrado > 0 ? 'text-emerald-700' : 'text-slate-500'}>{fmt.moeda(cobrado)}</span>
+            {taxa > 0 ? 'Taxa de bancada recebida' : 'Cobrado pela análise'}: <span className={cobrado > 0 ? 'text-emerald-700' : 'text-slate-500'}>{fmt.moeda(cobrado)}</span>
           </p>
           <p className="text-xs text-slate-500">
-            OS sem reparo: só este valor entra no dinheiro da loja. O valor do conserto que ficou na OS não conta.
+            {taxa > 0 && `Taxa combinada: ${fmt.moeda(taxa)}. `}{os.status === 'cancelado' ? 'OS cancelada' : 'OS sem reparo'}: só este valor entra no dinheiro da loja. O valor do conserto que ficou na OS não conta.
           </p>
         </div>
       </div>

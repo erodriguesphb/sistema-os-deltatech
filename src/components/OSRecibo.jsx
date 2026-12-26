@@ -1,5 +1,6 @@
 import { escaparTextos } from '../utils/escaparHtml';
 import { fmt, parseSQLiteDate } from '../utils/api';
+import { taxaDaOS, textosTaxa } from '../utils/taxaBancada';
 import { valorPorExtenso } from '../utils/extenso';
 
 /**
@@ -12,14 +13,17 @@ export function imprimirRecibo(os, itens, empresa = {}) {
   // Textos digitados escapados (nome, problema, itens…): "<" não some e nada vira código na folha
   os = escaparTextos(os); empresa = escaparTextos(empresa || {}); itens = (itens || []).map(escaparTextos);
   // Sem reparo: o recibo é só da análise cobrada (o valor do conserto que ficou na OS não foi pago)
-  const total = os.status === 'sem_reparo' ? (Number(os.valor_analise) || 0) : (Number(os.valor_total) || 0);
+  // Cancelada com taxa de bancada recebida (Análise Técnica): recibo só da taxa
+  const taxa = taxaDaOS(os);
+  const soAnalise = os.status === 'sem_reparo' || (os.status === 'cancelado' && taxa > 0);
+  const total = soAnalise ? (Number(os.valor_analise) || 0) : (Number(os.valor_total) || 0);
 
-  if (os.status === 'orcamento' || os.status === 'cancelado') {
+  if (os.status === 'orcamento' || (os.status === 'cancelado' && !soAnalise)) {
     alert('Não há recibo para OS em orçamento ou cancelada.');
     return;
   }
   if (total <= 0) {
-    alert(os.status === 'sem_reparo'
+    alert(taxa > 0 && soAnalise ? 'A taxa de bancada desta OS foi dispensada — não há valor a dar recibo.' : os.status === 'sem_reparo'
       ? 'Esta OS sem reparo não tem valor de análise cobrado — não há valor a dar recibo.\nSe cobrou a análise, lance o valor em "Cobrado pela análise" na OS.'
       : 'Esta OS está com valor total R$ 0,00 — não há valor a dar recibo.');
     return;
@@ -47,12 +51,13 @@ export function imprimirRecibo(os, itens, empresa = {}) {
 
   const equipamento = [os.equip_tipo, os.equip_marca, os.equip_modelo].map(v => (v || '').trim()).filter(Boolean).join(' ');
   const docCliente = os.cliente_cpf_cnpj ? `, inscrito(a) no CPF/CNPJ sob o nº <strong>${os.cliente_cpf_cnpj}</strong>` : '';
-  const semReparo = os.status === 'sem_reparo';
+  const semReparo = soAnalise;
+  const desfecho = os.status === 'cancelado' ? 'orçamento não aprovado / serviço cancelado' : 'equipamento devolvido sem reparo';
   const referente = semReparo
-    ? 'análise técnica / diagnóstico (equipamento devolvido sem reparo)'
+    ? `${taxa > 0 ? 'taxa de bancada (análise técnica / diagnóstico)' : 'análise técnica / diagnóstico'} (${desfecho})`
     : 'prestação de serviço de assistência técnica';
 
-  const linhaItens = (os.status === 'sem_reparo' ? [] : (itens || [])).map(item => `
+  const linhaItens = (soAnalise ? [] : (itens || [])).map(item => `
     <tr>
       <td style="padding:5px 8px;border:1px solid #ccc">${item.descricao || ''}</td>
       <td style="padding:5px 8px;border:1px solid #ccc;text-align:center">${item.quantidade}</td>
@@ -155,7 +160,7 @@ export function imprimirRecibo(os, itens, empresa = {}) {
   </table>` : ''}
 
   <table cellpadding="0" cellspacing="0" align="right" style="margin:14px 0 20px;font-size:12px;min-width:240px;border-collapse:collapse">
-    ${semReparo ? linhaTotal('Análise técnica:', fmt.moeda(total)) : `
+    ${semReparo ? linhaTotal(taxa > 0 ? 'Taxa de bancada:' : 'Análise técnica:', fmt.moeda(total)) : `
     ${linhaTotal('Peças e Serviços:', fmt.moeda(os.valor_pecas))}
     ${linhaTotal('Mão de Obra:', fmt.moeda(os.valor_mao_obra))}
     ${os.desconto > 0 ? linhaTotal('Desconto:', `- ${fmt.moeda(os.desconto)}`, '#dc2626') : ''}
@@ -167,6 +172,7 @@ export function imprimirRecibo(os, itens, empresa = {}) {
   </table>
 
   <br style="clear:both"/>
+  ${taxa > 0 && !semReparo ? `<p style="font-size:11px;color:#475569;text-align:right;margin-bottom:12px">${textosTaxa(taxa).incluida}</p>` : ''}
 
   <!-- Garantia (só quando houve reparo) -->
   ${semReparo ? `

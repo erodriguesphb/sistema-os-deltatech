@@ -73,7 +73,7 @@ export default function CaixaMesModal({ onFechar }) {
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2">
                         <span className="font-mono text-xs text-blue-700">{o.numero}</span>
-                        {o.status === 'sem_reparo' && <span className="text-[10px] px-1.5 rounded bg-slate-100 text-slate-500">{STATUS_LABELS[o.status]}</span>}
+                        {['sem_reparo', 'cancelado'].includes(o.status) && <span className="text-[10px] px-1.5 rounded bg-slate-100 text-slate-500">{STATUS_LABELS[o.status]}{o.status === 'cancelado' ? ' · taxa de bancada' : ''}</span>}
                         {o.forma_pagamento && <span className="text-[10px] text-slate-400">{o.forma_pagamento}</span>}
                       </div>
                       <p className="text-sm text-slate-700 truncate">{o.cliente_nome || '—'}</p>

@@ -5,7 +5,7 @@ import api, { fmt, STATUS_LABELS } from '../utils/api';
 
 // Próximos passos sugeridos para cada status
 const PASSOS = {
-  orcamento:            [['aguardando_cliente', 'Enviei o orçamento'], ['em_andamento', 'Cliente aprovou'], ['cancelado', 'Cliente desistiu']],
+  orcamento:            [['aguardando_cliente', 'Enviei o orçamento'], ['em_andamento', 'Cliente aprovou'], ['cancelado', 'Cliente não aprovou'], ['sem_reparo', 'Sem reparo']],
   aberto:               [['orcamento', 'Fazer orçamento'], ['em_andamento', 'Iniciar reparo'], ['sem_reparo', 'Sem reparo'], ['cancelado', 'Cliente desistiu']],
   aguardando_cliente:   [['em_andamento', 'Cliente aprovou'], ['cancelado', 'Cliente desistiu']],
   em_andamento:         [['aguardando_peca', 'Aguardando peça'], ['finalizado', 'Concluir reparo'], ['sem_reparo', 'Sem reparo']],
@@ -13,6 +13,7 @@ const PASSOS = {
   finalizado:           [['entregue', 'Entregar (pago)'], ['aguardando_pagamento', 'Entregar (vai pagar depois)']],
   aguardando_pagamento: [['entregue', 'Cliente pagou']],
 };
+export const PAGAMENTOS = ['Dinheiro','Pix','Pix / Dinheiro em espécie','Cartão de Débito','Cartão de Crédito','Boleto','Outro'];
 export const FECHADOS = ['entregue', 'sem_reparo', 'cancelado'];
 const CONFIRMAR = ['finalizado', 'aguardando_pagamento', 'entregue', 'sem_reparo', 'cancelado'];
 const PEDE_MOTIVO = ['sem_reparo', 'cancelado'];
@@ -35,6 +36,8 @@ export default function FluxoStatus({ os, statusSalvo, podeEditar, ehAdmin, onMu
   const [destino, setDestino] = useState(null);   // status aguardando confirmação
   const [motivo, setMotivo] = useState('');
   const [reabrindo, setReabrindo] = useState(false);
+  const [taxaRecebida, setTaxaRecebida] = useState(null);   // null = ainda não respondeu
+  const [taxaForma, setTaxaForma] = useState('');
   const [ocupado, setOcupado] = useState(false);
   const [erro, setErro] = useState('');
   const [motivos, setMotivos] = useState([]);
@@ -46,6 +49,10 @@ export default function FluxoStatus({ os, statusSalvo, podeEditar, ehAdmin, onMu
   // Em "Aguardando pagamento" não há Reabrir: lá só se espera o cliente pagar
   const podeReabrir = podeEditar && (statusSalvo === 'finalizado' || (fechada && ehAdmin));
   const passos = PASSOS[statusSalvo] || [];
+  // Análise Técnica que termina sem o reparo: pergunta se recebeu a taxa de bancada
+  const taxa = Number(os.taxa_bancada) || 0;
+  const perguntaTaxa = s => taxa > 0 && PEDE_MOTIVO.includes(s);
+  useEffect(() => { setTaxaRecebida(null); setTaxaForma(os.forma_pagamento || ''); }, [destino]);
 
   const escolher = s => {
     setErro(''); setMotivo('');
@@ -54,8 +61,10 @@ export default function FluxoStatus({ os, statusSalvo, podeEditar, ehAdmin, onMu
   };
   async function confirmar(s, m) {
     if (PEDE_MOTIVO.includes(s) && !m.trim()) { setErro('Escolha ou escreva o motivo.'); return; }
+    if (perguntaTaxa(s) && taxaRecebida === null) { setErro('Diga se a taxa de bancada foi recebida ou dispensada.'); return; }
+    if (perguntaTaxa(s) && taxaRecebida && !taxaForma) { setErro('Escolha como a taxa foi paga.'); return; }
     setOcupado(true);
-    try { await onMudar(s, m.trim()); setDestino(null); }
+    try { await onMudar(s, m.trim(), perguntaTaxa(s) ? { taxa_recebida: taxaRecebida, taxa_forma: taxaRecebida ? taxaForma : undefined } : {}); setDestino(null); }
     catch (e) { setErro(e.response?.data?.erro || 'Não foi possível salvar.'); }
     setOcupado(false);
   }
@@ -129,7 +138,7 @@ export default function FluxoStatus({ os, statusSalvo, podeEditar, ehAdmin, onMu
             {!reabrindo && (
               <div className="text-sm bg-slate-50 rounded-lg px-3 py-2 space-y-0.5">
                 <p><span className="text-slate-500">Cliente:</span> {os.cliente_nome || '—'}</p>
-                <p><span className="text-slate-500">Valor total:</span> <strong>{total}</strong></p>
+                {!perguntaTaxa(destino) && <p><span className="text-slate-500">Valor total:</span> <strong>{total}</strong></p>}
                 {['entregue', 'aguardando_pagamento'].includes(destino) && (
                   <p><span className="text-slate-500">Forma de pagamento:</span> {os.forma_pagamento || <span className="text-amber-700">não informada</span>}</p>
                 )}
@@ -145,6 +154,24 @@ export default function FluxoStatus({ os, statusSalvo, podeEditar, ehAdmin, onMu
                   ))}
                 </div>
                 <input className="input-field text-sm" placeholder="Ou escreva o motivo" value={motivo} maxLength={300} onChange={e => setMotivo(e.target.value)} />
+              </div>
+            )}
+            {!reabrindo && perguntaTaxa(destino) && (
+              <div className="rounded-lg border border-violet-200 bg-violet-50 p-3 space-y-2">
+                <p className="text-sm font-semibold text-violet-900">Taxa de bancada: {fmt.moeda(taxa)} *</p>
+                <div className="flex gap-2">
+                  {[[true, 'Recebi a taxa'], [false, 'Dispensar']].map(([v, rotulo]) => (
+                    <button key={rotulo} type="button" aria-pressed={taxaRecebida === v} onClick={() => { setTaxaRecebida(v); setErro(''); }}
+                      className={`flex-1 text-sm font-semibold px-3 py-1.5 rounded-lg border ${taxaRecebida === v ? 'bg-violet-600 border-violet-600 text-white' : 'bg-white border-slate-300 text-slate-600 hover:bg-slate-50'}`}>{rotulo}</button>
+                  ))}
+                </div>
+                {taxaRecebida && (
+                  <select className="input-field text-sm bg-white" value={taxaForma} aria-label="Forma de pagamento da taxa" onChange={e => { setTaxaForma(e.target.value); setErro(''); }}>
+                    <option value="">Como foi paga?</option>
+                    {PAGAMENTOS.map(p => <option key={p} value={p}>{p}</option>)}
+                  </select>
+                )}
+                <p className="text-xs text-violet-800">Se a análise ainda não tinha começado, dispense a taxa: o serviço não foi feito. O reparo que estava no orçamento não é cobrado.</p>
               </div>
             )}
             {reabrindo && (

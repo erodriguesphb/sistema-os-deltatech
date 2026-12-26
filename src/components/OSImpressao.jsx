@@ -1,6 +1,7 @@
 import { escaparTextos } from '../utils/escaparHtml';
 import { fmt, STATUS_LABELS } from '../utils/api';
 import { svgQR } from '../utils/qrcode';
+import { taxaDaOS, textosTaxa, ehOrcamento, terminouSemReparo, VALIDADE_ORCAMENTO_DIAS } from '../utils/taxaBancada';
 import { linkDaOS } from '../servidor/linkStatus';
 
 /**
@@ -14,6 +15,22 @@ export async function imprimirOS(os, itens, empresa = {}) {
   const link = await linkDaOS(os).then(i => i?.url || null).catch(() => null);
   // Textos digitados escapados (nome, problema, itens…): "<" não some e nada vira código na folha
   os = escaparTextos(os); empresa = escaparTextos(empresa || {}); itens = (itens || []).map(escaparTextos);
+
+  // Análise Técnica (taxa de bancada) e orçamento (CDC, art. 40)
+  const taxa = taxaDaOS(os), tx = textosTaxa(taxa);
+  const orcamento = ehOrcamento(os);
+  const soTaxa = taxa > 0 && terminouSemReparo(os);   // não aprovou, cancelou ou sem reparo: o reparo não é cobrado
+  const recebida = Number(os.valor_analise) || 0;
+  const linhaTotal = soTaxa ? ['TAXA DE BANCADA', recebida > 0 ? `${fmt.moeda(recebida)} (paga)` : 'Dispensada']
+    : [orcamento ? 'TOTAL DO ORÇAMENTO' : 'TOTAL', fmt.moeda(os.valor_total)];
+  const autorizacao = taxa > 0 && os.status === 'aberto'
+    ? `Autorizo a análise técnica do equipamento. Fui informado(a) da taxa de bancada de ${tx.valor} e estou de acordo com as condições acima.`
+    : 'Autorizo a execução do serviço conforme orçamento acima, estando ciente das condições e garantia descritas neste documento.';
+  const caixa = (titulo, linhas) => `
+  <div style="border:1px solid #e2e8f0;border-radius:6px;padding:10px 16px;margin-bottom:12px;background:#f8fafc;page-break-inside:avoid">
+    <p style="font-size:11px;font-weight:bold;color:#1e293b;margin-bottom:4px">${titulo}</p>
+    ${linhas.map(l => `<p style="font-size:12px;color:#334155;line-height:1.5">${l}</p>`).join('')}
+  </div>`;
 
   // Logo: usa base64 da empresa → /logo.png (se empresa não tiver logo)
   const logoSrc = empresa?.logo || new URL('logo.png', document.baseURI).href;
@@ -143,8 +160,8 @@ export async function imprimirOS(os, itens, empresa = {}) {
   ${secao('SOLUÇÃO APLICADA', os.solucao)}
 
   <!-- Peças e Serviços -->
-  ${linhaItens ? `
-  <p style="font-size:9px;font-weight:bold;text-transform:uppercase;color:#64748b;letter-spacing:.06em;margin:14px 0 6px">${os.status === 'orcamento' ? 'PEÇAS E SERVIÇOS DO ORÇAMENTO' : 'PEÇAS E SERVIÇOS UTILIZADOS'}</p>
+  ${linhaItens && !soTaxa ? `
+  <p style="font-size:9px;font-weight:bold;text-transform:uppercase;color:#64748b;letter-spacing:.06em;margin:14px 0 6px">${orcamento ? 'PEÇAS E SERVIÇOS DO ORÇAMENTO' : 'PEÇAS E SERVIÇOS UTILIZADOS'}</p>
   <table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;font-size:12px">
     <thead>
       <tr style="background:#f1f5f9">
@@ -159,7 +176,7 @@ export async function imprimirOS(os, itens, empresa = {}) {
 
   <!-- Totais (tabela alinhada à direita) -->
   <table cellpadding="0" cellspacing="0" align="right" style="margin:14px 0 20px;font-size:12px;min-width:220px;border-collapse:collapse">
-    <tr>
+    ${soTaxa ? '' : `<tr>
       <td style="padding:4px 10px;color:#64748b">Peças e Serviços:</td>
       <td style="padding:4px 10px;text-align:right">${fmt.moeda(os.valor_pecas)}</td>
     </tr>
@@ -176,21 +193,31 @@ export async function imprimirOS(os, itens, empresa = {}) {
     <tr>
       <td style="padding:4px 10px;color:#059669">Cupom ${os.cupom_codigo}:</td>
       <td style="padding:4px 10px;text-align:right;color:#059669">- ${fmt.moeda(os.valor_cupom)}</td>
-    </tr>` : ''}
+    </tr>` : ''}`}
     <tr style="border-top:2px solid #1d4ed8;background:#eff6ff">
-      <td style="padding:7px 10px;font-weight:900;font-size:14px;color:#1d4ed8">${os.status === 'orcamento' ? 'TOTAL DO ORÇAMENTO' : 'TOTAL'}</td>
-      <td style="padding:7px 10px;text-align:right;font-weight:900;font-size:16px;color:#1d4ed8">${fmt.moeda(os.valor_total)}</td>
+      <td style="padding:7px 10px;font-weight:900;font-size:14px;color:#1d4ed8">${linhaTotal[0]}</td>
+      <td style="padding:7px 10px;text-align:right;font-weight:900;font-size:16px;color:#1d4ed8">${linhaTotal[1]}</td>
     </tr>
   </table>
 
   <br style="clear:both"/>
 
-  ${os.forma_pagamento ? `<p style="font-size:12px;color:#475569;margin-bottom:20px">Forma de Pagamento: <strong>${os.forma_pagamento}</strong></p>` : ''}
+  ${os.forma_pagamento && !orcamento ? `<p style="font-size:12px;color:#475569;margin-bottom:20px">Forma de Pagamento: <strong>${os.forma_pagamento}</strong></p>` : ''}
 
-  <!-- Autorização -->
+  ${taxa > 0 ? caixa(tx.titulo, soTaxa
+    ? [recebida > 0 ? 'O reparo não foi realizado. Foi cobrada somente a taxa de bancada, combinada antes da análise.' : 'O reparo não foi realizado e a taxa de bancada foi dispensada. Nada foi cobrado.']
+    : [`${Number(os.valor_total) > 0 ? `<strong>${tx.incluida}</strong> ` : ''}${tx.quandoInclui}`, tx.quandoPaga, tx.ciente]) : ''}
+  ${orcamento ? caixa('CONDIÇÕES DO ORÇAMENTO', [
+    `Início do serviço: após a aprovação do cliente. Previsão de término: ${os.data_previsao ? fmt.data(os.data_previsao) : 'a combinar'}.`,
+    `Forma de pagamento: ${os.forma_pagamento || 'a combinar'}.`,
+    `Validade: ${VALIDADE_ORCAMENTO_DIAS} dias a partir do recebimento pelo cliente (CDC, art. 40, § 1º).`,
+    ...(taxa > 0 ? [`<strong>Se aprovar:</strong> paga ${fmt.moeda(os.valor_total)} no total, com o reparo feito. <strong>Se não aprovar:</strong> paga só a taxa de bancada de ${tx.valor}.`] : []),
+  ]) : ''}
+
+  ${soTaxa ? '' : `<!-- Autorização -->
   <div style="border:1px solid #e2e8f0;border-radius:6px;padding:12px 16px;margin-top:24px;margin-bottom:10px;background:#f8fafc">
     <p style="font-size:12px;font-style:italic;color:#334155;text-align:center">
-      "Autorizo a execução do serviço conforme orçamento acima, estando ciente das condições e garantia descritas neste documento."
+      "${autorizacao}"
     </p>
   </div>
 
@@ -203,6 +230,7 @@ export async function imprimirOS(os, itens, empresa = {}) {
     </p>
   </div>
 
+  `}
   <!-- Assinaturas -->
   <table width="100%" cellpadding="0" cellspacing="0"
          style="border-top:1px solid #e2e8f0;margin-top:10px;padding-top:14px">

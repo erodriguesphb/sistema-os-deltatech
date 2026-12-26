@@ -16,6 +16,7 @@ import { linkDaOS } from '../servidor/linkStatus';
 import CodigoBarras, { svgCodigoBarras } from './CodigoBarras';
 import { X, Bluetooth, Printer, Loader2, CheckCircle2, AlertCircle } from 'lucide-react';
 import { parseSQLiteDate } from '../utils/api';
+import { taxaDaOS, textosTaxa } from '../utils/taxaBancada';
 import {
   BOBINAS,
   buildReceipt,
@@ -125,6 +126,15 @@ function montarTextoWhatsApp(os, itens, empresa, link = os.link_acompanhamento) 
     L.push('');
   }
 
+  if (taxaDaOS(os) > 0) {
+    const t = textosTaxa(taxaDaOS(os));
+    L.push(`*${t.titulo}*`);
+    L.push(t.quandoPaga);
+    L.push(t.quandoInclui);
+    L.push(t.ciente);
+    L.push('');
+  }
+
   if (link) {
     L.push('*Acompanhe seu aparelho:*');
     L.push(link);
@@ -180,7 +190,7 @@ function PreviewCupom({ os, itens, empresa = {}, bobina = '58' }) {
       <div style={{ borderTop: '2px solid #111', margin: '5px 0' }} />
 
       {/* OS */}
-      <div style={{ textAlign: 'center', fontWeight: 700, fontSize: 11 }}>COMPROVANTE DE ENTRADA</div>
+      <div style={{ textAlign: 'center', fontWeight: 700, fontSize: 11 }}>COMPROVANTE DE ENTRADA{os.via_loja ? ' · VIA DA LOJA' : ''}</div>
       <div style={{ textAlign: 'center', fontWeight: 700, fontSize: 12 }}>OS: {os.numero}</div>
       {linha('Entrada:', fmtDataHora(os.data_entrada))}
       {os.data_previsao && linha('Previsão:', fmtData(os.data_previsao))}
@@ -208,6 +218,24 @@ function PreviewCupom({ os, itens, empresa = {}, bobina = '58' }) {
           {divider()}
         </>
       )}
+
+      {/* Análise Técnica: taxa de bancada (única exceção à regra de não mostrar valores no comprovante) */}
+      {taxaDaOS(os) > 0 && (() => {
+        const t = textosTaxa(taxaDaOS(os));
+        return (
+          <>
+            {sec(t.titulo)}
+            <div>{t.quandoPaga}</div>
+            <div>{t.quandoInclui}</div>
+            <div style={{ fontWeight: 700 }}>{t.ciente}</div>
+            {os.via_loja && (
+              <div style={{ textAlign: 'center', marginTop: 34 }}>
+                <div style={{ borderTop: '1px solid #111' }}>Assinatura do cliente</div>
+              </div>
+            )}
+          </>
+        );
+      })()}
 
       <div style={{ borderTop: '2px solid #111', margin: '5px 0' }} />
 
@@ -255,7 +283,10 @@ export default function OSCupomTermico({ os: osOriginal, itens, onClose, empresa
     linkDaOS(osOriginal).then(i => { if (vivo) setLink(i?.url || null); }).catch(() => {});
     return () => { vivo = false; };
   }, [osOriginal]);
-  const os = link ? { ...osOriginal, link_acompanhamento: link } : osOriginal;
+  // Via da loja: mesma folha com linha para o cliente assinar que está ciente da taxa de bancada
+  const [viaLoja, setViaLoja] = useState(false);
+  const temTaxa = taxaDaOS(osOriginal) > 0;
+  const os = { ...osOriginal, ...(link ? { link_acompanhamento: link } : {}), via_loja: temTaxa && viaLoja };
 
   const [status, setStatus]   = useState('idle');   // idle | connecting | printing | success | error
   const [mensagem, setMensagem] = useState('');
@@ -383,7 +414,7 @@ ${empresa?.endereco ? `<div class="center peq">${esc(empresa.endereco)}</div>` :
 <div class="divider-solid"></div>
 
 <!-- OS -->
-<div class="center sec">COMPROVANTE DE ENTRADA</div>
+<div class="center sec">COMPROVANTE DE ENTRADA${os.via_loja ? ' · VIA DA LOJA' : ''}</div>
 <div class="center titulo">OS: ${esc(os.numero)}</div>
 <div class="row"><span>Entrada:</span><span>${esc(fmtDataHora(os.data_entrada))}</span></div>
 ${os.data_previsao ? `<div class="row"><span>Previsão:</span><span>${esc(fmtData(os.data_previsao))}</span></div>` : ''}
@@ -408,6 +439,13 @@ ${os.problema_descrito ? `
 <div class="sec">PROBLEMA RELATADO</div>
 <pre>${esc(os.problema_descrito)}</pre>
 <div class="divider"></div>` : ''}
+${temTaxa ? (t => `
+<!-- Análise Técnica -->
+<div class="sec">${esc(t.titulo)}</div>
+<div>${esc(t.quandoPaga)}</div>
+<div>${esc(t.quandoInclui)}</div>
+<div class="sec">${esc(t.ciente)}</div>
+${os.via_loja ? '<div class="center" style="margin-top:12mm;border-top:1.5px solid #000">Assinatura do cliente</div>' : ''}`)(textosTaxa(taxaDaOS(os))) : ''}
 
 <div class="divider-solid"></div>
 ${os.cupom_fidelidade ? `
@@ -509,6 +547,13 @@ ${os.link_acompanhamento ? `
             ))}
           </div>
         </div>
+
+        {temTaxa && (
+          <label className="px-4 py-2.5 border-b border-slate-100 flex items-start gap-2 text-sm text-slate-700 cursor-pointer">
+            <input type="checkbox" className="mt-1" checked={viaLoja} onChange={e => setViaLoja(e.target.checked)}/>
+            <span>Via da loja, com linha para o cliente assinar <span className="block text-xs text-slate-400">Imprima uma via normal para o cliente e outra marcada aqui para guardar.</span></span>
+          </label>
+        )}
 
         {/* Preview */}
         <div className="overflow-y-auto flex-1 py-4 px-2 bg-slate-100">

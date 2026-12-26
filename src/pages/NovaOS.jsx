@@ -1,6 +1,8 @@
 import { useEffect, useState, useRef } from 'react';
 import { useNavigate, useSearchParams, Link } from 'react-router-dom';
 import { ArrowLeft, Search, Camera, ImagePlus, X, ChevronLeft, ChevronRight, Plus, Check, ShieldCheck } from 'lucide-react';
+import { EscolhaAnalise } from '../components/AnaliseTecnica';
+import { lerNumeroBR } from '../utils/numeroBR';
 import api from '../utils/api';
 import { Field, SelectField } from '../components/FormField';
 
@@ -47,6 +49,10 @@ export default function NovaOS() {
   const [carrosselAberto, setCarrosselAberto] = useState(false);
   const [carrosselIdx, setCarrosselIdx] = useState(0);
   const inputFotoRef = useRef();
+
+  // Análise Técnica: taxa de bancada combinada com o cliente antes de ele deixar o aparelho
+  const [analise, setAnalise] = useState(false);
+  const [taxa, setTaxa] = useState('50,00');
 
   const [form, setForm] = useState({
     cliente_id: '', equipamento_id: '', criado_por_id: '', retorno_de: '',
@@ -204,10 +210,11 @@ export default function NovaOS() {
     if (!form.cliente_id) { alert('Selecione um cliente.'); return; }
     if (!novoEquip && !form.equipamento_id) { alert('Selecione o equipamento (ou escolha "Novo equipamento").'); return; }
     if (novoEquip && !String(form.equip_tipo || '').trim()) { alert('Informe o tipo do equipamento.'); return; }
+    if (analise && !form.retorno_de && !(lerNumeroBR(taxa) > 0)) { alert('Informe o valor da taxa de bancada.'); return; }
     if (salvando) return;   // evita criar duas OS com clique duplo
     setSalvando(true);
     try {
-      const payload = { ...form };
+      const payload = { ...form, taxa_bancada: analise && !form.retorno_de ? lerNumeroBR(taxa) : 0 };
       if (novoEquip) delete payload.equipamento_id;   // aparelho novo: não usa o que estava escolhido antes
       else delete payload.equip_tipo;
       const r = await api.post('/ordens', payload);
@@ -327,6 +334,12 @@ export default function NovaOS() {
               <Field label="Previsão de entrega" value={form.data_previsao} onChange={upd('data_previsao')} type="date"/>
               <SelectField label="Aberta por" value={form.criado_por_id} onChange={upd('criado_por_id')}
                 options={tecnicos.map(t => ({ value: t.id, label: t.nome }))}/>
+            </div>
+            <div>
+              <p className="label">Orçamento</p>
+              {form.retorno_de
+                ? <p className="text-sm text-slate-500">Retorno em garantia: sem taxa de bancada.</p>
+                : <EscolhaAnalise ativa={analise} valor={taxa} onAtivar={setAnalise} onValor={setTaxa}/>}
             </div>
           </div>
         )}

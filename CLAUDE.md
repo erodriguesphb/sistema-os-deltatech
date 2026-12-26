@@ -167,8 +167,20 @@ Ficou de fora, por ser de arquitetura: as permissões valem só dentro do navega
 
 - Em **Orçamento**, peças, serviços, mão de obra e desconto são editáveis e ficam gravados: são a proposta para o cliente. Antes tudo ficava travado e zerado ("GRÁTIS").
 - Orçamento não entra no caixa: os relatórios só somam OS Entregue (e a análise de Sem reparo).
+- **Enviar orçamento pelo WhatsApp** (8.4): botão junto do total em Orçamento e Aguardando cliente; abre a mensagem com itens, total, prazo e validade, e salva a OS.
 - A impressão A4 sai com "TOTAL DO ORÇAMENTO" e o valor. O cupom de desconto só pode ser aplicado depois da aprovação.
 - A peça colocada no orçamento sai do estoque (como em qualquer OS não cancelada) e volta se a OS for cancelada.
+
+## Análise Técnica e taxa de bancada (Versão 8.4, 26/12/2026)
+
+Fluxo do dono: conversa com o cliente, avisa da taxa, o cliente concorda e só então leva o aparelho. A OS já nasce marcada.
+- **Nova OS e tela da OS:** "Orçamento gratuito" (padrão) ou "🔬 Análise Técnica" com taxa de R$ 50,00, que pode mudar por OS (`AnaliseTecnica.jsx`). Marcar = cliente avisado e de acordo; grava data e quem marcou.
+- **Aprovou e teve reparo:** a taxa **já está incluída** no total (reparo de R$ 150 = paga R$ 150). O sistema não soma nem desconta.
+- **Não aprovou, cancelou ou sem reparo:** paga só a taxa. Ao fechar, a janela obriga a escolher "Recebi a taxa" (com a forma de pagamento) ou "Dispensar". Cancelou antes de começar a análise: dispensar.
+- **Retorno em garantia** nunca tem taxa. Não dá para cobrar mais do que a taxa combinada.
+- **Dados:** taxa combinada na tabela `os_taxa_bancada`; taxa recebida em `os_analise_cobrada` (a mesma do Sem reparo). OS cancelada só conta no dinheiro com as duas (`TAXA_CANCELADA` em `rotas/relatorios.js`). Reabrir apaga a taxa recebida.
+- **Textos do cliente** só em `src/utils/taxaBancada.js`: cupom térmico (única exceção à regra de não mostrar valores), folha A4, recibo, WhatsApp e página do cliente. O cupom tem a opção "Via da loja", com linha de assinatura.
+- **CDC:** aviso antes do serviço (arts. 6º, III, e 46), orçamento detalhado e validade de 10 dias (art. 40), nada sem autorização (art. 39, VI). Não mude os textos sem levar isso em conta.
 
 ## Pendências
 

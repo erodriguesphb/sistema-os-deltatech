@@ -8,6 +8,7 @@
  *  - iOS/Safari: fallback via janela de impressão do sistema
  */
 
+import { taxaDaOS, textosTaxa } from './taxaBancada';
 import { parseSQLiteDate } from './api';
 import { matrizQR, bitmapQR } from './qrcode';
 
@@ -254,7 +255,9 @@ export function buildReceipt(os, itens = [], empresa = {}, bobina = '58') {
   doc.divider('=');
 
   // ── OS ─────────────────────────────────────────────────────────────────────
-  doc.bold(true).center('COMPROVANTE DE ENTRADA').center(`OS: ${os.numero}`).bold(false);
+  doc.bold(true).center('COMPROVANTE DE ENTRADA').center(`OS: ${os.numero}`);
+  if (os.via_loja) doc.center('VIA DA LOJA');
+  doc.bold(false);
   doc.col2('Entrada:', fmtDataHora(os.data_entrada));
   if (os.data_previsao) doc.col2('Previsao entrega:', fmtData(os.data_previsao));
   doc.divider();
@@ -280,6 +283,16 @@ export function buildReceipt(os, itens = [], empresa = {}, bobina = '58') {
     doc.bold(true).line('PROBLEMA RELATADO').bold(false);
     doc.multiline(os.problema_descrito);
     doc.divider();
+  }
+
+  // ── Análise Técnica: taxa de bancada ──
+  if (taxaDaOS(os) > 0) {
+    const t = textosTaxa(taxaDaOS(os));
+    doc.bold(true).multiline(transliterate(t.titulo)).bold(false);
+    doc.multiline(transliterate(t.quandoPaga));
+    doc.multiline(transliterate(t.quandoInclui));
+    doc.bold(true).multiline(transliterate(t.ciente)).bold(false);
+    if (os.via_loja) { doc.lf(3); doc.divider('_'); doc.center('Assinatura do cliente'); }
   }
 
   // Comprovante de entrada: sem técnico, solução, peças, valores e pagamento (recibo de pagamento é o "Imprimir Recibo")

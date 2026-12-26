@@ -1,5 +1,6 @@
 // Página pública de acompanhamento da OS.
 // O código vem depois do # no link (o navegador NÃO envia essa parte para nenhum servidor).
+import { textosTaxa } from '../utils/taxaBancada';
 import './pagina.css';
 import { nomeArquivo, destrancar, normalizarCodigo, REPO_STATUS } from './cripto';
 
@@ -192,6 +193,15 @@ function telaStatus(emp, os) {
           <div class="detalhe-txt">${esc(os.solucao)}</div>
         </div>` : ''}
       </section>` : ''}
+
+      ${os.taxa ? (t => `
+      <section class="cartao">
+        <div class="secao-titulo">Análise técnica</div>
+        <div class="detalhe">
+          <div class="detalhe-rot">Taxa de bancada: ${esc(t.valor)}</div>
+          <div class="detalhe-txt">${esc(os.status === 'sem_reparo' ? t.quandoPaga : os.status === 'entregue' ? 'Já incluída no valor total do serviço.' : `${t.quandoPaga} ${t.quandoInclui}`)}</div>
+        </div>
+      </section>`)(textosTaxa(os.taxa)) : ''}
 
       <section class="cartao">
         <div class="secao-titulo">Linha do tempo</div>

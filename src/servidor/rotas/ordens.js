@@ -72,6 +72,16 @@ function normalizarItens(itens, itensAntigos, { travarPreco, travarCusto }) {
     return novo;
   });
 }
+// Taxa de bancada da Análise Técnica (tabela os_taxa_bancada). Existir a linha = cliente avisado e de acordo.
+function lerTaxa(ordemId) {
+  const t = db.prepare(`SELECT t.valor, t.criado_em, u.nome FROM os_taxa_bancada t LEFT JOIN usuarios u ON u.id = t.usuario_id WHERE t.ordem_id = ?`).get(ordemId);
+  return { taxa_bancada: t?.valor || 0, taxa_bancada_em: t?.criado_em || null, taxa_bancada_por: t?.nome || null };
+}
+function gravarTaxa(ordemId, valorDigitado, usuarioId) {
+  const valor = Math.round(Math.max(0, lerNumeroBR(valorDigitado)) * 100) / 100;
+  db.prepare('DELETE FROM os_taxa_bancada WHERE ordem_id = ?').run(ordemId);
+  if (valor > 0) db.prepare('INSERT INTO os_taxa_bancada (ordem_id, valor, usuario_id) VALUES (?, ?, ?)').run(ordemId, valor, usuarioId || null);
+}
 const utc = s => new Date(String(s).replace(' ', 'T') + 'Z');
 
 // GET /api/ordens/garantias-ativas?cliente_id=&ref=AAAA-MM-DD — OS do cliente na garantia (para marcar retorno)
@@ -205,7 +215,7 @@ router.get('/:id', (req, res) => {
     ? { codigo: fid.codigo, texto: Cupons.textoDesconto(fid), validade: fid.data_fim, validade_br: Cupons.dataBR(fid.data_fim) }
     : null;
   const valor_analise = db.prepare('SELECT valor FROM os_analise_cobrada WHERE ordem_id = ?').get(os.id)?.valor || 0;
-  res.json({ ...os, itens, cupom, cupom_codigo: cupom?.codigo || null, cupom_fidelidade, ...garantiaDaOS(os.id), valor_analise });
+  res.json({ ...os, itens, cupom, cupom_codigo: cupom?.codigo || null, cupom_fidelidade, ...garantiaDaOS(os.id), valor_analise, ...lerTaxa(os.id) });
 });
 
 // GET /api/ordens/:id/historico-status - linha do tempo com quanto tempo ficou em cada status
@@ -281,6 +291,8 @@ router.post('/:id/reabrir', exigirPermissao('ordens','editar'), (req, res) => {
   if (os.status === 'finalizado' && destino === 'aguardando_pagamento') destino = 'em_andamento';
   const manterSaida = destino === 'aguardando_pagamento';
   db.prepare('UPDATE ordens_servico SET status = ?, data_saida = ' + (manterSaida ? 'data_saida' : 'NULL') + ', updated_at = CURRENT_TIMESTAMP WHERE id = ?').run(destino, os.id);
+  // Reabriu: a taxa recebida sai do caixa (se o reparo for feito, ela já está no total; se não, pergunta de novo ao fechar)
+  if (lerTaxa(os.id).taxa_bancada > 0) db.prepare('DELETE FROM os_analise_cobrada WHERE ordem_id = ?').run(os.id);
   registrarStatus(os.id, os.status, destino, req.usuario.id);
   estoqueAoMudarStatus(os.id, os.status, destino);   // reabriu cancelada/sem reparo: as peças saem do estoque de novo
   db.prepare('INSERT INTO os_motivos (ordem_id, tipo, status_de, status_para, motivo, usuario_id) VALUES (?, ?, ?, ?, ?, ?)')
@@ -295,7 +307,7 @@ router.get('/:id/prazos-pagamento', (req, res) => { res.json(prazosDaOS(req.para
 router.post('/', exigirPermissao('ordens','criar'), (req, res) => {
   const {
     cliente_id, equipamento_id, tecnico_id, criado_por_id,
-    problema_descrito, data_previsao, observacoes, retorno_de,
+    problema_descrito, data_previsao, observacoes, retorno_de, taxa_bancada,
     // Equipamento inline (cria junto se não tem id)
     equip_tipo, equip_marca, equip_modelo, equip_serie, equip_imei, equip_cor,
     equip_senha, equip_acessorios, equip_tela, equip_carcaca, equip_bateria, equip_carregador, equip_obs
@@ -333,8 +345,20 @@ router.post('/', exigirPermissao('ordens','criar'), (req, res) => {
 
   // Retorno em garantia: liga à OS original (só se ela estava mesmo na garantia)
   if (retorno_de) definirRetorno(result.lastInsertRowid, retorno_de, req.usuario.id);
+  // Análise Técnica: retorno em garantia nunca paga taxa
+  else if (taxa_bancada) gravarTaxa(result.lastInsertRowid, taxa_bancada, req.usuario.id);
 
   res.status(201).json({ id: result.lastInsertRowid, numero, mensagem: 'OS criada com sucesso.' });
+});
+
+// PUT /api/ordens/:id/taxa-bancada { valor } — marca a Análise Técnica (valor > 0) ou volta para orçamento gratuito (0)
+router.put('/:id/taxa-bancada', exigirPermissao('ordens','editar'), (req, res) => {
+  const os = db.prepare('SELECT id, status FROM ordens_servico WHERE id = ?').get(req.params.id);
+  if (!os) return res.status(404).json({ erro: 'OS não encontrada.' });
+  if (FECHADOS.includes(os.status)) return res.status(400).json({ erro: 'Esta OS está fechada: a taxa de bancada não pode mais mudar.' });
+  if (lerNumeroBR(req.body?.valor) > 0 && garantiaDaOS(os.id).retorno_de) return res.status(400).json({ erro: 'Retorno em garantia não tem taxa de bancada.' });
+  gravarTaxa(os.id, req.body?.valor, req.usuario.id);
+  res.json(lerTaxa(os.id));
 });
 
 // PUT /api/ordens/:id/analise { valor } — quanto foi cobrado pela análise numa OS "Sem reparo".
@@ -342,8 +366,10 @@ router.post('/', exigirPermissao('ordens','criar'), (req, res) => {
 router.put('/:id/analise', exigirPermissao('ordens','editar'), (req, res) => {
   const os = db.prepare('SELECT id, status FROM ordens_servico WHERE id = ?').get(req.params.id);
   if (!os) return res.status(404).json({ erro: 'OS não encontrada.' });
-  if (os.status !== 'sem_reparo') return res.status(400).json({ erro: 'Só OS "Sem reparo" têm valor de análise.' });
+  const taxa = lerTaxa(os.id).taxa_bancada;
+  if (os.status !== 'sem_reparo' && !(os.status === 'cancelado' && taxa > 0)) return res.status(400).json({ erro: 'Só OS "Sem reparo", ou cancelada com taxa de bancada, têm valor de análise.' });
   const valor = Math.round(Math.max(0, lerNumeroBR(req.body?.valor)) * 100) / 100;
+  if (taxa > 0 && valor > taxa) return res.status(400).json({ erro: `O cliente concordou com uma taxa de R$ ${taxa.toFixed(2).replace('.', ',')}. Não dá para cobrar mais que isso.` });
   db.prepare('DELETE FROM os_analise_cobrada WHERE ordem_id = ?').run(os.id);
   if (valor > 0) db.prepare('INSERT INTO os_analise_cobrada (ordem_id, valor, usuario_id) VALUES (?, ?, ?)').run(os.id, valor, req.usuario.id);
   res.json({ valor_analise: valor });
@@ -353,6 +379,7 @@ router.put('/:id/analise', exigirPermissao('ordens','editar'), (req, res) => {
 router.put('/:id/retorno-garantia', exigirPermissao('ordens','editar'), (req, res) => {
   const erro = definirRetorno(Number(req.params.id), req.body?.origem_id || null, req.usuario.id);
   if (erro) return res.status(400).json({ erro });
+  if (req.body?.origem_id) gravarTaxa(Number(req.params.id), 0);   // virou garantia: sem taxa de bancada
   res.json(garantiaDaOS(Number(req.params.id)));
 });
 
@@ -398,6 +425,12 @@ router.put('/:id', exigirPermissao('ordens','editar'), (req, res) => {
   // OS fechada (entregue, sem reparo, cancelada) só muda de status pelo botão Reabrir
   if (FECHADOS.includes(statusAnterior) && statusFinal !== statusAnterior) {
     return res.status(400).json({ erro: 'Esta OS está fechada. Use o botão "Reabrir OS" para alterar o status.' });
+  }
+
+  // Análise Técnica que termina sem o reparo: é preciso dizer se a taxa foi recebida ou dispensada
+  const taxaDevida = ['sem_reparo', 'cancelado'].includes(statusFinal) && statusFinal !== statusAnterior ? lerTaxa(req.params.id).taxa_bancada : 0;
+  if (taxaDevida > 0 && typeof req.body.taxa_recebida !== 'boolean') {
+    return res.status(400).json({ erro: 'Informe se a taxa de bancada foi recebida ou dispensada.' });
   }
 
   // Orçamento guarda os valores propostos ao cliente (regra desde 26/12/2026). Só entra no caixa quando a OS é paga.
@@ -463,6 +496,13 @@ router.put('/:id', exigirPermissao('ordens','editar'), (req, res) => {
   if (statusFinal !== statusAnterior && req.body.motivo_status) {
     db.prepare('INSERT INTO os_motivos (ordem_id, tipo, status_de, status_para, motivo, usuario_id) VALUES (?, ?, ?, ?, ?, ?)')
       .run(req.params.id, statusFinal, statusAnterior, statusFinal, String(req.body.motivo_status).trim().slice(0, 300), req.usuario.id);
+  }
+  if (taxaDevida > 0) {
+    db.prepare('DELETE FROM os_analise_cobrada WHERE ordem_id = ?').run(req.params.id);
+    if (req.body.taxa_recebida) {
+      db.prepare('INSERT INTO os_analise_cobrada (ordem_id, valor, usuario_id) VALUES (?, ?, ?)').run(req.params.id, taxaDevida, req.usuario.id);
+      if (req.body.taxa_forma) db.prepare('UPDATE ordens_servico SET forma_pagamento = ? WHERE id = ?').run(String(req.body.taxa_forma).slice(0, 60), req.params.id);
+    }
   }
   registrarPrazoPagamento(req.params.id, atual.data_pagamento_prometida, data_pagamento_prometida, atual.updated_at, req.usuario.id);
 

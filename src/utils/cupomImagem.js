@@ -174,6 +174,7 @@ function renderizar(ctx, { os, itens, empresa, logo }, desenhar) {
   if (os.cupom_codigo && parseFloat(os.valor_cupom) > 0) linha(`Cupom ${os.cupom_codigo}:`, '-' + fmt.moeda(os.valor_cupom));
   divisor(true);
   linha(os.status === 'orcamento' ? 'ORÇAMENTO:' : 'TOTAL:', fmt.moeda(os.valor_total), { tam: TAM.sub, negrito: true });
+  if (Number(os.taxa_bancada) > 0 && !['sem_reparo', 'cancelado'].includes(os.status)) texto('Taxa de bancada já incluída no total.', { tam: TAM.pequeno });
   if (os.forma_pagamento) linha('Pagamento:', os.forma_pagamento);
   if (os.data_pagamento_prometida) linha('Pagar até:', dataBR(os.data_pagamento_prometida), { negrito: true });
   divisor(true);

@@ -466,7 +466,7 @@ function AbaResumo({ dados, isAdmin, onMetaSalva }) {
 // ─── Aba: Lucro & Custo ───────────────────────────────────────────────────────
 function AbaLucro({ dados }) {
   const t = dados.periodo.totais;
-  const ordens = dados.periodo.ordens.filter(o => o.status === 'entregue' || (o.status === 'sem_reparo' && o.valor_total > 0));
+  const ordens = dados.periodo.ordens.filter(o => o.status === 'entregue' || (o.status === 'sem_reparo' && o.valor_total > 0) || !!o.taxa_cancelada);
 
   return (
     <div className="space-y-5">
@@ -1176,7 +1176,7 @@ function exportarAba(aba, dados, isAdmin, inicio, fim) {
   const valor = (titulo, fn) => isAdmin && $(titulo, fn);
   const custoOS = o => (o.custo_itens || 0) + (o.custo_mao_obra || 0);
   // Paga: entregue, ou sem reparo com análise cobrada (o servidor já troca o valor da OS sem reparo pelo da análise)
-  const paga = o => o.status === 'entregue' || (o.status === 'sem_reparo' && o.valor_total > 0);
+  const paga = o => o.status === 'entregue' || (o.status === 'sem_reparo' && o.valor_total > 0) || !!o.taxa_cancelada;
   const sufixo = `${inicio}_a_${fim}`;
 
   const colsOS = so([
