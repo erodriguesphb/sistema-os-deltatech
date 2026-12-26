@@ -319,10 +319,6 @@ export function buildReceipt(os, itens = [], empresa = {}, bobina = '58') {
   }
 
   // ── Rodapé ─────────────────────────────────────────────────────────────────
-  doc.center('Guarde este comprovante.');
-  doc.center('Ele e necessario para retirar');
-  doc.center('o aparelho.');
-  doc.lf();
   doc.center('Obrigado pela preferencia!');
   doc.center(nomeEmpresa);
   doc.lf(4);

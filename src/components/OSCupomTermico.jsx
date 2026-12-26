@@ -145,7 +145,6 @@ function montarTextoWhatsApp(os, itens, empresa, link = os.link_acompanhamento) 
     L.push('');
   }
 
-  L.push('_Guarde este comprovante: ele é necessário para retirar o aparelho._');
   L.push(`Obrigado pela preferência!`);
   L.push(`*${nomeEmpresa}*`);
 
@@ -257,7 +256,6 @@ function PreviewCupom({ os, itens, empresa = {}, bobina = '58' }) {
 
       {/* Rodapé */}
       {!os.via_loja && <>
-      <div style={{ textAlign: 'center', fontSize: 10, color: '#555' }}>Guarde este comprovante: ele é necessário para retirar o aparelho.</div>
       <div style={{ textAlign: 'center', fontWeight: 700, marginTop: 4 }}>Obrigado!</div>
       <div style={{ textAlign: 'center', fontWeight: 700 }}>{nomeEmpresa}</div>
       </>}
@@ -461,8 +459,7 @@ ${os.link_acompanhamento && !os.via_loja ? `
 <div class="divider-solid"></div>` : ''}
 
 <!-- Rodapé -->
-${os.via_loja ? '' : `<div class="center peq">Guarde este comprovante: ele é necessário para retirar o aparelho.</div>
-<div class="center" style="margin-top:1mm">Obrigado pela preferência!</div>
+${os.via_loja ? '' : `<div class="center" style="margin-top:1mm">Obrigado pela preferência!</div>
 <div class="center">${esc(nomeEmpresa)}</div>`}
 
 <div class="cut"></div>
