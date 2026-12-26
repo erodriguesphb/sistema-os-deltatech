@@ -163,6 +163,13 @@ Regras novas que valem daqui em diante:
 
 Ficou de fora, por ser de arquitetura: as permissões valem só dentro do navegador. Quem sabe usar as ferramentas do navegador num aparelho conectado consegue se passar por administrador. Para a loja, isso só importa se alguém da equipe não for de confiança.
 
+## Orçamento com valores (Versão 8.3, 26/12/2026)
+
+- Em **Orçamento**, peças, serviços, mão de obra e desconto são editáveis e ficam gravados: são a proposta para o cliente. Antes tudo ficava travado e zerado ("GRÁTIS").
+- Orçamento não entra no caixa: os relatórios só somam OS Entregue (e a análise de Sem reparo).
+- A impressão A4 sai com "TOTAL DO ORÇAMENTO" e o valor. O cupom de desconto só pode ser aplicado depois da aprovação.
+- A peça colocada no orçamento sai do estoque (como em qualquer OS não cancelada) e volta se a OS for cancelada.
+
 ## Pendências
 
 - **OS-2026-0020**: "pago em" 01/10/2026 é **antes** da entrada, que foi em 08/10/2026. O dono corrige a data na própria OS.

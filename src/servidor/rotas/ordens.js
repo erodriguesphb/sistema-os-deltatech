@@ -400,11 +400,9 @@ router.put('/:id', exigirPermissao('ordens','editar'), (req, res) => {
     return res.status(400).json({ erro: 'Esta OS está fechada. Use o botão "Reabrir OS" para alterar o status.' });
   }
 
-  // Orçamento é gratuito: enquanto a OS estiver nesse status, nada é cobrado.
-  // Os valores voltam a valer quando o status muda.
-  const gratis = statusFinal === 'orcamento';
-
-  if (atual.cupom_id && !gratis && statusFinal !== 'cancelado' && (parseFloat(desconto) || 0) > 0
+  // Orçamento guarda os valores propostos ao cliente (regra desde 26/12/2026). Só entra no caixa quando a OS é paga.
+  // Voltar para orçamento tira o cupom (Cupons.aoMudarStatus), por isso o desconto manual não conflita.
+  if (atual.cupom_id && statusFinal !== 'orcamento' && statusFinal !== 'cancelado' && (parseFloat(desconto) || 0) > 0
       && !Cupons.lerConfig().acumular_desconto_manual) {
     return res.status(400).json({ erro: 'Esta OS tem cupom e o cupom não acumula com desconto manual. Zere o desconto ou remova o cupom.' });
   }
@@ -454,8 +452,8 @@ router.put('/:id', exigirPermissao('ordens','editar'), (req, res) => {
     cliente_id, equipamento_id, tecnico_id, statusFinal,
     data_previsao, dataSaidaFinal,
     problema_descrito, diagnostico, solucao,
-    gratis ? 0 : valor_pecas||0, gratis ? 0 : valor_mao_obra||0, gratis ? 0 : desconto||0, gratis ? 0 : valor_total||0,
-    gratis ? null : forma_pagamento, observacoes, custo_mao_obra||0,
+    valor_pecas||0, valor_mao_obra||0, desconto||0, valor_total||0,
+    forma_pagamento, observacoes, custo_mao_obra||0,
     data_pagamento_prometida || null, obs_pagamento_cliente || null, nf_pj ? 1 : 0,
     req.params.id
   );
@@ -540,11 +538,6 @@ router.patch('/:id/status', exigirPermissao('ordens','editar'), (req, res) => {
   db.prepare('UPDATE ordens_servico SET status=?, data_saida=COALESCE(?,data_saida), updated_at=CURRENT_TIMESTAMP WHERE id=?')
     .run(status, updates.data_saida || null, req.params.id);
   if (!COM_SAIDA.includes(status)) db.prepare('UPDATE ordens_servico SET data_saida=NULL WHERE id=?').run(req.params.id);
-  // Orçamento é gratuito: zera os valores da OS
-  if (status === 'orcamento') {
-    db.prepare("UPDATE ordens_servico SET valor_pecas=0, valor_mao_obra=0, desconto=0, valor_total=0, forma_pagamento=NULL WHERE id=?")
-      .run(req.params.id);
-  }
   registrarStatus(req.params.id, statusAnterior, status, req.usuario.id);
   Cupons.aoMudarStatus(req.params.id, statusAnterior, status, req.usuario.id);
   estoqueAoMudarStatus(req.params.id, statusAnterior, status);

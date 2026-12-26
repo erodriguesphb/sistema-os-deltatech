@@ -103,7 +103,7 @@ function situacao(c, usos = usosDoCupom(c.id)) {
 // dados = { status, valor_pecas, valor_mao_obra, desconto, itens: [{tipo, valor_total}] }
 function calcularDesconto(cupom, dados) {
   if (!cupom) return { valor: 0 };
-  if (dados.status === 'orcamento') return { valor: 0, aviso: 'Orçamento é grátis: o cupom vale quando sair do orçamento.' };
+  if (dados.status === 'orcamento') return { valor: 0, aviso: 'O cupom vale quando o cliente aprovar o orçamento.' };
   const pecas = num(dados.valor_pecas), mo = num(dados.valor_mao_obra), desc = num(dados.desconto);
   const bruto = pecas + mo;
   if (cupom.valor_minimo && bruto < cupom.valor_minimo) {
@@ -197,7 +197,7 @@ function removerDaOS(osId) {
   const os = db.prepare('SELECT valor_pecas, valor_mao_obra, desconto, status FROM ordens_servico WHERE id = ?').get(osId);
   if (!os) return;
   db.prepare('DELETE FROM cupom_usos WHERE ordem_id = ?').run(osId);
-  const total = os.status === 'orcamento' ? 0 : Math.max(0, r2(num(os.valor_pecas) + num(os.valor_mao_obra) - num(os.desconto)));
+  const total = Math.max(0, r2(num(os.valor_pecas) + num(os.valor_mao_obra) - num(os.desconto)));
   db.prepare('UPDATE ordens_servico SET cupom_id = NULL, valor_cupom = 0, valor_total = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?')
     .run(total, osId);
 }

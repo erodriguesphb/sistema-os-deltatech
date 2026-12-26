@@ -144,7 +144,7 @@ export async function imprimirOS(os, itens, empresa = {}) {
 
   <!-- Peças e Serviços -->
   ${linhaItens ? `
-  <p style="font-size:9px;font-weight:bold;text-transform:uppercase;color:#64748b;letter-spacing:.06em;margin:14px 0 6px">PEÇAS E SERVIÇOS UTILIZADOS</p>
+  <p style="font-size:9px;font-weight:bold;text-transform:uppercase;color:#64748b;letter-spacing:.06em;margin:14px 0 6px">${os.status === 'orcamento' ? 'PEÇAS E SERVIÇOS DO ORÇAMENTO' : 'PEÇAS E SERVIÇOS UTILIZADOS'}</p>
   <table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;font-size:12px">
     <thead>
       <tr style="background:#f1f5f9">
@@ -178,8 +178,8 @@ export async function imprimirOS(os, itens, empresa = {}) {
       <td style="padding:4px 10px;text-align:right;color:#059669">- ${fmt.moeda(os.valor_cupom)}</td>
     </tr>` : ''}
     <tr style="border-top:2px solid #1d4ed8;background:#eff6ff">
-      <td style="padding:7px 10px;font-weight:900;font-size:14px;color:#1d4ed8">TOTAL</td>
-      <td style="padding:7px 10px;text-align:right;font-weight:900;font-size:16px;color:#1d4ed8">${os.status === 'orcamento' ? 'GRÁTIS (orçamento)' : fmt.moeda(os.valor_total)}</td>
+      <td style="padding:7px 10px;font-weight:900;font-size:14px;color:#1d4ed8">${os.status === 'orcamento' ? 'TOTAL DO ORÇAMENTO' : 'TOTAL'}</td>
+      <td style="padding:7px 10px;text-align:right;font-weight:900;font-size:16px;color:#1d4ed8">${fmt.moeda(os.valor_total)}</td>
     </tr>
   </table>
 

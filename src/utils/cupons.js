@@ -8,7 +8,7 @@ const moeda = v => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', c
 // Mesmo cálculo do servidor (backend/src/cupons.js → calcularDesconto)
 export function calcularDescontoCupom(cupom, { status, valor_pecas, valor_mao_obra, desconto, itens }) {
   if (!cupom) return { valor: 0 };
-  if (status === 'orcamento') return { valor: 0, aviso: 'Orçamento é grátis: o cupom vale quando sair do orçamento.' };
+  if (status === 'orcamento') return { valor: 0, aviso: 'O cupom vale quando o cliente aprovar o orçamento.' };
   const pecas = num(valor_pecas), mo = num(valor_mao_obra), desc = num(desconto);
   const bruto = pecas + mo;
   if (cupom.valor_minimo && bruto < cupom.valor_minimo) {

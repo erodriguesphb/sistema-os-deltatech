@@ -173,7 +173,7 @@ function renderizar(ctx, { os, itens, empresa, logo }, desenhar) {
   if (parseFloat(os.desconto)       > 0) linha('Desconto:',       '-' + fmt.moeda(os.desconto));
   if (os.cupom_codigo && parseFloat(os.valor_cupom) > 0) linha(`Cupom ${os.cupom_codigo}:`, '-' + fmt.moeda(os.valor_cupom));
   divisor(true);
-  linha('TOTAL:', os.status === 'orcamento' ? 'GRÁTIS (orçamento)' : fmt.moeda(os.valor_total), { tam: TAM.sub, negrito: true });
+  linha(os.status === 'orcamento' ? 'ORÇAMENTO:' : 'TOTAL:', fmt.moeda(os.valor_total), { tam: TAM.sub, negrito: true });
   if (os.forma_pagamento) linha('Pagamento:', os.forma_pagamento);
   if (os.data_pagamento_prometida) linha('Pagar até:', dataBR(os.data_pagamento_prometida), { negrito: true });
   divisor(true);

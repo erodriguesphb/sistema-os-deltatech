@@ -219,13 +219,13 @@ export default function OSDetalhe() {
 
   // Auto-calcula valor_pecas (soma de TODOS os itens: peças + serviços) e valor_total sempre que os itens mudam.
   // Compara antes de atualizar para evitar render desnecessário (que causava travamento ao abrir a OS).
-  // Em orçamento a OS é gratuita: total zerado. Ao sair do orçamento, recalcula pelos itens.
+  // Em orçamento os valores são a proposta ao cliente: editáveis e guardados (só o cupom espera a aprovação).
   const emOrcamento = os?.status === 'orcamento';
   useEffect(() => {
     if (!os) return;
-    const totalItens = emOrcamento ? 0 : itens.reduce((sum, i) => sum + (parseFloat(i.valor_total) || 0), 0);
-    const vm = emOrcamento ? 0 : parseFloat(os.valor_mao_obra) || 0;
-    const desc = emOrcamento ? 0 : parseFloat(os.desconto) || 0;
+    const totalItens = itens.reduce((sum, i) => sum + (parseFloat(i.valor_total) || 0), 0);
+    const vm = parseFloat(os.valor_mao_obra) || 0;
+    const desc = parseFloat(os.desconto) || 0;
     // Cupom (prévia — o servidor recalcula ao salvar). Sem cupom, cup = 0 e nada muda.
     const cup = calcularDescontoCupom(os.cupom, { status: os.status, valor_pecas: totalItens, valor_mao_obra: vm, desconto: desc, itens }).valor;
     const total = Math.max(0, totalItens + vm - desc - cup);
@@ -477,19 +477,19 @@ export default function OSDetalhe() {
             );
           })()}
 
-          {/* Aviso de orçamento gratuito */}
+          {/* Aviso de orçamento */}
           {emOrcamento && (
             <div className="card border-2 border-cyan-300 bg-cyan-50">
-              <p className="font-semibold text-cyan-800">Orçamento — gratuito</p>
+              <p className="font-semibold text-cyan-800">Orçamento — aguardando montar e enviar</p>
               <p className="text-sm text-cyan-700 mt-1">
-                Enquanto a OS estiver em <strong>Orçamento</strong> nada é cobrado: peças, serviços e valores ficam bloqueados.
-                Mude o status (ex.: Aberto ou Em andamento) para liberar.
+                Preencha as peças, os serviços e os valores abaixo e clique em <strong>Salvar</strong>. Nada entra no caixa enquanto a OS não for paga.
+                Depois de mandar ao cliente, use o botão <strong>Enviei o orçamento</strong>.
               </p>
             </div>
           )}
 
           {/* Itens */}
-          <fieldset disabled={emOrcamento || fechada} className={`card space-y-4 min-w-0 ${emOrcamento ? 'opacity-50' : ''}`}>
+          <fieldset disabled={fechada} className="card space-y-4 min-w-0">
             <div className="flex items-center justify-between">
               <h2 className="font-semibold text-slate-700">Peças e Serviços</h2>
               <button type="button" onClick={addItem} className="btn-secondary py-1.5 text-xs"><Plus size={14}/> Adicionar</button>
@@ -729,9 +729,9 @@ export default function OSDetalhe() {
           )}
 
           {/* Valores */}
-          <fieldset disabled={emOrcamento || fechada} className={`card min-w-0 ${emOrcamento ? 'opacity-50' : ''}`}>
+          <fieldset disabled={fechada} className="card min-w-0">
             <h2 className="font-semibold text-slate-700 mb-4">
-              Valores {emOrcamento && <span className="ml-2 text-xs font-bold text-cyan-700 bg-cyan-100 px-2 py-0.5 rounded-full">GRÁTIS — orçamento</span>}
+              Valores {emOrcamento && <span className="ml-2 text-xs font-bold text-cyan-700 bg-cyan-100 px-2 py-0.5 rounded-full">Orçamento</span>}
             </h2>
 
             {/* Peças e Serviços — calculado automaticamente */}
@@ -784,7 +784,7 @@ export default function OSDetalhe() {
             {/* Cupom de desconto */}
             {(os.cupom || pode('cupons_os','editar')) && (() => {
               const prev = calcularDescontoCupom(os.cupom, { ...os, itens });
-              const podeCupom = pode('cupons_os','editar') && os.status !== 'cancelado';
+              const podeCupom = pode('cupons_os','editar') && !['cancelado', 'orcamento'].includes(os.status);
               return (
                 <div className="mt-4">
                   <label className="label flex items-center gap-1"><TicketPercent size={13}/> Cupom de desconto</label>
@@ -799,6 +799,8 @@ export default function OSDetalhe() {
                         <button type="button" onClick={removerCupom} title="Remover cupom" className="p-1.5 rounded-lg hover:bg-white text-slate-500 hover:text-red-600 shrink-0"><X size={16}/></button>
                       )}
                     </div>
+                  ) : emOrcamento ? (
+                    <p className="text-xs text-slate-500">O cupom pode ser aplicado quando o cliente aprovar o orçamento.</p>
                   ) : podeCupom && (
                     <>
                       <div className="flex gap-2">
