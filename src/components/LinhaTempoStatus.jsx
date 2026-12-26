@@ -4,12 +4,20 @@ import { textoHoras } from '../utils/horarioLoja';
 import api, { fmt, STATUS_LABELS, STATUS_COLORS } from '../utils/api';
 
 // Linha do tempo da OS: quanto tempo ficou em cada status (histórico gravado a cada troca)
-export default function LinhaTempoStatus({ ordemId }) {
+export default function LinhaTempoStatus({ ordemId, status, podeEditar }) {
   const [linhas, setLinhas] = useState([]);
+  const [data, setData] = useState(null);   // data em edição ("esperando desde"); null = fechado
+  const [erro, setErro] = useState('');
 
-  useEffect(() => {
-    api.get(`/ordens/${ordemId}/historico-status`).then(r => setLinhas(r.data)).catch(() => {});
-  }, [ordemId]);
+  const carregar = () => api.get(`/ordens/${ordemId}/historico-status`).then(r => setLinhas(r.data)).catch(() => {});
+  useEffect(() => { setData(null); setErro(''); carregar(); }, [ordemId, status]);
+
+  async function salvarDesde() {
+    try {
+      await api.put(`/ordens/${ordemId}/espera-cliente`, { desde: data });
+      setData(null); setErro(''); carregar();
+    } catch (e) { setErro(e.response?.data?.erro || 'Não foi possível salvar.'); }
+  }
 
   if (linhas.length === 0) return null;
 
@@ -35,6 +43,23 @@ export default function LinhaTempoStatus({ ordemId }) {
               {l.parcial ? 'Histórico começou em ' : ''}{fmt.dataHora(l.inicio)}
               {l.usuario_nome && <> · {l.usuario_nome}</>}
             </p>
+            {l.status === 'aguardando_cliente' && (l.desde || (l.em_curso && podeEditar)) && (
+              <div className="text-xs mt-1 flex items-center gap-2 flex-wrap">
+                {l.desde && <span className="text-pink-700 font-medium">Esperando desde {l.desde.split('-').reverse().join('/')}</span>}
+                {l.em_curso && podeEditar && (data === null ? (
+                  <button type="button" className="text-blue-700 hover:underline" onClick={() => { setErro(''); setData(l.desde || ''); }}>
+                    {l.desde ? 'Corrigir data' : 'A espera começou antes? Informar a data'}
+                  </button>
+                ) : (
+                  <>
+                    <input type="date" aria-label="Esperando o cliente desde" className="input-field" style={{ width: 'auto' }} value={data} onChange={e => setData(e.target.value)}/>
+                    <button type="button" className="text-blue-700 font-semibold hover:underline" onClick={salvarDesde}>Salvar data</button>
+                    <button type="button" className="text-slate-500 hover:underline" onClick={() => { setData(null); setErro(''); }}>Voltar</button>
+                  </>
+                ))}
+                {l.em_curso && erro && <span className="text-red-600">{erro}</span>}
+              </div>
+            )}
           </li>
         ))}
       </ol>

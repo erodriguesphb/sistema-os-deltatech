@@ -37,7 +37,6 @@ export function diasDeLoja(de, ate) {
 
 // Para o SQL: textos "AAAA-MM-DD HH:MM:SS" já em hora local
 const local = s => (s == null ? null : new Date(String(s).replace(' ', 'T')));
-export const sqlDiasTrabalho = (a, b) => (a == null || b == null ? null : horasDeLoja(local(a), local(b)) / HORAS_DIA);
 export const sqlDiasLoja = (a, b) => diasDeLoja(local(a), local(b));
 
 // 0.5 → "30 min" · 5 → "5 h" · 17 → "2 d 2 h" (1 d = 7h30 de loja aberta)

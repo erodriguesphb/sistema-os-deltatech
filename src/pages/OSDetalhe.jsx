@@ -614,7 +614,7 @@ export default function OSDetalhe() {
             })}
           </fieldset>
 
-          <LinhaTempoStatus ordemId={id}/>
+          <LinhaTempoStatus ordemId={id} status={statusSalvo} podeEditar={pode('ordens','editar')}/>
 
           {/* Fotos do Equipamento */}
           <div className="card space-y-4">

@@ -65,6 +65,13 @@ O período "Personalizado" continua livre. Escolher de 1º ao último dia do mê
 - **Horário:** segunda a sexta das 8:30 às 12 e das 14 às 18, sábado das 9:30 às 14:30 (corrigido pelo dono em 26/12/2026), domingo fechado.
 - **O tempo das OS só corre com a loja aberta** (8.7, `src/utils/horarioLoja.js`): domingo, feriado, noite e almoço não contam. Vale para a linha do tempo da OS, os avisos do cartão ("X dias na loja", "sem resposta há", "pronto há") e os tempos da aba Operacional e de Equipamentos. 1 d = 7h30 de loja aberta. Garantia, prazo de pagamento, selos e clientes sumidos seguem em dias corridos.
 
+## Espera do cliente (Versão 8.8, 26/12/2026)
+
+Caso que originou: OS-2026-0032 (o cliente nunca trouxe a tela). O tempo em **Aguardando cliente** é do cliente, não da loja (`src/utils/esperaCliente.js`, SQL em `src/servidor/espera.js`).
+- Sai do tempo médio de reparo, do tempo das outras etapas e do alerta de OS parada. Relatórios → Operacional tem a lista própria "Esperando o cliente".
+- Na Linha do tempo da OS dá para informar **desde quando** espera, se o status foi mudado depois (tabela `os_espera_cliente`, rota `PUT /ordens/:id/espera-cliente`). O histórico de status não é alterado.
+- Use as funções SQL `dias_reparo` e `dias_loja_sem_espera` em qualquer tempo novo da loja.
+
 ## Selos de pagador (`src/servidor/selosClientes.js`)
 
 - **Excelente pagador:** pagou na hora da entrega.

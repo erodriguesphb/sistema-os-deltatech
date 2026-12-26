@@ -5,6 +5,8 @@ import { exigirPermissao } from '../middleware.js';
 import { lerContas } from './lembretes-contas.js';
 import { calcularPrevisao, periodoDe, limitesPeriodo, sqlPeriodo, INICIO_LOJA, mesDaLojaDoIntervalo } from '../previsao.js';
 import { horasDeLoja, HORAS_DIA } from '../../utils/horarioLoja.js';
+import { ESPERA, deUtc, inicioEspera, periodosDeEspera, horasSemEspera } from '../../utils/esperaCliente.js';
+import { sqDesde, sqHistorico } from '../espera.js';
 import { retornosNoPeriodo } from '../garantia.js';
 
 const router = Router();
@@ -196,7 +198,7 @@ router.get('/dashboard', (req, res) => {
   const ultimas_os = db.prepare(`
     SELECT os.id, os.numero, os.status, os.data_entrada, os.data_saida, os.updated_at, os.valor_total,
            os.data_previsao, os.data_pagamento_prometida,
-           (SELECT MAX(h.inicio) FROM os_status_historico h WHERE h.ordem_id = os.id) AS status_desde,
+           (SELECT COALESCE(${sqDesde}, h.inicio) FROM os_status_historico h WHERE h.ordem_id = os.id ORDER BY h.inicio DESC, h.id DESC LIMIT 1) AS status_desde,
            c.nome AS cliente_nome, c.foto AS cliente_foto, c.telefone AS cliente_telefone, os.problema_descrito,
            e.tipo AS equip_tipo, e.marca AS equip_marca, e.modelo AS equip_modelo
     FROM ordens_servico os
@@ -529,8 +531,8 @@ router.get('/evolucao', apenasAdmin, (req, res) => {
 // e OS em aberto há muito tempo (independe do período).
 // OS lançada no sistema depois de entregue tem pagamento antes da entrada → fica fora (NULL) das médias
 const sqDiasReparoBruto = `(julianday(${sqDataRecebimento}) - julianday(datetime(os.data_entrada, 'localtime')))`;
-// Em dias de trabalho (7h30 de loja aberta): domingo, feriado e noite não contam
-const sqDiasReparo = `(CASE WHEN ${sqDiasReparoBruto} >= 0 THEN dias_trabalho(datetime(os.data_entrada, 'localtime'), ${sqDataRecebimento}) END)`;
+// Em dias de trabalho (7h30 de loja aberta): domingo, feriado, noite e o tempo em "Aguardando cliente" não contam
+const sqDiasReparo = `(CASE WHEN ${sqDiasReparoBruto} >= 0 THEN dias_reparo(datetime(os.data_entrada, 'localtime'), ${sqDataRecebimento}, ${sqHistorico}) END)`;
 router.get('/operacional', exigirPermissao('relatorios','visualizar'), (req, res) => {
   const { inicio, fim } = req.query;
   if (!inicio || !fim) return res.status(400).json({ erro: 'Informe inicio e fim.' });
@@ -544,12 +546,13 @@ router.get('/operacional', exigirPermissao('relatorios','visualizar'), (req, res
   const em_aberto = db.prepare(`
     SELECT os.id, os.numero, os.status, c.nome AS cliente_nome,
            e.tipo AS equip_tipo, e.marca AS equip_marca, e.modelo AS equip_modelo, u.nome AS tecnico_nome,
-           dias_loja(datetime(os.data_entrada, 'localtime'), datetime('now', 'localtime')) AS dias_aberta,
+           dias_loja_sem_espera(datetime(os.data_entrada, 'localtime'), datetime('now', 'localtime'), ${sqHistorico}) AS dias_aberta,
            dias_loja(datetime(COALESCE(os.updated_at, os.data_entrada), 'localtime'), datetime('now', 'localtime')) AS dias_sem_mexer,
-           dias_loja(datetime(hu.inicio, 'localtime'), datetime('now', 'localtime')) AS dias_no_status,
-           hu.parcial AS no_status_parcial
+           dias_loja(COALESCE(hu.desde || ' 00:00:00', datetime(hu.inicio, 'localtime')), datetime('now', 'localtime')) AS dias_no_status,
+           COALESCE(hu.desde, date(hu.inicio, 'localtime')) AS status_desde,
+           CASE WHEN hu.desde IS NULL THEN hu.parcial ELSE 0 END AS no_status_parcial
     FROM ordens_servico os
-    LEFT JOIN os_status_historico hu ON hu.id = (
+    LEFT JOIN (SELECT h.id, h.inicio, h.parcial, ${sqDesde} AS desde FROM os_status_historico h) hu ON hu.id = (
       SELECT h.id FROM os_status_historico h WHERE h.ordem_id = os.id ORDER BY h.inicio DESC, h.id DESC LIMIT 1)
     LEFT JOIN clientes c ON c.id = os.cliente_id
     LEFT JOIN equipamentos e ON e.id = os.equipamento_id
@@ -558,7 +561,9 @@ router.get('/operacional', exigirPermissao('relatorios','visualizar'), (req, res
     ORDER BY dias_aberta DESC
   `).all();
 
-  res.json({ reparo, em_aberto, ...tempoPorEtapa(inicio, fim) });
+  // Quem espera o cliente fica em lista própria: não é OS parada na loja
+  res.json({ reparo, em_aberto: em_aberto.filter(o => o.status !== ESPERA),
+             esperando: em_aberto.filter(o => o.status === ESPERA).sort((a, b) => b.dias_no_status - a.dias_no_status), ...tempoPorEtapa(inicio, fim) });
 });
 
 // Tempo médio em cada status das OS finalizadas no período, a partir do histórico de status.
@@ -566,20 +571,25 @@ router.get('/operacional', exigirPermissao('relatorios','visualizar'), (req, res
 const ORDEM_ETAPAS = ['orcamento','aberto','em_andamento','aguardando_peca','aguardando_cliente','finalizado','aguardando_pagamento'];
 function tempoPorEtapa(inicio, fim) {
   const linhas = db.prepare(`
-    SELECT h.ordem_id, h.status, h.inicio, h.parcial
+    SELECT h.id, h.ordem_id, h.status, h.inicio, h.parcial, ${sqDesde} AS desde
     FROM os_status_historico h
     WHERE h.ordem_id IN (SELECT os.id FROM ordens_servico os WHERE ${FINALIZADA} AND ${noPeriodo})
     ORDER BY h.ordem_id, h.inicio, h.id
   `).all(inicio, fim);
 
-  const utc = s => new Date(String(s).replace(' ', 'T') + 'Z');
+  const historico = {};   // ordem_id → linhas em ordem
+  linhas.forEach(l => (historico[l.ordem_id] ||= []).push(l));
   const porOS = {};   // ordem_id → { status → dias }
-  linhas.forEach((l, i) => {
-    const prox = linhas[i + 1];
-    if (!prox || prox.ordem_id !== l.ordem_id || l.parcial) return;
-    const dias = horasDeLoja(utc(l.inicio), utc(prox.inicio)) / HORAS_DIA;
-    const os = (porOS[l.ordem_id] ||= {});
-    os[l.status] = (os[l.status] || 0) + dias;
+  Object.entries(historico).forEach(([ordemId, hist]) => {
+    const esperas = periodosDeEspera(hist, new Date());
+    hist.forEach((l, i) => {
+      const prox = hist[i + 1];
+      if (!prox || (l.parcial && !l.desde)) return;
+      const fim = deUtc(prox.inicio);
+      const horas = l.status === ESPERA ? horasDeLoja(inicioEspera(l), fim) : horasSemEspera(deUtc(l.inicio), fim, esperas);
+      const os = (porOS[ordemId] ||= {});
+      os[l.status] = (os[l.status] || 0) + horas / HORAS_DIA;
+    });
   });
 
   const etapas = {};

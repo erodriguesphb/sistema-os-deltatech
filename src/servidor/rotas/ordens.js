@@ -2,6 +2,8 @@ import db from '../banco.js';
 import { prazosDaOS } from '../selosClientes.js';
 import { osEmGarantia, garantiaDaOS, definirRetorno } from '../garantia.js';
 import { horasDeLoja } from '../../utils/horarioLoja.js';
+import { ESPERA, inicioEspera, periodosDeEspera, horasSemEspera } from '../../utils/esperaCliente.js';
+import { sqDesde } from '../espera.js';
 import { lerNumeroBR } from '../../utils/numeroBR.js';
 import { Router, multer, path, fs, __dirname } from '../roteador.js';
 import { autenticar } from '../middleware.js';
@@ -222,7 +224,7 @@ router.get('/:id', (req, res) => {
 // GET /api/ordens/:id/historico-status - linha do tempo com quanto tempo ficou em cada status
 router.get('/:id/historico-status', (req, res) => {
   const linhas = db.prepare(`
-    SELECT h.id, h.status, h.inicio, h.parcial, u.nome AS usuario_nome
+    SELECT h.id, h.status, h.inicio, h.parcial, ${sqDesde} AS desde, u.nome AS usuario_nome
     FROM os_status_historico h
     LEFT JOIN usuarios u ON u.id = h.usuario_id
     WHERE h.ordem_id = ?
@@ -230,13 +232,32 @@ router.get('/:id/historico-status', (req, res) => {
   `).all(req.params.id);
 
   const agora = new Date();
+  const esperas = periodosDeEspera(linhas, agora);   // o tempo do cliente não conta nas etapas da loja
   res.json(linhas.map((l, i) => {
     const proxima = linhas[i + 1];
     const emCurso = !proxima && !STATUS_TERMINAIS.includes(l.status);
     const fim = proxima ? utc(proxima.inicio) : emCurso ? agora : null;
     return { ...l, fim: proxima?.inicio || null, em_curso: emCurso,
-             horas: fim ? horasDeLoja(utc(l.inicio), fim) : null };   // só o tempo de loja aberta
+             horas: !fim ? null : l.status === ESPERA ? horasDeLoja(inicioEspera(l), fim) : horasSemEspera(utc(l.inicio), fim, esperas) };   // só o tempo de loja aberta
   }));
+});
+
+// PUT /api/ordens/:id/espera-cliente { desde: 'AAAA-MM-DD' | '' } — desde quando a OS espera o cliente de verdade.
+// Serve para quando a espera começou antes de alguém mudar o status para "Aguardando cliente". Vazio volta à data da troca.
+router.put('/:id/espera-cliente', exigirPermissao('ordens','editar'), (req, res) => {
+  const os = db.prepare("SELECT id, status, date(data_entrada, 'localtime') AS entrada FROM ordens_servico WHERE id = ?").get(req.params.id);
+  if (!os) return res.status(404).json({ erro: 'OS não encontrada.' });
+  const h = db.prepare("SELECT status, inicio, date(inicio, 'localtime') AS dia FROM os_status_historico WHERE ordem_id = ? ORDER BY inicio DESC, id DESC LIMIT 1").get(os.id);
+  if (os.status !== ESPERA || h?.status !== ESPERA) return res.status(400).json({ erro: 'A OS precisa estar em "Aguardando cliente".' });
+  const desde = String(req.body?.desde || '').trim();
+  if (desde) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(desde) || isNaN(new Date(`${desde}T00:00:00`))) return res.status(400).json({ erro: 'Data inválida.' });
+    if (desde < os.entrada) return res.status(400).json({ erro: 'A espera não pode começar antes da entrada da OS.' });
+    if (desde > h.dia) return res.status(400).json({ erro: 'A espera não pode começar depois do dia em que o status mudou.' });
+  }
+  db.prepare('DELETE FROM os_espera_cliente WHERE ordem_id = ? AND inicio_status = ?').run(os.id, h.inicio);
+  if (desde) db.prepare('INSERT INTO os_espera_cliente (ordem_id, inicio_status, desde, usuario_id) VALUES (?, ?, ?, ?)').run(os.id, h.inicio, desde, req.usuario.id);
+  res.json({ desde: desde || null });
 });
 
 // Guarda cada prazo de pagamento dado ao cliente (1º prazo, 2º prazo...).

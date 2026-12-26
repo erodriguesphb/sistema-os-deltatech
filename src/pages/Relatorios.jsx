@@ -1056,18 +1056,18 @@ function TempoPorEtapa({ porEtapa, osComHistorico }) {
 }
 
 function AbaOperacional({ dados }) {
-  const { reparo, em_aberto, por_etapa, os_com_historico } = dados.operacional;
+  const { reparo, em_aberto, esperando, por_etapa, os_com_historico } = dados.operacional;
   const paradas = em_aberto.filter(o => o.dias_aberta >= DIAS_PARADA);
   const dias = v => v == null ? '—' : v < 1 ? 'menos de 1 dia' : `${v.toFixed(1).replace('.', ',')} dias`;
 
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <KPI label="Tempo médio de reparo" value={dias(reparo.media)} icon={Clock} color="bg-blue-600" sub="dias de trabalho, da entrada ao pagamento"/>
+        <KPI label="Tempo médio de reparo" value={dias(reparo.media)} icon={Clock} color="bg-blue-600" sub="dias de trabalho, sem a espera do cliente"/>
         <KPI label="Mais rápido" value={dias(reparo.minimo)} icon={TrendingUp} color="bg-emerald-600"/>
         <KPI label="Mais demorado" value={dias(reparo.maximo)} icon={TrendingDown} color="bg-amber-500"/>
-        <KPI label="OS em aberto agora" value={em_aberto.length} icon={Activity} color={paradas.length ? 'bg-red-600' : 'bg-slate-500'}
-             sub={paradas.length ? `${paradas.length} há ${DIAS_PARADA}+ dias` : 'nenhuma parada'}/>
+        <KPI label="Em aberto com a loja" value={em_aberto.length} icon={Activity} color={paradas.length ? 'bg-red-600' : 'bg-slate-500'}
+             sub={(paradas.length ? `${paradas.length} há ${DIAS_PARADA}+ dias` : 'nenhuma parada') + (esperando.length ? ` · mais ${esperando.length} esperando o cliente` : '')}/>
       </div>
       {reparo.ignoradas > 0 && (
         <p className="text-xs text-slate-400">
@@ -1080,7 +1080,7 @@ function AbaOperacional({ dados }) {
       <div className="card p-0 overflow-hidden">
         <div className="px-5 py-3 border-b bg-slate-50">
           <h3 className="font-semibold text-slate-700 text-sm">OS em aberto</h3>
-          <p className="text-xs text-slate-400">Em vermelho: abertas há {DIAS_PARADA} dias ou mais. "Sem mexer" = dias desde a última alteração na OS. Só contam os dias em que a loja abre.</p>
+          <p className="text-xs text-slate-400">Em vermelho: abertas há {DIAS_PARADA} dias ou mais. "Sem mexer" = dias desde a última alteração na OS. Só contam os dias em que a loja abre, sem a espera do cliente.</p>
         </div>
         {em_aberto.length === 0 ? <Vazio msg="Nenhuma OS em aberto. 👍"/> : (
           <div className="overflow-x-auto">
@@ -1116,6 +1116,41 @@ function AbaOperacional({ dados }) {
           </div>
         )}
       </div>
+
+      {esperando.length > 0 && (
+        <div className="card p-0 overflow-hidden">
+          <div className="px-5 py-3 border-b bg-slate-50">
+            <h3 className="font-semibold text-slate-700 text-sm">Esperando o cliente</h3>
+            <p className="text-xs text-slate-400">Dependem da resposta do cliente: não contam como paradas nem no tempo de reparo. Para corrigir a data, abra a OS e use a Linha do tempo.</p>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="bg-slate-50 border-b">
+                <tr>
+                  <th className="text-left px-4 py-2.5 text-xs font-semibold text-slate-500">OS</th>
+                  <th className="text-left px-4 py-2.5 text-xs font-semibold text-slate-500">Cliente</th>
+                  <th className="text-left px-4 py-2.5 text-xs font-semibold text-slate-500 hidden md:table-cell">Equipamento</th>
+                  <th className="text-center px-4 py-2.5 text-xs font-semibold text-slate-500">Desde</th>
+                  <th className="text-center px-4 py-2.5 text-xs font-semibold text-slate-500">Esperando há</th>
+                  <th className="text-center px-4 py-2.5 text-xs font-semibold text-slate-500 hidden sm:table-cell">Tempo da loja</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-50">
+                {esperando.map(o => (
+                  <tr key={o.id} className="hover:bg-slate-50">
+                    <td className="px-4 py-2 font-mono text-xs"><Link to={`/ordens/${o.id}`} className="text-blue-700 hover:underline">{o.numero}</Link></td>
+                    <td className="px-4 py-2 text-slate-700 text-xs">{o.cliente_nome}</td>
+                    <td className="px-4 py-2 text-slate-500 text-xs hidden md:table-cell">{[o.equip_tipo, o.equip_marca, o.equip_modelo].filter(Boolean).join(' ')}</td>
+                    <td className="px-4 py-2 text-center text-xs text-slate-500">{o.status_desde ? dataBR(o.status_desde) : '—'}</td>
+                    <td className="px-4 py-2 text-center font-bold text-pink-700">{o.dias_no_status == null ? '—' : `${o.no_status_parcial ? '≥ ' : ''}${o.dias_no_status} d`}</td>
+                    <td className="px-4 py-2 text-center text-xs text-slate-500 hidden sm:table-cell">{o.dias_aberta} d</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -1225,9 +1260,9 @@ function exportarAba(aba, dados, isAdmin, inicio, fim) {
     ], dados.evolucao?.meses || []],
     operacional: ['os-em-aberto', [
       $('OS', o => o.numero), $('Cliente', o => o.cliente_nome), $('Status', o => STATUS_LABELS[o.status] || o.status),
-      $('Técnico', o => o.tecnico_nome), $('Aberta há (dias)', o => o.dias_aberta), $('No status atual (dias)', o => o.dias_no_status),
+      $('Técnico', o => o.tecnico_nome), $('Tempo da loja (dias)', o => o.dias_aberta), $('No status atual (dias)', o => o.dias_no_status),
       $('Sem mexer (dias)', o => o.dias_sem_mexer),
-    ], dados.operacional.em_aberto],
+    ], [...dados.operacional.em_aberto, ...dados.operacional.esperando]],
     equipamentos: ['equipamentos', colsEquip, [
       ...dados.equipamentos.por_tipo.map(r => ({ ...r, grupo: 'Tipo' })),
       ...dados.equipamentos.por_marca.map(r => ({ ...r, grupo: 'Marca' })),

@@ -34,6 +34,7 @@ const LIGACOES = {
   cliente_selos:       { cliente_id: 'clientes', usuario_id: 'usuarios' },
   os_motivos:          { ordem_id: 'ordens_servico', usuario_id: 'usuarios' },
   os_retornos_garantia: { ordem_id: 'ordens_servico', origem_id: 'ordens_servico', usuario_id: 'usuarios' },
+  os_espera_cliente:   { ordem_id: 'ordens_servico', usuario_id: 'usuarios' },
   os_taxa_bancada:     { ordem_id: 'ordens_servico', usuario_id: 'usuarios' },
   os_analise_cobrada:  { ordem_id: 'ordens_servico', usuario_id: 'usuarios' },
 };
