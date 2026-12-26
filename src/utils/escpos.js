@@ -248,10 +248,12 @@ export function buildReceipt(os, itens = [], empresa = {}, bobina = '58') {
 
   // ── Cabeçalho ──────────────────────────────────────────────────────────────
   doc.centerBold(nomeEmpresa);
+  if (!os.via_loja) {   // a via da loja sai sem os dados de contato, para economizar bobina
   doc.center('Assistencia Tecnica');
   if (empresa?.telefone) doc.center(transliterate('Tel: ' + empresa.telefone));
   if (empresa?.email)    doc.center(transliterate(empresa.email));
   if (empresa?.cnpj)     doc.center(transliterate('CNPJ: ' + empresa.cnpj));
+  }
   doc.divider('=');
 
   // ── OS ─────────────────────────────────────────────────────────────────────
@@ -288,17 +290,18 @@ export function buildReceipt(os, itens = [], empresa = {}, bobina = '58') {
   // ── Análise Técnica: taxa de bancada ──
   if (taxaDaOS(os) > 0) {
     const t = textosTaxa(taxaDaOS(os));
-    doc.bold(true).multiline(transliterate(t.titulo)).bold(false);
-    doc.multiline(transliterate(t.quandoPaga));
-    doc.multiline(transliterate(t.quandoInclui));
-    doc.bold(true).multiline(transliterate(t.ciente)).bold(false);
-    if (os.via_loja) { doc.lf(3); doc.divider('_'); doc.center('Assinatura do cliente'); }
+    doc.bold(true).multiline(transliterate(t.cupomTitulo)).bold(false);
+    doc.multiline(transliterate(t.cupom));
+    if (os.via_loja) { doc.lf(3); doc.divider('_'); doc.center(t.assinatura); }
   }
 
   // Comprovante de entrada: sem técnico, solução, peças, valores e pagamento (recibo de pagamento é o "Imprimir Recibo")
   doc.divider('=');
 
   // ── Volte e ganhe (cupom de fidelidade) ────────────────────────────────────
+  // Via da loja termina aqui: sem QR Code e rodapé, para economizar bobina
+  if (os.via_loja) { doc.lf(4); doc.cut(); return doc; }
+
   if (os.cupom_fidelidade) {
     doc.bold(true).center('VOLTE E GANHE ' + os.cupom_fidelidade.texto).bold(false);
     doc.bold(true).center(os.cupom_fidelidade.codigo).bold(false);

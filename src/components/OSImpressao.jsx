@@ -19,13 +19,14 @@ export async function imprimirOS(os, itens, empresa = {}) {
   // Análise Técnica (taxa de bancada) e orçamento (CDC, art. 40)
   const taxa = taxaDaOS(os), tx = textosTaxa(taxa);
   const orcamento = ehOrcamento(os);
+  const semValor = orcamento && !(Number(os.valor_total) > 0);   // orçamento ainda não montado
   const soTaxa = taxa > 0 && terminouSemReparo(os);   // não aprovou, cancelou ou sem reparo: o reparo não é cobrado
   const recebida = Number(os.valor_analise) || 0;
   const linhaTotal = soTaxa ? ['TAXA DE BANCADA', recebida > 0 ? `${fmt.moeda(recebida)} (paga)` : 'Dispensada']
-    : [orcamento ? 'TOTAL DO ORÇAMENTO' : 'TOTAL', fmt.moeda(os.valor_total)];
-  const autorizacao = taxa > 0 && os.status === 'aberto'
-    ? `Autorizo a análise técnica do equipamento. Fui informado(a) da taxa de bancada de ${tx.valor} e estou de acordo com as condições acima.`
-    : 'Autorizo a execução do serviço conforme orçamento acima, estando ciente das condições e garantia descritas neste documento.';
+    : [orcamento ? 'TOTAL DO ORÇAMENTO' : 'TOTAL', semValor ? 'A definir' : fmt.moeda(os.valor_total)];
+  const autorizacao = taxa > 0 && (os.status === 'aberto' || semValor)
+    ? `Autorizo a análise técnica e estou de acordo com a taxa de bancada de ${tx.valor}.`
+    : 'Autorizo o serviço conforme o orçamento e as condições acima.';
   const caixa = (titulo, linhas) => `
   <div style="border:1px solid #e2e8f0;border-radius:6px;padding:10px 16px;margin-bottom:12px;background:#f8fafc;page-break-inside:avoid">
     <p style="font-size:11px;font-weight:bold;color:#1e293b;margin-bottom:4px">${titulo}</p>
@@ -205,17 +206,14 @@ export async function imprimirOS(os, itens, empresa = {}) {
   ${os.forma_pagamento && !orcamento ? `<p style="font-size:12px;color:#475569;margin-bottom:20px">Forma de Pagamento: <strong>${os.forma_pagamento}</strong></p>` : ''}
 
   ${taxa > 0 ? caixa(tx.titulo, soTaxa
-    ? [recebida > 0 ? 'O reparo não foi realizado. Foi cobrada somente a taxa de bancada, combinada antes da análise.' : 'O reparo não foi realizado e a taxa de bancada foi dispensada. Nada foi cobrado.']
-    : [`${Number(os.valor_total) > 0 ? `<strong>${tx.incluida}</strong> ` : ''}${tx.quandoInclui}`, tx.quandoPaga, tx.ciente]) : ''}
-  ${orcamento ? caixa('CONDIÇÕES DO ORÇAMENTO', [
-    `Início do serviço: após a aprovação do cliente. Previsão de término: ${os.data_previsao ? fmt.data(os.data_previsao) : 'a combinar'}.`,
-    `Forma de pagamento: ${os.forma_pagamento || 'a combinar'}.`,
-    `Validade: ${VALIDADE_ORCAMENTO_DIAS} dias a partir do recebimento pelo cliente (CDC, art. 40, § 1º).`,
-    ...(taxa > 0 ? [`<strong>Se aprovar:</strong> paga ${fmt.moeda(os.valor_total)} no total, com o reparo feito. <strong>Se não aprovar:</strong> paga só a taxa de bancada de ${tx.valor}.`] : []),
-  ]) : ''}
+    ? [recebida > 0 ? 'Reparo não realizado: foi cobrada somente a taxa.' : 'Reparo não realizado e taxa dispensada: nada foi cobrado.']
+    : [tx.quandoInclui, tx.quandoPaga]) : ''}
+  ${orcamento && !semValor ? `<p style="font-size:12px;color:#334155;margin-bottom:12px">
+    Orçamento válido por ${VALIDADE_ORCAMENTO_DIAS} dias · Início após a aprovação · Término: ${os.data_previsao ? fmt.data(os.data_previsao) : 'a combinar'} · Pagamento: ${os.forma_pagamento || 'a combinar'}
+  </p>` : ''}
 
   ${soTaxa ? '' : `<!-- Autorização -->
-  <div style="border:1px solid #e2e8f0;border-radius:6px;padding:12px 16px;margin-top:24px;margin-bottom:10px;background:#f8fafc">
+  <div style="border:1px solid #e2e8f0;border-radius:6px;padding:12px 16px;margin-top:12px;margin-bottom:10px;background:#f8fafc">
     <p style="font-size:12px;font-style:italic;color:#334155;text-align:center">
       "${autorizacao}"
     </p>

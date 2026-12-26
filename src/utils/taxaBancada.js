@@ -17,10 +17,13 @@ export function textosTaxa(valor) {
   const v = moeda(valor);
   return {
     valor: v,
-    titulo: `ANÁLISE TÉCNICA - TAXA DE BANCADA: ${v}`,
-    quandoPaga: 'A taxa só é cobrada se o orçamento não for aprovado, se o serviço for cancelado depois de iniciada a análise ou se o equipamento não tiver reparo.',
-    quandoInclui: 'Com o orçamento aprovado e o reparo feito, a taxa já está incluída no valor total: nada a mais é cobrado.',
-    ciente: 'Cliente informado e de acordo com a taxa antes da análise.',
+    titulo: `TAXA DE BANCADA: ${v}`,
+    quandoPaga: 'Não aprovou, cancelou após o início da análise ou não teve reparo: paga só a taxa.',
+    quandoInclui: 'Reparo aprovado e feito: a taxa já está incluída no total.',
+    // Cupom térmico: o mínimo, para não gastar bobina (4 linhas na de 58 mm)
+    cupomTitulo: `TAXA BANCADA: ${v}`,
+    cupom: 'Só paga se não aprovar, cancelar ou não tiver reparo. Reparo feito: já inclusa.',
+    assinatura: 'Ciente da taxa - assinatura',
     incluida: `Taxa de bancada de ${v} já incluída neste valor.`,
   };
 }
@@ -39,13 +42,12 @@ export function textoOrcamentoWhatsApp(os, itens, empresa = {}, link = '') {
   if (Number(os.valor_mao_obra) > 0) L.push(`• Mão de obra: ${moeda(os.valor_mao_obra)}`);
   if (Number(os.desconto) > 0) L.push(`• Desconto: -${moeda(os.desconto)}`);
   L.push(`*TOTAL: ${moeda(os.valor_total)}*`);
-  if (taxa > 0) L.push(t.incluida);
   L.push('');
   L.push(`Início: após a sua aprovação`);
   L.push(`Previsão de término: ${os.data_previsao ? String(os.data_previsao).slice(0, 10).split('-').reverse().join('/') : 'a combinar'}`);
   L.push(`Pagamento: ${os.forma_pagamento || 'a combinar'}`);
   L.push(`Validade do orçamento: ${VALIDADE_ORCAMENTO_DIAS} dias`, '');
-  if (taxa > 0) L.push(`*Taxa de bancada: ${t.valor}* (combinada antes da análise)`, `${t.quandoPaga} ${t.quandoInclui}`, '');
+  if (taxa > 0) L.push(`*Taxa de bancada: ${t.valor}*`, t.quandoInclui, t.quandoPaga, '');
   if (link) L.push('Acompanhe sua OS:', link, '');
   L.push('Para seguir com o reparo, responda *APROVO*. Se não quiser, responda *NÃO APROVO*.');
   return L.join('\n');

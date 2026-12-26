@@ -180,6 +180,7 @@ Fluxo do dono: conversa com o cliente, avisa da taxa, o cliente concorda e só e
 - **Retorno em garantia** nunca tem taxa. Não dá para cobrar mais do que a taxa combinada.
 - **Dados:** taxa combinada na tabela `os_taxa_bancada`; taxa recebida em `os_analise_cobrada` (a mesma do Sem reparo). OS cancelada só conta no dinheiro com as duas (`TAXA_CANCELADA` em `rotas/relatorios.js`). Reabrir apaga a taxa recebida.
 - **Textos do cliente** só em `src/utils/taxaBancada.js`: cupom térmico (única exceção à regra de não mostrar valores), folha A4, recibo, WhatsApp e página do cliente. O cupom tem a opção "Via da loja", com linha de assinatura.
+- **Textos curtos** (pedido do dono, 8.5): folha com o mínimo de informação. A taxa cabe em duas linhas e as condições do orçamento em uma. Orçamento ainda sem valor mostra "A definir", nunca R$ 0,00. No cupom térmico a taxa ocupa 4 linhas, e a "Via da loja" sai sem logo, contatos, QR Code e rodapé para economizar bobina.
 - **CDC:** aviso antes do serviço (arts. 6º, III, e 46), orçamento detalhado e validade de 10 dias (art. 40), nada sem autorização (art. 39, VI). Não mude os textos sem levar isso em conta.
 
 ## Pendências

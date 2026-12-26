@@ -128,10 +128,8 @@ function montarTextoWhatsApp(os, itens, empresa, link = os.link_acompanhamento) 
 
   if (taxaDaOS(os) > 0) {
     const t = textosTaxa(taxaDaOS(os));
-    L.push(`*${t.titulo}*`);
-    L.push(t.quandoPaga);
-    L.push(t.quandoInclui);
-    L.push(t.ciente);
+    L.push(`*${t.cupomTitulo}*`);
+    L.push(t.cupom);
     L.push('');
   }
 
@@ -182,11 +180,11 @@ function PreviewCupom({ os, itens, empresa = {}, bobina = '58' }) {
     }}>
       {/* Cabeçalho */}
       <div style={{ textAlign: 'center', marginBottom: 4 }}>
-        <img src={LOGO_CUPOM} alt={nomeEmpresa} style={{ width: '55%', height: 'auto', display: 'inline-block' }} />
+        {os.via_loja ? <b>{nomeEmpresa}</b> : <img src={LOGO_CUPOM} alt={nomeEmpresa} style={{ width: '55%', height: 'auto', display: 'inline-block' }} />}
       </div>
-      {empresa?.segmento && <div style={{ textAlign: 'center', fontSize: 10, color: '#555' }}>{empresa.segmento}</div>}
-      {empresa?.telefone && <div style={{ textAlign: 'center', fontSize: 10, color: '#555' }}>Tel: {empresa.telefone}</div>}
-      {empresa?.email    && <div style={{ textAlign: 'center', fontSize: 10, color: '#555' }}>{empresa.email}</div>}
+      {!os.via_loja && empresa?.segmento && <div style={{ textAlign: 'center', fontSize: 10, color: '#555' }}>{empresa.segmento}</div>}
+      {!os.via_loja && empresa?.telefone && <div style={{ textAlign: 'center', fontSize: 10, color: '#555' }}>Tel: {empresa.telefone}</div>}
+      {!os.via_loja && empresa?.email    && <div style={{ textAlign: 'center', fontSize: 10, color: '#555' }}>{empresa.email}</div>}
       <div style={{ borderTop: '2px solid #111', margin: '5px 0' }} />
 
       {/* OS */}
@@ -224,13 +222,11 @@ function PreviewCupom({ os, itens, empresa = {}, bobina = '58' }) {
         const t = textosTaxa(taxaDaOS(os));
         return (
           <>
-            {sec(t.titulo)}
-            <div>{t.quandoPaga}</div>
-            <div>{t.quandoInclui}</div>
-            <div style={{ fontWeight: 700 }}>{t.ciente}</div>
+            {sec(t.cupomTitulo)}
+            <div>{t.cupom}</div>
             {os.via_loja && (
               <div style={{ textAlign: 'center', marginTop: 34 }}>
-                <div style={{ borderTop: '1px solid #111' }}>Assinatura do cliente</div>
+                <div style={{ borderTop: '1px solid #111' }}>{t.assinatura}</div>
               </div>
             )}
           </>
@@ -240,7 +236,7 @@ function PreviewCupom({ os, itens, empresa = {}, bobina = '58' }) {
       <div style={{ borderTop: '2px solid #111', margin: '5px 0' }} />
 
       {/* Volte e ganhe (cupom de fidelidade gerado na entrega) */}
-      {os.cupom_fidelidade && (
+      {os.cupom_fidelidade && !os.via_loja && (
         <div style={{ border: '2px dashed #111', borderRadius: 4, padding: '4px 6px', margin: '4px 0 6px', textAlign: 'center' }}>
           <div style={{ fontWeight: 700 }}>VOLTE E GANHE {os.cupom_fidelidade.texto}</div>
           <div style={{ fontWeight: 900, fontSize: 15, letterSpacing: 1, margin: '2px 0' }}>{os.cupom_fidelidade.codigo}</div>
@@ -250,7 +246,7 @@ function PreviewCupom({ os, itens, empresa = {}, bobina = '58' }) {
       )}
 
       {/* QR Code do link de acompanhamento */}
-      {os.link_acompanhamento && (
+      {os.link_acompanhamento && !os.via_loja && (
         <div style={{ textAlign: 'center', margin: '2px 0 6px' }}>
           <div style={{ fontWeight: 700 }}>ACOMPANHE SEU APARELHO</div>
           <div style={{ display: 'flex', justifyContent: 'center', margin: '3px 0' }} dangerouslySetInnerHTML={{ __html: svgQR(os.link_acompanhamento, { tamanho: 112 }) }} />
@@ -260,9 +256,11 @@ function PreviewCupom({ os, itens, empresa = {}, bobina = '58' }) {
       )}
 
       {/* Rodapé */}
+      {!os.via_loja && <>
       <div style={{ textAlign: 'center', fontSize: 10, color: '#555' }}>Guarde este comprovante: ele é necessário para retirar o aparelho.</div>
       <div style={{ textAlign: 'center', fontWeight: 700, marginTop: 4 }}>Obrigado!</div>
       <div style={{ textAlign: 'center', fontWeight: 700 }}>{nomeEmpresa}</div>
+      </>}
 
       {/* Marcas de corte */}
       <div style={{ borderTop: '1px dashed #aaa', marginTop: 10, paddingTop: 4, textAlign: 'center', fontSize: 9, color: '#aaa', letterSpacing: 4 }}>
@@ -403,14 +401,14 @@ export default function OSCupomTermico({ os: osOriginal, itens, onClose, empresa
 <div id="cupom">
 
 <!-- Cabeçalho -->
-<img src="${esc(logoSrc)}" class="logo" alt=""
+${os.via_loja ? `<div class="center titulo">${esc(nomeEmpresa)}</div>` : `<img src="${esc(logoSrc)}" class="logo" alt=""
      onerror="this.style.display='none';document.getElementById('nome-fallback').style.display='block'"/>
 <div id="nome-fallback" class="center titulo" style="display:none">${esc(nomeEmpresa)}</div>
 ${empresa?.segmento ? `<div class="center peq">${esc(empresa.segmento)}</div>` : ''}
 ${empresa?.telefone ? `<div class="center peq">Tel: ${esc(empresa.telefone)}</div>` : ''}
 ${empresa?.email    ? `<div class="center peq">${esc(empresa.email)}</div>` : ''}
 ${empresa?.cnpj     ? `<div class="center peq">CNPJ: ${esc(empresa.cnpj)}</div>` : ''}
-${empresa?.endereco ? `<div class="center peq">${esc(empresa.endereco)}</div>` : ''}
+${empresa?.endereco ? `<div class="center peq">${esc(empresa.endereco)}</div>` : ''}`}
 <div class="divider-solid"></div>
 
 <!-- OS -->
@@ -441,14 +439,12 @@ ${os.problema_descrito ? `
 <div class="divider"></div>` : ''}
 ${temTaxa ? (t => `
 <!-- Análise Técnica -->
-<div class="sec">${esc(t.titulo)}</div>
-<div>${esc(t.quandoPaga)}</div>
-<div>${esc(t.quandoInclui)}</div>
-<div class="sec">${esc(t.ciente)}</div>
-${os.via_loja ? '<div class="center" style="margin-top:12mm;border-top:1.5px solid #000">Assinatura do cliente</div>' : ''}`)(textosTaxa(taxaDaOS(os))) : ''}
+<div class="sec">${esc(t.cupomTitulo)}</div>
+<div>${esc(t.cupom)}</div>
+${os.via_loja ? '<div class="center" style="margin-top:12mm;border-top:1.5px solid #000">' + esc(t.assinatura) + '</div>' : ''}`)(textosTaxa(taxaDaOS(os))) : ''}
 
 <div class="divider-solid"></div>
-${os.cupom_fidelidade ? `
+${os.cupom_fidelidade && !os.via_loja ? `
 <div style="border:0.5mm dashed #000;padding:1mm 1.5mm;margin:1mm 0 2mm;text-align:center">
   <div style="font-weight:700">VOLTE E GANHE ${esc(os.cupom_fidelidade.texto)}</div>
   <div style="font-weight:900;font-size:1.3em;letter-spacing:0.5mm;margin:0.5mm 0">${esc(os.cupom_fidelidade.codigo)}</div>
@@ -456,7 +452,7 @@ ${os.cupom_fidelidade ? `
   <div class="peq">Válido até ${esc(os.cupom_fidelidade.validade_br)}</div>
 </div>` : ''}
 
-${os.link_acompanhamento ? `
+${os.link_acompanhamento && !os.via_loja ? `
 <div class="center" style="margin:1mm 0 2mm">
   <div style="font-weight:700">ACOMPANHE SEU APARELHO</div>
   <div style="display:flex;justify-content:center;margin:1mm 0">${svgQR(os.link_acompanhamento, { tamanho: '30mm' })}</div>
@@ -465,9 +461,9 @@ ${os.link_acompanhamento ? `
 <div class="divider-solid"></div>` : ''}
 
 <!-- Rodapé -->
-<div class="center peq">Guarde este comprovante: ele é necessário para retirar o aparelho.</div>
+${os.via_loja ? '' : `<div class="center peq">Guarde este comprovante: ele é necessário para retirar o aparelho.</div>
 <div class="center" style="margin-top:1mm">Obrigado pela preferência!</div>
-<div class="center">${esc(nomeEmpresa)}</div>
+<div class="center">${esc(nomeEmpresa)}</div>`}
 
 <div class="cut"></div>
 </div>
