@@ -4,6 +4,7 @@ import { autenticar, apenasAdmin } from '../middleware.js';
 import { exigirPermissao } from '../middleware.js';
 import { lerContas } from './lembretes-contas.js';
 import { calcularPrevisao, periodoDe, limitesPeriodo, sqlPeriodo, INICIO_LOJA, mesDaLojaDoIntervalo } from '../previsao.js';
+import { horasDeLoja, HORAS_DIA } from '../../utils/horarioLoja.js';
 import { retornosNoPeriodo } from '../garantia.js';
 
 const router = Router();
@@ -528,7 +529,8 @@ router.get('/evolucao', apenasAdmin, (req, res) => {
 // e OS em aberto há muito tempo (independe do período).
 // OS lançada no sistema depois de entregue tem pagamento antes da entrada → fica fora (NULL) das médias
 const sqDiasReparoBruto = `(julianday(${sqDataRecebimento}) - julianday(datetime(os.data_entrada, 'localtime')))`;
-const sqDiasReparo = `(CASE WHEN ${sqDiasReparoBruto} >= 0 THEN ${sqDiasReparoBruto} END)`;
+// Em dias de trabalho (7h30 de loja aberta): domingo, feriado e noite não contam
+const sqDiasReparo = `(CASE WHEN ${sqDiasReparoBruto} >= 0 THEN dias_trabalho(datetime(os.data_entrada, 'localtime'), ${sqDataRecebimento}) END)`;
 router.get('/operacional', exigirPermissao('relatorios','visualizar'), (req, res) => {
   const { inicio, fim } = req.query;
   if (!inicio || !fim) return res.status(400).json({ erro: 'Informe inicio e fim.' });
@@ -542,9 +544,9 @@ router.get('/operacional', exigirPermissao('relatorios','visualizar'), (req, res
   const em_aberto = db.prepare(`
     SELECT os.id, os.numero, os.status, c.nome AS cliente_nome,
            e.tipo AS equip_tipo, e.marca AS equip_marca, e.modelo AS equip_modelo, u.nome AS tecnico_nome,
-           CAST(julianday('now') - julianday(os.data_entrada) AS INTEGER) AS dias_aberta,
-           CAST(julianday('now') - julianday(COALESCE(os.updated_at, os.data_entrada)) AS INTEGER) AS dias_sem_mexer,
-           CAST(julianday('now') - julianday(hu.inicio) AS INTEGER) AS dias_no_status,
+           dias_loja(datetime(os.data_entrada, 'localtime'), datetime('now', 'localtime')) AS dias_aberta,
+           dias_loja(datetime(COALESCE(os.updated_at, os.data_entrada), 'localtime'), datetime('now', 'localtime')) AS dias_sem_mexer,
+           dias_loja(datetime(hu.inicio, 'localtime'), datetime('now', 'localtime')) AS dias_no_status,
            hu.parcial AS no_status_parcial
     FROM ordens_servico os
     LEFT JOIN os_status_historico hu ON hu.id = (
@@ -575,7 +577,7 @@ function tempoPorEtapa(inicio, fim) {
   linhas.forEach((l, i) => {
     const prox = linhas[i + 1];
     if (!prox || prox.ordem_id !== l.ordem_id || l.parcial) return;
-    const dias = (utc(prox.inicio) - utc(l.inicio)) / 86400000;
+    const dias = horasDeLoja(utc(l.inicio), utc(prox.inicio)) / HORAS_DIA;
     const os = (porOS[l.ordem_id] ||= {});
     os[l.status] = (os[l.status] || 0) + dias;
   });

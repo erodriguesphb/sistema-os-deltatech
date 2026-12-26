@@ -8,6 +8,7 @@
 // ============================================================
 import initSqlJs from 'sql.js';
 import wasmUrl from 'sql.js/dist/sql-wasm.wasm?url';
+import { sqlDiasTrabalho, sqlDiasLoja } from '../utils/horarioLoja.js';
 import SCHEMA from './schema.sql?raw';
 import { semear } from './semente.js';
 
@@ -20,6 +21,9 @@ const norm = v => v == null ? null : String(v).normalize('NFD').replace(/[̀-ͯ]
 
 function prepararConexao() {
   banco.create_function('norm', norm);
+  // Tempo no horário da loja (sem domingo, feriado e noite), com data e hora locais
+  banco.create_function('dias_trabalho', sqlDiasTrabalho);
+  banco.create_function('dias_loja', sqlDiasLoja);
   banco.exec('PRAGMA foreign_keys = ON');
 }
 

@@ -1,6 +1,7 @@
 import db from '../banco.js';
 import { prazosDaOS } from '../selosClientes.js';
 import { osEmGarantia, garantiaDaOS, definirRetorno } from '../garantia.js';
+import { horasDeLoja } from '../../utils/horarioLoja.js';
 import { lerNumeroBR } from '../../utils/numeroBR.js';
 import { Router, multer, path, fs, __dirname } from '../roteador.js';
 import { autenticar } from '../middleware.js';
@@ -234,7 +235,7 @@ router.get('/:id/historico-status', (req, res) => {
     const emCurso = !proxima && !STATUS_TERMINAIS.includes(l.status);
     const fim = proxima ? utc(proxima.inicio) : emCurso ? agora : null;
     return { ...l, fim: proxima?.inicio || null, em_curso: emCurso,
-             dias: fim ? (fim - utc(l.inicio)) / 86400000 : null };
+             horas: fim ? horasDeLoja(utc(l.inicio), fim) : null };   // só o tempo de loja aberta
   }));
 });
 

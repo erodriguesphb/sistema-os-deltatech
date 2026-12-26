@@ -1,3 +1,4 @@
+import { textoHoras, HORAS_DIA } from '../utils/horarioLoja';
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -1011,7 +1012,7 @@ function AbaEvolucao({ dados }) {
 }
 
 // ─── Aba: Operacional ─────────────────────────────────────────────────────────
-const DIAS_PARADA = 15;
+const DIAS_PARADA = 13;   // dias de loja aberta (uns 15 dias corridos)
 const DICA_ETAPA = {
   orcamento: 'em orçamento, aguardando aprovação',
   aberto: 'na fila, antes de começar',
@@ -1041,7 +1042,7 @@ function TempoPorEtapa({ porEtapa, osComHistorico }) {
                   {STATUS_LABELS[e.status] || e.status}
                   <span className="text-xs text-slate-400"> — {DICA_ETAPA[e.status] || ''} ({e.os} OS)</span>
                 </span>
-                <span className="font-semibold text-slate-700">{e.media < 1 ? `${Math.round(e.media * 24)} h` : `${e.media.toFixed(1).replace('.', ',')} dias`}</span>
+                <span className="font-semibold text-slate-700">{textoHoras(e.media * HORAS_DIA)}</span>
               </div>
               <div className="h-2 bg-slate-100 rounded-full mt-1">
                 <div className={`h-full rounded-full ${e.status === 'em_andamento' ? 'bg-blue-500' : 'bg-amber-400'}`} style={{ width: `${e.media / max * 100}%` }}/>
@@ -1062,7 +1063,7 @@ function AbaOperacional({ dados }) {
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <KPI label="Tempo médio de reparo" value={dias(reparo.media)} icon={Clock} color="bg-blue-600" sub="da entrada ao pagamento"/>
+        <KPI label="Tempo médio de reparo" value={dias(reparo.media)} icon={Clock} color="bg-blue-600" sub="dias de trabalho, da entrada ao pagamento"/>
         <KPI label="Mais rápido" value={dias(reparo.minimo)} icon={TrendingUp} color="bg-emerald-600"/>
         <KPI label="Mais demorado" value={dias(reparo.maximo)} icon={TrendingDown} color="bg-amber-500"/>
         <KPI label="OS em aberto agora" value={em_aberto.length} icon={Activity} color={paradas.length ? 'bg-red-600' : 'bg-slate-500'}
@@ -1079,7 +1080,7 @@ function AbaOperacional({ dados }) {
       <div className="card p-0 overflow-hidden">
         <div className="px-5 py-3 border-b bg-slate-50">
           <h3 className="font-semibold text-slate-700 text-sm">OS em aberto</h3>
-          <p className="text-xs text-slate-400">Em vermelho: abertas há {DIAS_PARADA} dias ou mais. "Sem mexer" = dias desde a última alteração na OS.</p>
+          <p className="text-xs text-slate-400">Em vermelho: abertas há {DIAS_PARADA} dias ou mais. "Sem mexer" = dias desde a última alteração na OS. Só contam os dias em que a loja abre.</p>
         </div>
         {em_aberto.length === 0 ? <Vazio msg="Nenhuma OS em aberto. 👍"/> : (
           <div className="overflow-x-auto">

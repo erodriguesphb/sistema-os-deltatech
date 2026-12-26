@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { STATUS_LABELS, fmt, urlUpload } from '../utils/api';
+import { diasDeLoja } from '../utils/horarioLoja';
 import { dataLocal } from '../utils/mesLoja';
 import { IconeAparelho } from '../utils/iconeAparelho';
 import GarantiaBadge from './GarantiaBadge';
@@ -34,7 +35,6 @@ const AVISO = {
 
 const hojeZero = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d; };
 const dia = v => { const d = dataLocal(v); if (!d) return null; const z = new Date(d); z.setHours(0, 0, 0, 0); return z; };
-const diasEntre = (a, b) => Math.round((b - a) / 86400000);
 const ddmm = d => d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
 const plural = (n, s) => `${n} ${s}${n === 1 ? '' : 's'}`;
 
@@ -42,10 +42,12 @@ const plural = (n, s) => `${n} ${s}${n === 1 ? '' : 's'}`;
 export function avisoDaOS(os) {
   const hoje = hojeZero();
   const entrada = dia(os.data_entrada);
-  const naLoja = entrada ? Math.max(0, diasEntre(entrada, hoje)) : null;
-  const tempo = naLoja === null ? '' : naLoja === 0 ? 'hoje' : plural(naLoja, 'dia');
+  const naLoja = entrada ? diasDeLoja(entrada, hoje) : null;
+  // Conta só os dias em que a loja abriu (sem domingo e feriado). 0 dias mas entrou antes = a loja ainda não abriu desde então.
+  const entrou = entrada && entrada < hoje ? `entrou ${ddmm(entrada)}` : 'entrou hoje';
+  const tempo = naLoja === null ? '' : naLoja === 0 ? entrou : plural(naLoja, 'dia');
   const desde = dia(os.status_desde);
-  const noStatus = desde ? Math.max(0, diasEntre(desde, hoje)) : null;
+  const noStatus = desde ? diasDeLoja(desde, hoje) : null;
 
   switch (os.status) {
     case 'aguardando_cliente':
@@ -71,7 +73,7 @@ export function avisoDaOS(os) {
       return { cor: 'cinza', texto: 'cancelada' };
     default: {   // orçamento, aberto, em andamento, aguardando peça: conta o tempo na loja contra a previsão
       const prev = dia(os.data_previsao);
-      if (!prev) return { cor: 'cinza', texto: naLoja === null ? 'na loja' : naLoja === 0 ? 'entrou hoje' : `${tempo} na loja` };
+      if (!prev) return { cor: 'cinza', texto: naLoja === null ? 'na loja' : naLoja === 0 ? entrou : `${tempo} na loja` };
       if (hoje > prev) return { cor: 'vermelho', texto: `${tempo} · atrasada` };
       return { cor: 'verde', texto: `${tempo} · no prazo` };
     }

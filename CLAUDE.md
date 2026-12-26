@@ -62,7 +62,8 @@ O período "Personalizado" continua livre. Escolher de 1º ao último dia do mê
 ## Loja e horário
 
 - **Entrada no ponto atual:** 22/10/2026 (`INICIO_LOJA`). As OS de antes (abr, mai e 1º a 21/10) ficam como histórico. O gráfico marca "Loja aberta 22/10".
-- **Horário:** segunda a sexta das 8:30 às 12 e das 14 às 18, sábado das 9 às 14:30, domingo fechado.
+- **Horário:** segunda a sexta das 8:30 às 12 e das 14 às 18, sábado das 9:30 às 14:30 (corrigido pelo dono em 26/12/2026), domingo fechado.
+- **O tempo das OS só corre com a loja aberta** (8.7, `src/utils/horarioLoja.js`): domingo, feriado, noite e almoço não contam. Vale para a linha do tempo da OS, os avisos do cartão ("X dias na loja", "sem resposta há", "pronto há") e os tempos da aba Operacional e de Equipamentos. 1 d = 7h30 de loja aberta. Garantia, prazo de pagamento, selos e clientes sumidos seguem em dias corridos.
 
 ## Selos de pagador (`src/servidor/selosClientes.js`)
 
@@ -83,7 +84,7 @@ O período "Personalizado" continua livre. Escolher de 1º ao último dia do mê
 
 Usa um modelo Gamma-Poisson bayesiano, o padrão para prever contagens com pouco histórico:
 1. **Calendário:** feriados nacionais, os da Páscoa (Carnaval, Sexta-feira Santa, Corpus Christi pela metade) e o Dia do Piauí (19/10). As vésperas 24/12, 31/12 e quarta de cinzas valem meio dia.
-2. **Dia da semana:** parte do horário (sábado ≈ 0,73 de um dia de semana) e aprende com o histórico quanto cada dia rende.
+2. **Dia da semana:** parte do horário (sábado ≈ 0,67 de um dia de semana) e aprende com o histórico quanto cada dia rende.
 3. **Ritmo:** OS por dia útil, com "esquecimento" de meia-vida de 42 dias. Aprende só a partir de 22/10/2026.
 4. **Faixa:** 80% de chance de cair dentro, considerando a variação do dia a dia e o pouco histórico.
 5. **Auto-avaliação:** refaz a previsão que teria feito no meio de cada mês passado e mostra o erro médio.

@@ -12,8 +12,8 @@
 //  Modelo (Gamma-Poisson bayesiano, o padrão para prever contagens com pouco histórico):
 //   1. Calendário: cada dia vale 1 dia útil, 0 nos feriados (nacionais, Páscoa e Piauí)
 //      e 0,5 nas vésperas (24/12, 31/12, quarta de cinzas, Corpus Christi).
-//   2. Dia da semana: parte do horário da loja (seg-sex 8:30-12 e 14-18 = 7h30; sáb 9-14:30 = 5h30,
-//      ou seja, sábado vale ~73% de um dia de semana; domingo fechado) e aprende com o histórico
+//   2. Dia da semana: parte do horário da loja (seg-sex 8:30-12 e 14-18 = 7h30; sáb 9:30-14:30 = 5h,
+//      ou seja, sábado vale ~67% de um dia de semana; domingo fechado) e aprende com o histórico
 //      quanto cada dia rende de verdade (ex.: segunda pode render mais que sexta).
 //   3. Ritmo (OS por dia útil): média com "esquecimento" — o que aconteceu há 6 semanas
 //      vale metade do que aconteceu hoje. Assim ele acompanha crescimento e queda.
@@ -26,13 +26,13 @@ export const DIA_VIRADA = 22;               // ciclo da loja: 22 a 21
 export const INICIO_LOJA = '2026-10-22';    // entrada no ponto atual: o modelo aprende só daqui pra frente
 const MEIA_VIDA = 42;                       // dias para um dado valer metade
 // Horário da loja (horas decimais), domingo..sábado
-const HORARIO = [
+export const HORARIO = [
   [],                                  // domingo fechado
   [[8.5, 12], [14, 18]], [[8.5, 12], [14, 18]], [[8.5, 12], [14, 18]], [[8.5, 12], [14, 18]], [[8.5, 12], [14, 18]],
-  [[9, 14.5]],                         // sábado
+  [[9.5, 14.5]],                       // sábado
 ];
-const horasAberta = k => HORARIO[k].reduce((s, [a, b]) => s + b - a, 0);
-const PALPITE_SEMANA = HORARIO.map((_, k) => horasAberta(k) / horasAberta(1)); // seg-sex 1, sáb ~0,73, dom 0
+export const horasAberta = k => HORARIO[k].reduce((s, [a, b]) => s + b - a, 0);
+const PALPITE_SEMANA = HORARIO.map((_, k) => horasAberta(k) / horasAberta(1)); // seg-sex 1, sáb ~0,67, dom 0
 const FORCA_PALPITE = 6;                    // o palpite vale como 6 dias de dado
 // Quanto do expediente de hoje já passou (0 a 1)
 function expedientePassado(agora) {
@@ -108,7 +108,7 @@ function feriadosDoAno(ano) {
   movel(-2, 'Sexta-feira Santa'); movel(60, 'Corpus Christi', 0.5);
   return (cacheFeriados[ano] = f);
 }
-const fatorCalendario = d => feriadosDoAno(d.getFullYear())[iso(d)]?.fator ?? 1;
+export const fatorCalendario = d => feriadosDoAno(d.getFullYear())[iso(d)]?.fator ?? 1;
 
 // ── Probabilidades (Poisson / Binomial Negativa) ──
 function quantis(media, variancia, qs) {
