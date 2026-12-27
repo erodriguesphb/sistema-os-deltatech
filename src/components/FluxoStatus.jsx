@@ -38,7 +38,7 @@ export default function FluxoStatus({ os, statusSalvo, podeEditar, ehAdmin, onMu
   const [motivo, setMotivo] = useState('');
   const [reabrindo, setReabrindo] = useState(false);
   const [taxaRecebida, setTaxaRecebida] = useState(null);   // null = ainda não respondeu
-  const [taxaForma, setTaxaForma] = useState('');
+  const [forma, setForma] = useState('');   // como foi pago (OS entregue ou taxa de bancada)
   const [saida, setSaida] = useState('');   // data de saída digitada; vazia = agora
   const [ocupado, setOcupado] = useState(false);
   const [erro, setErro] = useState('');
@@ -54,9 +54,11 @@ export default function FluxoStatus({ os, statusSalvo, podeEditar, ehAdmin, onMu
   // Análise Técnica que termina sem o reparo: pergunta se recebeu a taxa de bancada
   const taxa = Number(os.taxa_bancada) || 0;
   const perguntaTaxa = s => taxa > 0 && PEDE_MOTIVO.includes(s);
+  // Entregue com valor: a forma de pagamento é obrigatória (o servidor também confere). Garantia sem valor não pergunta.
+  const perguntaForma = s => s === 'entregue' && (Number(os.valor_total) || 0) > 0;
   // Pergunta a data só quando o aparelho sai agora. Vindo de "Aguardando pagamento" ele já saiu.
   const perguntaSaida = s => COM_SAIDA.includes(s) && !COM_SAIDA.includes(statusSalvo);
-  useEffect(() => { setSaida(''); setTaxaRecebida(null); setTaxaForma(os.forma_pagamento || ''); }, [destino]);
+  useEffect(() => { setSaida(''); setTaxaRecebida(null); setForma(os.forma_pagamento || ''); }, [destino]);
 
   const escolher = s => {
     setErro(''); setMotivo('');
@@ -66,11 +68,13 @@ export default function FluxoStatus({ os, statusSalvo, podeEditar, ehAdmin, onMu
   async function confirmar(s, m) {
     if (PEDE_MOTIVO.includes(s) && !m.trim()) { setErro('Escolha ou escreva o motivo.'); return; }
     if (perguntaTaxa(s) && taxaRecebida === null) { setErro('Diga se a taxa de bancada foi recebida ou dispensada.'); return; }
-    if (perguntaTaxa(s) && taxaRecebida && !taxaForma) { setErro('Escolha como a taxa foi paga.'); return; }
+    if (perguntaTaxa(s) && taxaRecebida && !forma) { setErro('Escolha como a taxa foi paga.'); return; }
+    if (perguntaForma(s) && !forma.trim()) { setErro('Escolha a forma de pagamento.'); return; }
     setOcupado(true);
     try {
       await onMudar(s, m.trim(), {
-        ...(perguntaTaxa(s) ? { taxa_recebida: taxaRecebida, taxa_forma: taxaRecebida ? taxaForma : undefined } : {}),
+        ...(perguntaTaxa(s) ? { taxa_recebida: taxaRecebida, taxa_forma: taxaRecebida ? forma : undefined } : {}),
+        ...(perguntaForma(s) ? { forma_pagamento: forma } : {}),
         ...(perguntaSaida(s) && saida ? { data_saida: new Date(saida).toISOString() } : {}),
       });
       setDestino(null);
@@ -149,9 +153,6 @@ export default function FluxoStatus({ os, statusSalvo, podeEditar, ehAdmin, onMu
               <div className="text-sm bg-slate-50 rounded-lg px-3 py-2 space-y-0.5">
                 <p><span className="text-slate-500">Cliente:</span> {os.cliente_nome || '—'}</p>
                 {!perguntaTaxa(destino) && <p><span className="text-slate-500">Valor total:</span> <strong>{total}</strong></p>}
-                {['entregue', 'aguardando_pagamento'].includes(destino) && (
-                  <p><span className="text-slate-500">Forma de pagamento:</span> {os.forma_pagamento || <span className="text-amber-700">não informada</span>}</p>
-                )}
               </div>
             )}
             {!reabrindo && PEDE_MOTIVO.includes(destino) && (
@@ -176,13 +177,23 @@ export default function FluxoStatus({ os, statusSalvo, podeEditar, ehAdmin, onMu
                   ))}
                 </div>
                 {taxaRecebida && (
-                  <select className="input-field text-sm bg-white" value={taxaForma} aria-label="Forma de pagamento da taxa" onChange={e => { setTaxaForma(e.target.value); setErro(''); }}>
+                  <select className="input-field text-sm bg-white" value={forma} aria-label="Forma de pagamento da taxa" onChange={e => { setForma(e.target.value); setErro(''); }}>
                     <option value="">Como foi paga?</option>
                     {PAGAMENTOS.map(p => <option key={p} value={p}>{p}</option>)}
                   </select>
                 )}
                 <p className="text-xs text-violet-800">Se a análise ainda não tinha começado, dispense a taxa: o serviço não foi feito. O reparo que estava no orçamento não é cobrado.</p>
               </div>
+            )}
+            {!reabrindo && perguntaForma(destino) && (
+              <label className="block">
+                <span className="text-xs font-semibold text-slate-600">Forma de pagamento *</span>
+                <select className="input-field text-sm mt-1 bg-white" value={forma} onChange={e => { setForma(e.target.value); setErro(''); }}>
+                  <option value="">Como foi pago?</option>
+                  {forma && !PAGAMENTOS.includes(forma) && <option value={forma}>{forma}</option>}
+                  {PAGAMENTOS.map(p => <option key={p} value={p}>{p}</option>)}
+                </select>
+              </label>
             )}
             {!reabrindo && perguntaSaida(destino) && (
               <label className="block">

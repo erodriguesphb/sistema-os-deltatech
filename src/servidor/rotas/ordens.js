@@ -277,6 +277,9 @@ function registrarPrazoPagamento(ordemId, anterior, nova, atualizadoEm, usuarioI
 
 // Status em que o aparelho já saiu da loja: OS fechada, só muda pelo Reabrir
 const FECHADOS = ['entregue', 'sem_reparo', 'cancelado'];
+// Dinheiro recebido precisa da forma de pagamento (regra do dono em 27/12/2026)
+const textoForma = v => String(v || '').trim().slice(0, 60);
+const FALTA_FORMA = 'Informe a forma de pagamento para fechar a OS.';
 
 // Estoque (regra do dono em 22/12/2026): a peça fica fora do estoque enquanto a OS a usa.
 // Cancelado e Sem reparo devolvem as peças; reabrir a OS tira de novo. Estoque pode ficar negativo (falta de peça visível).
@@ -388,15 +391,31 @@ router.put('/:id/taxa-bancada', exigirPermissao('ordens','editar'), (req, res) =
 // PUT /api/ordens/:id/analise { valor } — quanto foi cobrado pela análise numa OS "Sem reparo".
 // É o único dinheiro que uma OS sem reparo conta nos relatórios (o valor do conserto que ficou na OS é ignorado).
 router.put('/:id/analise', exigirPermissao('ordens','editar'), (req, res) => {
-  const os = db.prepare('SELECT id, status FROM ordens_servico WHERE id = ?').get(req.params.id);
+  const os = db.prepare('SELECT id, status, forma_pagamento FROM ordens_servico WHERE id = ?').get(req.params.id);
   if (!os) return res.status(404).json({ erro: 'OS não encontrada.' });
   const taxa = lerTaxa(os.id).taxa_bancada;
   if (os.status !== 'sem_reparo' && !(os.status === 'cancelado' && taxa > 0)) return res.status(400).json({ erro: 'Só OS "Sem reparo", ou cancelada com taxa de bancada, têm valor de análise.' });
   const valor = Math.round(Math.max(0, lerNumeroBR(req.body?.valor)) * 100) / 100;
   if (taxa > 0 && valor > taxa) return res.status(400).json({ erro: `O cliente concordou com uma taxa de R$ ${taxa.toFixed(2).replace('.', ',')}. Não dá para cobrar mais que isso.` });
+  const forma = textoForma(req.body?.forma_pagamento) || textoForma(os.forma_pagamento);
+  if (valor > 0 && !forma) return res.status(400).json({ erro: 'Escolha a forma de pagamento.' });
+  if (valor > 0 && forma !== os.forma_pagamento) db.prepare('UPDATE ordens_servico SET forma_pagamento = ? WHERE id = ?').run(forma, os.id);
   db.prepare('DELETE FROM os_analise_cobrada WHERE ordem_id = ?').run(os.id);
   if (valor > 0) db.prepare('INSERT INTO os_analise_cobrada (ordem_id, valor, usuario_id) VALUES (?, ?, ?)').run(os.id, valor, req.usuario.id);
   res.json({ valor_analise: valor });
+});
+
+// PUT /api/ordens/:id/forma-pagamento { forma_pagamento } — completa a forma de uma OS já paga e fechada, sem reabrir.
+// Só preenche o que está vazio. Sem data de saída, a garantia conta de updated_at: nesse caso ele não muda.
+router.put('/:id/forma-pagamento', exigirPermissao('ordens','editar'), (req, res) => {
+  const os = db.prepare('SELECT id, status, forma_pagamento FROM ordens_servico WHERE id = ?').get(req.params.id);
+  if (!os) return res.status(404).json({ erro: 'OS não encontrada.' });
+  const forma = textoForma(req.body?.forma_pagamento);
+  if (!forma) return res.status(400).json({ erro: 'Escolha a forma de pagamento.' });
+  if (!FECHADOS.includes(os.status)) return res.status(400).json({ erro: 'Esta OS ainda não foi paga.' });
+  if (textoForma(os.forma_pagamento)) return res.status(400).json({ erro: `Esta OS já tem forma de pagamento: ${os.forma_pagamento}.` });
+  db.prepare("UPDATE ordens_servico SET forma_pagamento = ?, updated_at = CASE WHEN NULLIF(data_saida, '') IS NULL THEN updated_at ELSE CURRENT_TIMESTAMP END WHERE id = ?").run(forma, os.id);
+  res.json({ forma_pagamento: forma });
 });
 
 // PUT /api/ordens/:id/retorno-garantia { origem_id } — marca/desmarca a OS como retorno em garantia
@@ -424,7 +443,8 @@ router.put('/:id', exigirPermissao('ordens','editar'), (req, res) => {
     if (travarPreco) {
       valor_mao_obra  = atual.valor_mao_obra;
       desconto        = atual.desconto;
-      forma_pagamento = atual.forma_pagamento;
+      // Quem fecha a OS informa como o cliente pagou, mesmo sem permissão para mexer nos valores
+      if (!(req.body.status === 'entregue' && atual.status !== 'entregue')) forma_pagamento = atual.forma_pagamento;
       const lista = Array.isArray(itens) ? itens : itensAntigos;
       valor_pecas = lista.reduce((s, i) => s + (parseFloat(i.valor_total) || 0), 0);
       valor_total = Math.max(0, valor_pecas + (parseFloat(valor_mao_obra) || 0) - (parseFloat(desconto) || 0));
@@ -476,6 +496,10 @@ router.put('/:id', exigirPermissao('ordens','editar'), (req, res) => {
   if (taxaDevida > 0 && typeof req.body.taxa_recebida !== 'boolean') {
     return res.status(400).json({ erro: 'Informe se a taxa de bancada foi recebida ou dispensada.' });
   }
+  if (taxaDevida > 0 && req.body.taxa_recebida && !textoForma(req.body.taxa_forma)) return res.status(400).json({ erro: FALTA_FORMA });
+  // Entregue = pago. Sem permissão de valores, o total acima ainda não tem o cupom descontado.
+  const aReceber = (Number(valor_total) || 0) - (travarPreco ? Number(atual.valor_cupom) || 0 : 0);
+  if (statusFinal === 'entregue' && statusAnterior !== 'entregue' && aReceber > 0 && !textoForma(forma_pagamento)) return res.status(400).json({ erro: FALTA_FORMA });
 
   // Orçamento guarda os valores propostos ao cliente (regra desde 26/12/2026). Só entra no caixa quando a OS é paga.
   // Voltar para orçamento tira o cupom (Cupons.aoMudarStatus), por isso o desconto manual não conflita.
@@ -622,7 +646,9 @@ router.patch('/:id/status', exigirPermissao('ordens','editar'), (req, res) => {
   const validos = ['orcamento','aberto','em_andamento','aguardando_peca','aguardando_cliente','finalizado','aguardando_pagamento','entregue','sem_reparo','cancelado'];
   if (!validos.includes(status)) return res.status(400).json({ erro: 'Status inválido.' });
 
-  const statusAnterior = db.prepare('SELECT status FROM ordens_servico WHERE id=?').get(req.params.id)?.status;
+  const salva = db.prepare('SELECT status, valor_total, forma_pagamento FROM ordens_servico WHERE id=?').get(req.params.id);
+  const statusAnterior = salva?.status;
+  if (status === 'entregue' && statusAnterior !== 'entregue' && salva?.valor_total > 0 && !textoForma(salva.forma_pagamento)) return res.status(400).json({ erro: FALTA_FORMA });
   const updates = { status };
   // Saída = quando o aparelho saiu; Entregue depois de "Aguardando pagamento" mantém a data em que ele saiu
   if (COM_SAIDA.includes(status) && !COM_SAIDA.includes(statusAnterior)) {

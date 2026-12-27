@@ -4,17 +4,22 @@
 import { useEffect, useState } from 'react';
 import { Search } from 'lucide-react';
 import api, { fmt } from '../utils/api';
+import { PAGAMENTOS } from './FluxoStatus';
 
 export default function AnaliseSemReparo({ os, podeEditar, onMudou }) {
   const [editando, setEditando] = useState(false);
   const [valor, setValor] = useState('');
+  const [forma, setForma] = useState('');
   const [salvando, setSalvando] = useState(false);
   useEffect(() => { setValor(os.valor_analise ? String(os.valor_analise).replace('.', ',') : ''); }, [os.valor_analise]);
 
+  useEffect(() => { setForma(os.forma_pagamento || ''); }, [os.forma_pagamento]);
+
   async function salvar() {
+    if (parseFloat(String(valor).replace(',', '.')) > 0 && !forma) { alert('Escolha a forma de pagamento.'); return; }
     setSalvando(true);
     try {
-      await api.put(`/ordens/${os.id}/analise`, { valor: valor || 0 });
+      await api.put(`/ordens/${os.id}/analise`, { valor: valor || 0, forma_pagamento: forma });
       setEditando(false);
       window.dispatchEvent(new Event('os-atualizada'));
       onMudou?.();
@@ -40,12 +45,17 @@ export default function AnaliseSemReparo({ os, podeEditar, onMudou }) {
       {podeEditar && (!editando ? (
         <button type="button" onClick={() => setEditando(true)} className="btn-secondary py-1.5 text-xs">Alterar</button>
       ) : (
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
           <span className="text-slate-500">R$</span>
           <input autoFocus inputMode="decimal" value={valor} onChange={e => setValor(e.target.value.replace(/[^\d,.]/g, ''))}
             placeholder="0,00" className="input-field w-24 py-1.5 text-sm" onKeyDown={e => { if (e.key === 'Enter') salvar(); }} />
+          <select className="input-field w-44 py-1.5 text-sm bg-white" aria-label="Forma de pagamento da análise" value={forma} onChange={e => setForma(e.target.value)}>
+            <option value="">Como foi pago?</option>
+            {forma && !PAGAMENTOS.includes(forma) && <option value={forma}>{forma}</option>}
+            {PAGAMENTOS.map(p => <option key={p} value={p}>{p}</option>)}
+          </select>
           <button type="button" disabled={salvando} onClick={salvar} className="btn-primary py-1.5 text-xs">Salvar</button>
-          <button type="button" onClick={() => { setEditando(false); setValor(cobrado ? String(cobrado).replace('.', ',') : ''); }} className="btn-secondary py-1.5 text-xs">Cancelar</button>
+          <button type="button" onClick={() => { setEditando(false); setForma(os.forma_pagamento || ''); setValor(cobrado ? String(cobrado).replace('.', ',') : ''); }} className="btn-secondary py-1.5 text-xs">Cancelar</button>
         </div>
       ))}
     </div>

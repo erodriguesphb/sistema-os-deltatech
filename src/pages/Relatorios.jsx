@@ -8,6 +8,7 @@ import {
   LineChart, Activity, Laptop, Target, Download, MessageCircle, Undo2
 } from 'lucide-react';
 import api, { fmt, STATUS_LABELS, STATUS_COLORS } from '../utils/api';
+import FormaPagamentoFaltando from '../components/FormaPagamentoFaltando';
 import { useAuth } from '../context/AuthContext';
 import { baixarCSV } from '../utils/csv';
 import { usePermissoes } from '../context/PermissoesContext';
@@ -254,6 +255,8 @@ function AbaResumo({ dados, isAdmin, onMetaSalva }) {
 
       {isAdmin && umMes && <CardMeta meta={periodo.meta} faturamento={t.faturamento} onSalvar={onMetaSalva}/>}
 
+      {isAdmin && <FormaPagamentoFaltando onMudou={onMetaSalva}/>}
+
       {/* Contas a receber + formas de pagamento */}
       {isAdmin && (
         <div className="grid sm:grid-cols-2 gap-4">
@@ -309,7 +312,7 @@ function AbaResumo({ dados, isAdmin, onMetaSalva }) {
                   </div>
                 ))}
                 {periodo.formas_pagamento.some(f => f.forma === 'Não informado') && (
-                  <p className="text-xs text-red-500 pt-1">Há OS sem forma de pagamento — preencha na OS para o caixa bater.</p>
+                  <p className="text-xs text-red-500 pt-1">Há OS sem forma de pagamento. Complete na lista "Falta a forma de pagamento", acima.</p>
                 )}
               </div>
             )}

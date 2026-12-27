@@ -442,7 +442,7 @@ router.get('/periodo', exigirPermissao('relatorios','visualizar'), (req, res) =>
     SELECT COALESCE(NULLIF(TRIM(os.forma_pagamento), ''), 'Não informado') AS forma,
            COUNT(*) AS qtd, COALESCE(SUM(${sqRecebido}), 0) AS total
     FROM ordens_servico os
-    WHERE ${RECEBEU} AND ${noPeriodo}
+    WHERE ${RECEBEU} AND ${sqRecebido} > 0 AND ${noPeriodo}
     GROUP BY forma
     ORDER BY total DESC
   `).all(inicio, fim);
@@ -652,6 +652,17 @@ router.get('/clientes-sumidos', exigirPermissao('relatorios','visualizar'), (req
   `).all(dias);
   if (!ehAdmin(req)) rows = semCampos(rows, ['total_gasto']);
   res.json(rows);
+});
+
+// ─── GET /api/relatorios/sem-forma-pagamento ─────────────────────────────────
+// OS já pagas sem a forma de pagamento, de qualquer período (para completar na tela)
+router.get('/sem-forma-pagamento', apenasAdmin, (req, res) => {
+  res.json(db.prepare(`
+    SELECT os.id, os.numero, c.nome AS cliente_nome, ${sqRecebido} AS recebido, ${sqDataRecebimento} AS pago_em
+    FROM ordens_servico os LEFT JOIN clientes c ON c.id = os.cliente_id
+    WHERE ${RECEBEU} AND ${sqRecebido} > 0 AND COALESCE(TRIM(os.forma_pagamento), '') = ''
+    ORDER BY pago_em DESC
+  `).all());
 });
 
 // ─── GET /api/relatorios/a-receber ───────────────────────────────────────────

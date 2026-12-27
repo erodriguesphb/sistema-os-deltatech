@@ -19,6 +19,7 @@ import { Field, SelectField } from '../components/FormField';
 import GarantiaBadge from '../components/GarantiaBadge';
 import LinhaTempoStatus from '../components/LinhaTempoStatus';
 import LinkAcompanhamento from '../components/LinkAcompanhamento';
+import { FormaPagamentoDaOS } from '../components/FormaPagamentoFaltando';
 import FluxoStatus, { FECHADOS, COM_SAIDA, CONFIRMAR_STATUS, PAGAMENTOS } from '../components/FluxoStatus';
 import SeloPagador, { SeloDoCliente, PrazosDaOS, useSelosClientes } from '../components/SeloPagador';
 import { normalizar } from '../utils/texto';
@@ -479,6 +480,8 @@ export default function OSDetalhe() {
         pedido={pedidoStatus} onPedidoVisto={() => setPedidoStatus(null)} />
 
       <RetornoGarantia os={os} podeEditar={pode('ordens','editar')} fechada={fechada} onMudou={() => { window.dispatchEvent(new Event('os-atualizada')); recarregarMantendo(); }} />
+
+      {fechada && <FormaPagamentoDaOS os={baseRef.current || os} podeEditar={pode('ordens','editar')} onMudou={load} />}
 
       {(statusSalvo === 'sem_reparo' || (statusSalvo === 'cancelado' && taxaDaOS(os) > 0)) && <AnaliseSemReparo os={os} podeEditar={pode('ordens','editar')} onMudou={load} />}
 
