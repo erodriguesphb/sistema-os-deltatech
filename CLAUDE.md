@@ -53,6 +53,8 @@ Vale em **todo o sistema** desde 21/12/2026:
 
 Na lista "Ordens por Mês", os anos da loja que já terminaram ficam recolhidos num tópico só ("2026"), com os meses dentro (9.5). O ano atual mostra os meses direto.
 
+**Contas fixas (aluguel e luz) só contam a partir de 22/10/2026** (`INICIO_LOJA`, regra do dono em 27/12/2026, versão 10.0): cada mês da loja entra inteiro. Um período que começa antes vale como se começasse em 22/10. Vale no Resumo (`despesasFixas`) e na Evolução.
+
 O período "Personalizado" continua livre. Escolher de 1º ao último dia do mês ainda ativa a meta e o ponto de equilíbrio.
 
 **Para qualquer regra nova de "mês", use as funções prontas:**

@@ -71,13 +71,17 @@ function semCampos(linhas, campos) {
 // ─── Contas fixas (aluguel, luz) cadastradas em Lembretes de Contas ──────────
 // Período que começa no dia 22 (mês da loja) conta o mês inteiro de cada mês da loja tocado;
 // o mesmo vale para período que começa no dia 1 (mês do calendário);
-// períodos curtos (hoje, semana) contam proporcional aos dias (mês = 30 dias).
+// os outros períodos (hoje, semana, datas livres) contam proporcional aos dias (mês = 30 dias).
+// Só contam a partir de INICIO_LOJA (regra do dono em 27/12/2026): antes de 22/10/2026 a loja não estava no ponto.
+// Período que começa antes disso vale como se começasse em 22/10, ou seja, meses da loja inteiros.
 function despesasFixas(inicio, fim) {
   const contas = lerContas()
     .filter(c => (parseFloat(c.valor) || 0) > 0)
     .map(c => ({ nome: c.nome, valor: parseFloat(c.valor) }));
   const mensal = contas.reduce((s, c) => s + c.valor, 0);
 
+  if (fim < INICIO_LOJA) return { contas, mensal, meses: 0, periodo: 0 };
+  if (inicio < INICIO_LOJA) inicio = INICIO_LOJA;
   const [ai, mi, di] = inicio.split('-').map(Number);
   const [af, mf, df] = fim.split('-').map(Number);
   let meses;
@@ -124,7 +128,7 @@ function totaisPeriodo(inicio, fim) {
 
   // Ponto de equilíbrio: só faz sentido quando o período é um único mês (da loja, 22 a 21, ou do calendário)
   const umMes = !!mesDaLojaDoIntervalo(inicio, fim) || (inicio.endsWith('-01') && inicio.slice(0, 7) === fim.slice(0, 7));
-  const equilibrio = umMes && fixas.mensal > 0
+  const equilibrio = umMes && fixas.periodo > 0
     ? { contas_mes: fixas.mensal, coberto: Math.min(fixas.mensal, Math.max(0, lucro_bruto)), falta: Math.max(0, fixas.mensal - lucro_bruto) }
     : null;
 
@@ -509,6 +513,8 @@ router.get('/evolucao', apenasAdmin, (req, res) => {
   const mapa = Object.fromEntries(linhas.map(l => [l.mes, l]));
 
   const fixasMensal = despesasFixas(`${meses[11]}-01`, `${meses[11]}-01`).mensal;
+  const primeiro = periodoDe(new Date(`${INICIO_LOJA}T00:00:00`), 'ciclo');   // 1º mês da loja no ponto: antes dele não há contas fixas
+  const mesInicial = `${primeiro.ano}-${String(primeiro.mes).padStart(2, '0')}`;
   const NOMES = ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
   res.json({
     despesas_fixas_mensal: fixasMensal,
@@ -520,7 +526,7 @@ router.get('/evolucao', apenasAdmin, (req, res) => {
       return {
         mes, nome: `${NOMES[Number(mes.slice(5)) - 1]}/${mes.slice(2, 4)}`, periodo: `${dm(ini)} a ${dm(fim)}`,
         finalizadas: l.finalizadas, faturamento: l.faturamento, custo: l.custo,
-        lucro_bruto, lucro_liquido: lucro_bruto - fixasMensal,
+        lucro_bruto, lucro_liquido: lucro_bruto - (mes >= mesInicial ? fixasMensal : 0),
       };
     }),
   });

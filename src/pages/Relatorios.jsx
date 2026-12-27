@@ -13,7 +13,7 @@ import { useAuth } from '../context/AuthContext';
 import { baixarCSV } from '../utils/csv';
 import { usePermissoes } from '../context/PermissoesContext';
 import { enviarWhatsApp } from '../utils/cupons';
-import { periodoDe, limitesPeriodo, mesDaLojaDoIntervalo } from '../servidor/previsao.js';
+import { periodoDe, limitesPeriodo, mesDaLojaDoIntervalo, INICIO_LOJA } from '../servidor/previsao.js';
 
 // Usa data local (não UTC) para evitar discrepância de fuso horário
 const isoLocal = d => {
@@ -178,6 +178,7 @@ function AbaResumo({ dados, isAdmin, onMetaSalva }) {
   const porStatus = {};
   periodo.ordens.forEach(o => { porStatus[o.status] = (porStatus[o.status] || 0) + 1; });
   const proporcional = t.despesas_fixas_meses != null && !Number.isInteger(t.despesas_fixas_meses);
+  const mesesFixas = !proporcional && t.despesas_fixas_meses > 1 ? ` (${t.despesas_fixas_meses} meses × ${fmt.moeda(t.despesas_fixas_mensal)})` : '';
 
   return (
     <div className="space-y-5">
@@ -222,7 +223,7 @@ function AbaResumo({ dados, isAdmin, onMetaSalva }) {
           <KPI label="Lucro líquido" value={fmt.moeda(t.lucro_liquido)} icon={Wallet}
                color={t.lucro_liquido >= 0 ? 'bg-teal-600' : 'bg-red-600'}
                sub={t.despesas_fixas_mensal > 0
-                 ? `− ${fmt.moeda(t.despesas_fixas)} de contas fixas${proporcional ? ' (proporcional aos dias)' : ''}`
+                 ? `− ${fmt.moeda(t.despesas_fixas)} de contas fixas${proporcional ? ' (proporcional aos dias)' : mesesFixas}`
                  : 'Cadastre o valor do aluguel e da luz em Lembretes de Contas'}>
             {t.despesas_fixas_mensal > 0 && <Variacao atual={t.lucro_liquido} anterior={a?.lucro_liquido}/>}
           </KPI>
@@ -401,7 +402,7 @@ function AbaResumo({ dados, isAdmin, onMetaSalva }) {
               <div className="flex justify-between border-t pt-2"><span className="font-bold">Lucro bruto</span><LucroCell v={t.lucro_bruto}/></div>
               {t.despesas_fixas > 0 && (
                 <>
-                  <div className="flex justify-between"><span className="text-slate-500">Contas fixas{proporcional ? ' (proporcional)' : ''}</span><span className="font-semibold text-rose-600">− {fmt.moeda(t.despesas_fixas)}</span></div>
+                  <div className="flex justify-between"><span className="text-slate-500">Contas fixas{proporcional ? ' (proporcional)' : mesesFixas}</span><span className="font-semibold text-rose-600">− {fmt.moeda(t.despesas_fixas)}</span></div>
                   <div className="flex justify-between border-t pt-2"><span className="font-bold">Lucro líquido</span><LucroCell v={t.lucro_liquido}/></div>
                 </>
               )}
@@ -1007,7 +1008,7 @@ function AbaEvolucao({ dados }) {
           </table>
         </div>
         {ev.despesas_fixas_mensal > 0 && (
-          <p className="px-5 py-2 text-xs text-slate-400 border-t">Lucro líquido usa o aluguel + luz atuais ({fmt.moeda(ev.despesas_fixas_mensal)}/mês) em todos os meses.</p>
+          <p className="px-5 py-2 text-xs text-slate-400 border-t">Lucro líquido usa o aluguel + luz atuais ({fmt.moeda(ev.despesas_fixas_mensal)}/mês) nos meses a partir de {dataBR(INICIO_LOJA)}, quando a loja abriu no ponto.</p>
         )}
       </div>
     </div>
