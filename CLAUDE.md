@@ -5,7 +5,7 @@
 >
 > As previsões deste sistema são apenas para controle.
 > Quem sabe como será cada mês é Deus.
-> Mantenha esta frase em destaque no README, aqui, no topo de `src/servidor/previsao.js` e na tela do gráfico de previsão.
+> Mantenha esta frase em destaque no README, aqui e no topo de `src/servidor/previsao.js`. Nas telas do sistema ela **não** aparece mais: o dono pediu para tirar em 27/12/2026 (9.6). O versículo do dia continua no Painel.
 >
 > No topo do Painel, acima de "Ordens por Mês", aparece o **versículo do dia** (`src/utils/versiculos.js`).
 > - A lista tem **1093 versículos** de incentivo em `src/utils/versiculos-bpm.json`, tirados da Bíblia Portuguesa Mundial (domínio público, baixada de bible-api.com).
