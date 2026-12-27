@@ -12,7 +12,7 @@
 //    Se os dois criaram registros com o mesmo número interno (estavam sem
 //    internet), o daqui ganha um número novo — nada se perde.
 // ============================================================
-import { aoGravar, nomesTabelas, chaveDe, lerTabela, substituirTabelas, iniciarBanco, lerIDB, gravarIDB } from './banco.js';
+import db, { aoGravar, nomesTabelas, chaveDe, lerTabela, substituirTabelas, iniciarBanco, lerIDB, gravarIDB } from './banco.js';
 import { registrarGravacao } from './gravacoes';
 
 export const REPO = { dono: 'erodriguesphb', nome: 'sistema-os-dados', ramo: 'main' };
@@ -298,8 +298,21 @@ export function sincronizar(motivo = '') {
   return rodando;
 }
 
+// "Pix / Dinheiro em espécie" saiu das opções e todas essas OS foram Pix (o dono confirmou em 27/12/2026).
+// Fica aqui para a correção ir ao GitHub e valer em todos os aparelhos, inclusive se um em versão antiga gravar a opção de novo.
+// Não mexe em updated_at: OS sem data de saída conta a garantia por ele.
+function corrigirFormaPagamento() {
+  const antiga = 'Pix / Dinheiro em espécie';
+  if (!db.prepare('SELECT 1 FROM ordens_servico WHERE forma_pagamento = ? LIMIT 1').get(antiga)) return;
+  db.prepare("UPDATE ordens_servico SET forma_pagamento = 'Pix' WHERE forma_pagamento = ?").run(antiga);
+  sujo = true;
+  window.dispatchEvent(new Event('dados-sincronizados'));
+  window.dispatchEvent(new Event('os-atualizada'));
+}
+
 // Uma tentativa completa. Devolve false se outro aparelho gravou no meio (tenta de novo).
 async function umaRodada() {
+  corrigirFormaPagamento();
   const gh = fabricaApi(lerToken());
   const base = await lerBase();
   const cabeca = await gh.lerRef();

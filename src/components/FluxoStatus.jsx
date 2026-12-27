@@ -13,7 +13,7 @@ const PASSOS = {
   finalizado:           [['entregue', 'Entregar (pago)'], ['aguardando_pagamento', 'Entregar (vai pagar depois)']],
   aguardando_pagamento: [['entregue', 'Cliente pagou']],
 };
-export const PAGAMENTOS = ['Dinheiro','Pix','Pix / Dinheiro em espécie','Cartão de Débito','Cartão de Crédito','Boleto','Outro'];
+export const PAGAMENTOS = ['Dinheiro','Pix','Cartão de Débito','Cartão de Crédito','Boleto','Outro'];
 export const FECHADOS = ['entregue', 'sem_reparo', 'cancelado'];
 export const COM_SAIDA = ['aguardando_pagamento', ...FECHADOS];   // o aparelho já saiu da loja (igual em rotas/ordens.js)
 const CONFIRMAR = ['finalizado', 'aguardando_pagamento', 'entregue', 'sem_reparo', 'cancelado'];

@@ -200,6 +200,7 @@ Fluxo do dono: conversa com o cliente, avisa da taxa, o cliente concorda e só e
 - **Data de saída** (9.7): só aparece na tela da OS depois que o aparelho saiu (`COM_SAIDA`). Ao entregar ou devolver, a janela de confirmação aceita outra data; em branco vale o momento atual. A Previsão de entrega aparece sempre.
 - **Forma de pagamento obrigatória** (9.8, regra do dono em 27/12/2026): uma OS com valor só vira Entregue com a forma informada, na janela de confirmação e no servidor. Vale também para a análise e a taxa de bancada recebidas. OS sem valor (garantia) e "Aguardando pagamento" não pedem.
   - OS já fechadas sem a forma: aviso na tela da OS e lista em Relatórios → Resumo (`FormaPagamentoFaltando.jsx`, rota `PUT /ordens/:id/forma-pagamento`). Completa **sem reabrir**, porque reabrir mudaria a data do pagamento.
+  - "Pix / Dinheiro em espécie" saiu das opções (9.9): Pix e Dinheiro ficam separados. As OS antigas com ela viram "Pix" sozinhas ao sincronizar (`corrigirFormaPagamento` em `sincronizar.js`).
 - Campo apagado fica vazio de verdade. Se não pode ficar vazio (tipo do aparelho, data de saída), o sistema **avisa** em vez de voltar o valor antigo calado.
 - Senha, carregador e observação do aparelho aparecem na tela da OS, mas **nunca** nas impressões, na etiqueta nem na página do cliente.
 - Trocar Serviço ↔ Peça num item limpa o item escolhido (os códigos são de listas diferentes).
