@@ -110,7 +110,7 @@ export default function MensagensWhatsApp() {
         <div className="flex items-center gap-2">
           <MessageCircle size={22} className="text-emerald-600"/>
           <div>
-            <h1 className="text-xl font-bold text-slate-800">Mensagens de WhatsApp</h1>
+            <h1 className="titulo-metal">Mensagens de WhatsApp</h1>
             <p className="text-slate-500 text-sm">Personalize os lembretes automáticos de pagamento</p>
           </div>
         </div>

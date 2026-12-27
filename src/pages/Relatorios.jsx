@@ -1370,7 +1370,7 @@ export default function Relatorios() {
     <div className="space-y-4 max-w-6xl">
       {/* Cabeçalho */}
       <div className="flex items-center justify-between flex-wrap gap-3 no-print">
-        <h1 className="text-xl font-bold text-slate-800 flex items-center gap-2">
+        <h1 className="titulo-metal">
           <BarChart2 size={22}/> Relatórios
         </h1>
         {dados && (

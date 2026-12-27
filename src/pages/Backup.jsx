@@ -309,7 +309,7 @@ export default function Backup() {
 
       {/* Cabeçalho */}
       <div className="flex items-center justify-between flex-wrap gap-3">
-        <h1 className="text-xl font-bold text-slate-800 flex items-center gap-2">
+        <h1 className="titulo-metal">
           <DatabaseBackup size={22}/> Backup e Restauração
         </h1>
         <button onClick={carregarStatus} className="btn-secondary">

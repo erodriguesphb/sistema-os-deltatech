@@ -246,7 +246,7 @@ export default function NovaOS() {
     <div className="space-y-5 max-w-[1600px] w-full">
       <div className="flex items-center gap-3">
         <Link to="/ordens" className="text-slate-500 hover:text-slate-700"><ArrowLeft size={20}/></Link>
-        <h1 className="text-xl font-bold text-slate-800">Nova Ordem de Serviço</h1>
+        <h1 className="titulo-metal">Nova Ordem de Serviço</h1>
       </div>
 
       <form onSubmit={salvar} className="space-y-5">

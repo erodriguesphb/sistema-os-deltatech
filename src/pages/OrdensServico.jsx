@@ -55,7 +55,7 @@ export default function OrdensServico() {
   return (
     <div className="space-y-5">
       <div className="flex items-center justify-between">
-        <h1 className="text-xl font-bold text-slate-800">Ordens de Serviço</h1>
+        <h1 className="titulo-metal">Ordens de Serviço</h1>
         {pode('ordens','criar') && <Link to="/ordens/nova" className="btn-primary"><Plus size={16}/> Nova OS</Link>}
       </div>
 

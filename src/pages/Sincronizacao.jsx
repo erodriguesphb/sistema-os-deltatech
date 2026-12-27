@@ -49,7 +49,7 @@ export default function Sincronizacao() {
     <div className="max-w-2xl space-y-4">
       <div className="flex items-center gap-2">
         <Cloud className="text-blue-600" />
-        <h1 className="text-xl font-bold text-slate-800">Sincronização com o GitHub</h1>
+        <h1 className="titulo-metal">Sincronização com o GitHub</h1>
       </div>
 
       <div className="card p-5 space-y-2">

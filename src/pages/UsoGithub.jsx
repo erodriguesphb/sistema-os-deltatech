@@ -126,7 +126,7 @@ function Cabecalho() {
   return (
     <div className="flex items-center gap-2">
       <Gauge className="text-blue-600" />
-      <h1 className="text-xl font-bold text-slate-800">Uso do GitHub</h1>
+      <h1 className="titulo-metal">Uso do GitHub</h1>
     </div>
   );
 }

@@ -128,7 +128,7 @@ export default function DadosEmpresa() {
           <Building2 size={20} className="text-blue-600" />
         </div>
         <div>
-          <h1 className="text-xl font-bold text-slate-800">Dados da Empresa</h1>
+          <h1 className="titulo-metal">Dados da Empresa</h1>
           <p className="text-sm text-slate-500">Informações que aparecem nas Ordens de Serviço e cupons impressos</p>
         </div>
       </div>

@@ -865,7 +865,7 @@ export default function Cupons() {
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="text-xl font-bold text-slate-800 flex items-center gap-2"><TicketPercent size={22} />Cupons de Desconto</h1>
+        <h1 className="titulo-metal"><TicketPercent size={22} />Cupons de Desconto</h1>
         <p className="text-slate-500 text-sm mt-0.5">Crie códigos, aplique na OS e acompanhe quanto cada campanha trouxe de volta.</p>
       </div>
       <div className="flex gap-1 border-b overflow-x-auto">

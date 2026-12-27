@@ -393,7 +393,7 @@ export default function Dashboard() {
         {/* Ordens do mês — agrupadas por mês, com rolagem própria */}
         <div className="lg:col-span-2 card p-0 overflow-hidden">
           <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-slate-100 flex-wrap">
-            <h2 className="font-semibold text-slate-700 flex items-center gap-2"><Clock size={16} /> Ordens por Mês</h2>
+            <h2 className="titulo-metal"><Clock size={16} /> Ordens por Mês</h2>
             <div className="relative flex-1 min-w-[180px] max-w-md order-last sm:order-none w-full sm:w-auto">
               <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
               <input value={buscaOS} onChange={e => setBuscaOS(e.target.value)} placeholder="Pesquisar OS: número, cliente, aparelho, problema…"

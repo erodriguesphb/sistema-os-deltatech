@@ -69,7 +69,7 @@ export default function Permissoes() {
     <div className="space-y-6 max-w-3xl">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-xl font-bold text-slate-800 flex items-center gap-2">
+          <h1 className="titulo-metal">
             <ShieldCheck size={22} /> Permissões dos Técnicos
           </h1>
           <p className="text-slate-500 text-sm mt-0.5">

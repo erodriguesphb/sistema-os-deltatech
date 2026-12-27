@@ -146,7 +146,7 @@ export default function Produtos() {
   return (
     <div className="space-y-5">
       <div className="flex items-center justify-between">
-        <h1 className="text-xl font-bold text-slate-800">Peças & Estoque</h1>
+        <h1 className="titulo-metal">Peças & Estoque</h1>
         {pode('produtos','criar') && <button onClick={abrirNovo} className="btn-primary"><Plus size={16}/> Novo Produto</button>}
       </div>
 

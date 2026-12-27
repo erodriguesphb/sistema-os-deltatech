@@ -304,7 +304,7 @@ export default function Clientes() {
 
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2 flex-wrap">
-          <h1 className="text-xl font-bold text-slate-800">Clientes</h1>
+          <h1 className="titulo-metal">Clientes</h1>
           {total !== null && (
             <span className="text-sm font-semibold bg-blue-100 text-blue-700 rounded-full px-2.5 py-0.5">
               {total} {total === 1 ? 'cadastrado' : 'cadastrados'}

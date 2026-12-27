@@ -117,7 +117,7 @@ export default function Servicos() {
   return (
     <div className="space-y-5">
       <div className="flex items-center justify-between">
-        <h1 className="text-xl font-bold text-slate-800">Serviços</h1>
+        <h1 className="titulo-metal">Serviços</h1>
         {pode('servicos','criar') && <button onClick={abrirNovo} className="btn-primary"><Plus size={16}/> Novo Serviço</button>}
       </div>
 

@@ -252,7 +252,7 @@ export default function Usuarios() {
       )}
 
       <div className="flex items-center justify-between gap-3 flex-wrap">
-        <h1 className="text-xl font-bold text-slate-800 flex items-center gap-2">
+        <h1 className="titulo-metal">
           <UserCog size={22} /> Usuários
         </h1>
         <div className="flex items-center gap-3">
