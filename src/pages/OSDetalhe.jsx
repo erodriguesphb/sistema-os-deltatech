@@ -425,7 +425,7 @@ export default function OSDetalhe() {
       {/* Cabeçalho */}
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div className="flex items-center gap-3">
-          <Link to="/" title="Voltar para o Dashboard" aria-label="Voltar para o Dashboard" className="text-slate-500 hover:text-slate-700"><ArrowLeft size={20}/></Link>
+          <Link to="/" title="Voltar para o Dashboard" className="btn-metal"><ArrowLeft size={18} strokeWidth={2.75}/> Voltar</Link>
           <div>
             <div className="flex items-center gap-2 flex-wrap">
               <h1 className="text-xl font-bold text-slate-800 font-mono">{os.numero}</h1>
