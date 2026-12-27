@@ -51,6 +51,8 @@ Vale em **todo o sistema** desde 21/12/2026:
 | Relatórios | Atalhos Mês, Trimestre e Ano; meta do mês; ponto de equilíbrio; contas fixas; aba Evolução (`Relatorios.jsx`, rotas `/periodo` e `/evolucao`) |
 | Cupons → Desempenho | Atalhos "Este mês (22→21)" e "Este ano" (`Cupons.jsx`) |
 
+Na lista "Ordens por Mês", os anos da loja que já terminaram ficam recolhidos num tópico só ("2026"), com os meses dentro (9.5). O ano atual mostra os meses direto.
+
 O período "Personalizado" continua livre. Escolher de 1º ao último dia do mês ainda ativa a meta e o ponto de equilíbrio.
 
 **Para qualquer regra nova de "mês", use as funções prontas:**

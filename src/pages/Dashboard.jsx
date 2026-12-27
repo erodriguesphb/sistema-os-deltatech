@@ -341,6 +341,17 @@ export default function Dashboard() {
 
   const mesesOrdenados = Object.keys(gruposMes).sort((a, b) => b.localeCompare(a));
 
+  // Anos anteriores (ano da loja, que vira em 22/12) ficam recolhidos num tópico só, com os meses dentro.
+  // O ano atual continua mostrando os meses direto. Aberto/fechado usa o mesmo controle dos meses, com a chave "ano-2026".
+  const anoAtual = mesAtual.slice(0, 4);
+  const topicos = [];   // { mes } ou { ano, meses }, do mais novo para o mais antigo
+  for (const mes of mesesOrdenados) {
+    const ano = mes.slice(0, 4);
+    if (mes === 'desconhecido' || ano >= anoAtual) { topicos.push({ mes }); continue; }
+    const ultimo = topicos[topicos.length - 1];
+    if (ultimo?.ano === ano) ultimo.meses.push(mes); else topicos.push({ ano, meses: [mes] });
+  }
+
   function toggleMes(mes) {
     setMesesAbertos(prev => ({ ...prev, [mes]: !prev[mes] }));
   }
@@ -350,6 +361,76 @@ export default function Dashboard() {
     return infoMesLoja(chave).nome;
   }
   const periodoMes = chave => { if (chave === 'desconhecido') return ''; const i = infoMesLoja(chave); return `${i.inicio} a ${i.fim}`; };
+
+  // Um mês da lista: cabeçalho e, quando aberto, as OS
+  const blocoMes = (mes, dentroDoAno = false) => {
+    const aberto = pesquisando || !!mesesAbertos[mes];
+    const oss = gruposMes[mes];
+    const ehAtual = mes === mesAtual;
+    return (
+      <div key={mes} className="border-b border-slate-100 last:border-0">
+        {/* Cabeçalho do mês (fica preso no topo ao rolar) */}
+        <button
+          onClick={() => toggleMes(mes)}
+          className={`sticky top-0 z-10 w-full flex items-center justify-between ${dentroDoAno ? 'pl-10 pr-5' : 'px-5'} py-3 transition-colors text-left
+            ${ehAtual ? 'bg-blue-50 hover:bg-blue-100' : 'bg-white hover:bg-slate-50'}`}
+        >
+          <div className="flex items-center gap-2">
+            {aberto
+              ? <ChevronDown size={15} className={ehAtual ? 'text-blue-600' : 'text-slate-400'} />
+              : <ChevronRight size={15} className="text-slate-400" />}
+            <span className={`font-semibold text-sm ${ehAtual ? 'text-blue-700' : 'text-slate-600'}`}>
+              {nomeMes(mes)}
+            </span>
+            {mes !== 'desconhecido' && (
+              <span className={`text-[11px] ${ehAtual ? 'text-blue-500' : 'text-slate-400'}`}>{periodoMes(mes)}</span>
+            )}
+            {ehAtual && (
+              <span className="bg-blue-600 text-white text-xs font-bold px-2 py-0.5 rounded-full leading-none">
+                atual
+              </span>
+            )}
+          </div>
+          <span className={`text-xs font-semibold px-2 py-0.5 rounded-full
+            ${ehAtual ? 'bg-blue-100 text-blue-700' : 'bg-slate-100 text-slate-500'}`}>
+            {oss.length} OS
+          </span>
+        </button>
+
+        {/* Lista de OS do mês */}
+        {aberto && (
+          modoOS === 'blocos' ? (
+            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4 p-4 bg-slate-100/70">
+              {oss.map(os => <OSCartao key={os.id} os={os} equipamento={textoEquipamento(os)} iconesTipos={iconesTipos} />)}
+            </div>
+          ) : (
+            <div className="divide-y divide-slate-50">
+              {oss.map(os => (
+                <Link key={os.id} to={`/ordens/${os.id}`} className="flex items-center gap-3 px-5 py-2.5 hover:bg-slate-50 transition-colors">
+                  <AvatarCliente foto={os.cliente_foto} nome={os.cliente_nome} tamanho="w-8 h-8 text-xs" />
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="font-mono text-xs text-slate-500">{os.numero}</span>
+                      <span className={STATUS_COLORS[os.status]}>{STATUS_LABELS[os.status]}</span>
+                      <GarantiaBadge status={os.status} dataSaida={os.data_saida} updatedAt={os.updated_at} mini />
+                    </div>
+                    <p className="text-sm text-slate-700 truncate">
+                      <span className="font-medium">{os.cliente_nome}</span>
+                      <span className="text-xs text-slate-400">{textoEquipamento(os) ? ` · ${textoEquipamento(os)}` : ''}</span>
+                    </p>
+                  </div>
+                  <div className="text-right flex-shrink-0">
+                    <p className="text-sm font-semibold text-slate-700">{fmt.moeda(os.valor_total)}</p>
+                    <p className="text-xs text-slate-400">{fmt.data(os.data_entrada)}</p>
+                  </div>
+                </Link>
+              ))}
+            </div>
+          )
+        )}
+      </div>
+    );
+  };
 
   // ── Pagamentos a receber: ordenados por urgência ─────────────────────────
   const atrasadas = cobrancas.filter(c => c.situacao === 'atrasado');
@@ -414,71 +495,23 @@ export default function Dashboard() {
           )}
 
           <div className="max-h-[480px] overflow-y-auto overscroll-contain">
-          {mesesOrdenados.map(mes => {
-            const aberto = pesquisando || !!mesesAbertos[mes];
-            const oss = gruposMes[mes];
-            const ehAtual = mes === mesAtual;
+          {topicos.map(({ mes, ano, meses }) => {
+            if (mes) return blocoMes(mes);
+            const chave = `ano-${ano}`;
+            const aberto = pesquisando || !!mesesAbertos[chave];
+            const total = meses.reduce((n, m) => n + gruposMes[m].length, 0);
             return (
-              <div key={mes} className="border-b border-slate-100 last:border-0">
-                {/* Cabeçalho do mês (fica preso no topo ao rolar) */}
-                <button
-                  onClick={() => toggleMes(mes)}
-                  className={`sticky top-0 z-10 w-full flex items-center justify-between px-5 py-3 transition-colors text-left
-                    ${ehAtual ? 'bg-blue-50 hover:bg-blue-100' : 'bg-white hover:bg-slate-50'}`}
-                >
+              <div key={chave} className="border-b border-slate-100 last:border-0">
+                <button type="button" onClick={() => toggleMes(chave)} aria-expanded={aberto}
+                  className="w-full flex items-center justify-between px-5 py-3 bg-slate-50 hover:bg-slate-100 transition-colors text-left">
                   <div className="flex items-center gap-2">
-                    {aberto
-                      ? <ChevronDown size={15} className={ehAtual ? 'text-blue-600' : 'text-slate-400'} />
-                      : <ChevronRight size={15} className="text-slate-400" />}
-                    <span className={`font-semibold text-sm ${ehAtual ? 'text-blue-700' : 'text-slate-600'}`}>
-                      {nomeMes(mes)}
-                    </span>
-                    {mes !== 'desconhecido' && (
-                      <span className={`text-[11px] ${ehAtual ? 'text-blue-500' : 'text-slate-400'}`}>{periodoMes(mes)}</span>
-                    )}
-                    {ehAtual && (
-                      <span className="bg-blue-600 text-white text-xs font-bold px-2 py-0.5 rounded-full leading-none">
-                        atual
-                      </span>
-                    )}
+                    {aberto ? <ChevronDown size={15} className="text-slate-500" /> : <ChevronRight size={15} className="text-slate-500" />}
+                    <span className="font-bold text-sm text-slate-700">{ano}</span>
+                    <span className="text-[11px] text-slate-500">{meses.length} {meses.length === 1 ? 'mês' : 'meses'}</span>
                   </div>
-                  <span className={`text-xs font-semibold px-2 py-0.5 rounded-full
-                    ${ehAtual ? 'bg-blue-100 text-blue-700' : 'bg-slate-100 text-slate-500'}`}>
-                    {oss.length} OS
-                  </span>
+                  <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-slate-200 text-slate-600">{total} OS</span>
                 </button>
-
-                {/* Lista de OS do mês */}
-                {aberto && (
-                  modoOS === 'blocos' ? (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4 p-4 bg-slate-100/70">
-                      {oss.map(os => <OSCartao key={os.id} os={os} equipamento={textoEquipamento(os)} iconesTipos={iconesTipos} />)}
-                    </div>
-                  ) : (
-                    <div className="divide-y divide-slate-50">
-                      {oss.map(os => (
-                        <Link key={os.id} to={`/ordens/${os.id}`} className="flex items-center gap-3 px-5 py-2.5 hover:bg-slate-50 transition-colors">
-                          <AvatarCliente foto={os.cliente_foto} nome={os.cliente_nome} tamanho="w-8 h-8 text-xs" />
-                          <div className="flex-1 min-w-0">
-                            <div className="flex items-center gap-2 flex-wrap">
-                              <span className="font-mono text-xs text-slate-500">{os.numero}</span>
-                              <span className={STATUS_COLORS[os.status]}>{STATUS_LABELS[os.status]}</span>
-                              <GarantiaBadge status={os.status} dataSaida={os.data_saida} updatedAt={os.updated_at} mini />
-                            </div>
-                            <p className="text-sm text-slate-700 truncate">
-                              <span className="font-medium">{os.cliente_nome}</span>
-                              <span className="text-xs text-slate-400">{textoEquipamento(os) ? ` · ${textoEquipamento(os)}` : ''}</span>
-                            </p>
-                          </div>
-                          <div className="text-right flex-shrink-0">
-                            <p className="text-sm font-semibold text-slate-700">{fmt.moeda(os.valor_total)}</p>
-                            <p className="text-xs text-slate-400">{fmt.data(os.data_entrada)}</p>
-                          </div>
-                        </Link>
-                      ))}
-                    </div>
-                  )
-                )}
+                {aberto && <div className="border-t border-slate-100">{meses.map(m => blocoMes(m, true))}</div>}
               </div>
             );
           })}
