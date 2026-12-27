@@ -5,10 +5,19 @@ import api, { fmt, urlUpload } from '../utils/api';
 import { Field } from '../components/FormField';
 import { usePermissoes } from '../context/PermissoesContext';
 import ViewToggle, { useViewMode } from '../components/ViewToggle';
-import SeloPagador, { useSelosClientes } from '../components/SeloPagador';
+import SeloPagador, { SELOS, useSelosClientes } from '../components/SeloPagador';
 import PagamentosCliente from '../components/PagamentosCliente';
 
 const EMPTY = { nome:'', telefone:'', email:'', cpf_cnpj:'', cep:'', logradouro:'', numero:'', complemento:'', bairro:'', cidade:'', estado:'', observacoes:'', data_nascimento:'' };
+
+// Filtro pelos selos de pagador. "nenhum" = cliente que ainda não tem selo
+const FILTROS_SELO = [
+  { chave: 'todos', texto: 'Todos', ligado: 'bg-blue-600 border-blue-600 text-white' },
+  { chave: 'excelente', texto: SELOS.excelente.texto, Icone: SELOS.excelente.Icone, cor: 'text-green-600', ligado: 'bg-green-600 border-green-600 text-white' },
+  { chave: 'bom', texto: SELOS.bom.texto, Icone: SELOS.bom.Icone, cor: 'text-emerald-600', ligado: 'bg-emerald-700 border-emerald-700 text-white' },
+  { chave: 'mau', texto: SELOS.mau.texto, Icone: SELOS.mau.Icone, cor: 'text-red-600', ligado: 'bg-red-600 border-red-600 text-white' },
+  { chave: 'nenhum', texto: 'Sem selo', ligado: 'bg-slate-600 border-slate-600 text-white' },
+];
 
 const PREVIEW_SIZE = 220;
 const EXPORT_SIZE  = 400;
@@ -172,6 +181,8 @@ export default function Clientes() {
   const [modo, setModo] = useViewMode('clientes');
   const [clientes, setClientes] = useState([]);
   const [busca, setBusca] = useState('');
+  const [total, setTotal] = useState(null);      // todos os cadastrados, sem busca nem filtro
+  const [filtroSelo, setFiltroSelo] = useState('todos');
   const [modal, setModal] = useState(false);
   const [editando, setEditando] = useState(null);
   const [form, setForm] = useState(EMPTY);
@@ -188,8 +199,18 @@ export default function Clientes() {
 
   function load() {
     api.get(`/clientes${busca ? `?busca=${encodeURIComponent(busca)}` : ''}`)
-      .then(r => setClientes(r.data));
+      .then(r => { setClientes(r.data); if (!busca) setTotal(r.data.length); });
   }
+  // Criou ou excluiu com uma busca aberta: a lista traz só o resultado da busca, então conta à parte
+  function recarregar() {
+    load();
+    if (busca) api.get('/clientes').then(r => setTotal(r.data.length));
+  }
+
+  const seloDe = c => selos[c.id]?.selo || 'nenhum';
+  const visiveis = filtroSelo === 'todos' ? clientes : clientes.filter(c => seloDe(c) === filtroSelo);
+  const quantos = chave => (chave === 'todos' ? clientes.length : clientes.filter(c => seloDe(c) === chave).length);
+  const filtrando = !!busca || filtroSelo !== 'todos';
 
   useEffect(() => { load(); }, [busca]);
 
@@ -218,7 +239,7 @@ export default function Clientes() {
           catch { alert('Cliente salvo, mas houve erro ao enviar a foto. Abra o cliente e tente novamente.'); }
         }
       }
-      fecharModal(); load();
+      fecharModal(); recarregar();
     } catch (err) {
       alert(err.response?.data?.erro || 'Erro ao salvar.');
     } finally { setSalvando(false); }
@@ -226,7 +247,7 @@ export default function Clientes() {
 
   async function excluir(id) {
     if (!confirm('Excluir este cliente?')) return;
-    try { await api.delete(`/clientes/${id}`); load(); }
+    try { await api.delete(`/clientes/${id}`); recarregar(); }
     catch (err) { alert(err.response?.data?.erro || 'Erro ao excluir.'); }
   }
 
@@ -282,7 +303,15 @@ export default function Clientes() {
       )}
 
       <div className="flex items-center justify-between">
-        <h1 className="text-xl font-bold text-slate-800">Clientes</h1>
+        <div className="flex items-center gap-2 flex-wrap">
+          <h1 className="text-xl font-bold text-slate-800">Clientes</h1>
+          {total !== null && (
+            <span className="text-sm font-semibold bg-blue-100 text-blue-700 rounded-full px-2.5 py-0.5">
+              {total} {total === 1 ? 'cadastrado' : 'cadastrados'}
+            </span>
+          )}
+          {filtrando && <span className="text-sm text-slate-500" role="status">Mostrando {visiveis.length}</span>}
+        </div>
         {pode('clientes','criar') && <button onClick={abrirNovo} className="btn-primary"><Plus size={16}/> Novo Cliente</button>}
       </div>
 
@@ -294,12 +323,26 @@ export default function Clientes() {
         <ViewToggle modo={modo} onChange={setModo}/>
       </div>
 
-      {clientes.length === 0
+      {/* Filtro pelos selos: o número acompanha a busca */}
+      <div className="flex gap-2 flex-wrap" role="group" aria-label="Filtrar por selo">
+        {FILTROS_SELO.map(({ chave, texto, Icone, cor, ligado }) => {
+          const ativo = filtroSelo === chave;
+          return (
+            <button key={chave} type="button" aria-pressed={ativo} onClick={() => setFiltroSelo(chave)}
+              className={`inline-flex items-center gap-1.5 border rounded-full px-3 py-1.5 text-sm font-semibold transition-colors ${ativo ? ligado : 'bg-white border-slate-300 text-slate-600 hover:bg-slate-50'}`}>
+              {Icone && <Icone size={14} className={ativo ? '' : cor}/>}
+              {texto} <span className={`text-xs ${ativo ? '' : 'text-slate-500'}`}>({quantos(chave)})</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {visiveis.length === 0
         ? <div className="card"><p className="text-center text-slate-400 py-12 text-sm">Nenhum cliente encontrado.</p></div>
         : modo === 'blocos' ? (
           /* ── MODO BLOCOS ─────────────────────────────────────────── */
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-            {clientes.map(c => {
+            {visiveis.map(c => {
               const podeEditar = pode('clientes','editar');
               return (
                 <div
@@ -345,7 +388,7 @@ export default function Clientes() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {clientes.map(c => {
+                  {visiveis.map(c => {
                     const podeEditar = pode('clientes','editar');
                     return (
                       <tr
