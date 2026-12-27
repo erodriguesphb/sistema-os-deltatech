@@ -528,18 +528,24 @@ router.put('/:id', exigirPermissao('ordens','editar'), (req, res) => {
   }
   registrarPrazoPagamento(req.params.id, atual.data_pagamento_prometida, data_pagamento_prometida, atual.updated_at, req.usuario.id);
 
-  // Atualiza equipamento se vinculado
+  // Atualiza equipamento se vinculado.
+  // Marca e modelo apagados na tela ficam vazios; só mantém o antigo se o campo nem veio no pedido.
+  // O tipo não pode ficar vazio, por isso vazio mantém o que estava.
   if (equipamento_id) {
     db.prepare(`
       UPDATE equipamentos SET
-        tipo=COALESCE(?,tipo), marca=COALESCE(?,marca), modelo=COALESCE(?,modelo),
+        tipo=COALESCE(?,tipo),
+        marca=CASE WHEN ? THEN ? ELSE marca END,
+        modelo=CASE WHEN ? THEN ? ELSE modelo END,
         numero_serie=?, imei=?, cor=?, acessorios=?,
         condicao_tela=COALESCE(?,condicao_tela),
         condicao_carcaca=COALESCE(?,condicao_carcaca),
         condicao_bateria=COALESCE(?,condicao_bateria)
       WHERE id=?
     `).run(
-      equip_tipo||null, equip_marca||null, equip_modelo||null,
+      (equip_tipo||'').trim()||null,
+      equip_marca !== undefined ? 1 : 0, (equip_marca||'').trim()||null,
+      equip_modelo !== undefined ? 1 : 0, (equip_modelo||'').trim()||null,
       numero_serie||null, imei||null, cor||null, acessorios||null,
       condicao_tela||null, condicao_carcaca||null, condicao_bateria||null,
       equipamento_id
