@@ -19,7 +19,7 @@ import { Field, SelectField } from '../components/FormField';
 import GarantiaBadge from '../components/GarantiaBadge';
 import LinhaTempoStatus from '../components/LinhaTempoStatus';
 import LinkAcompanhamento from '../components/LinkAcompanhamento';
-import FluxoStatus, { FECHADOS, CONFIRMAR_STATUS, PAGAMENTOS } from '../components/FluxoStatus';
+import FluxoStatus, { FECHADOS, COM_SAIDA, CONFIRMAR_STATUS, PAGAMENTOS } from '../components/FluxoStatus';
 import SeloPagador, { SeloDoCliente, PrazosDaOS, useSelosClientes } from '../components/SeloPagador';
 import { normalizar } from '../utils/texto';
 import { abrirWhatsAppLembrete, tipoTemplatePorSituacao } from '../utils/whatsapp';
@@ -500,11 +500,12 @@ export default function OSDetalhe() {
                     ? [{value:os.criado_por_id, label:os.criado_por_nome || '—'}] : [{value:'', label:'— selecione —'}]),
                   ...tecnicos.map(t => ({value:t.id,label:t.nome}))]}/>
               <Field label="Previsão de entrega" value={os.data_previsao||''} onChange={setField('data_previsao')} type="date"/>
-              <Field label="Data de saída" value={paraInputLocal(os.data_saida)} onChange={e => {
+              {/* Só depois que o aparelho saiu. Antes disso, a data vai na janela de confirmação (FluxoStatus) */}
+              {COM_SAIDA.includes(statusSalvo) && <Field label="Data de saída" value={paraInputLocal(os.data_saida)} onChange={e => {
                 const val = e.target.value;
                 // Guarda em UTC (como o sistema faz sozinho): o banco converte para hora local ao calcular garantia
                 setOs(o => ({ ...o, data_saida: val ? new Date(val).toISOString() : '' }));
-              }} type="datetime-local"/>
+              }} type="datetime-local"/>}
               <Field label="Problema descrito" value={os.problema_descrito||''} onChange={setField('problema_descrito')} rows={3} span={2}/>
               <Field label="Diagnóstico técnico" value={os.diagnostico||''} onChange={setField('diagnostico')} rows={3} span={2}/>
               <Field label="Solução aplicada" value={os.solucao||''} onChange={setField('solucao')} rows={3} span={2}/>

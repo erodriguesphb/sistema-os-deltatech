@@ -15,6 +15,7 @@ const PASSOS = {
 };
 export const PAGAMENTOS = ['Dinheiro','Pix','Pix / Dinheiro em espécie','Cartão de Débito','Cartão de Crédito','Boleto','Outro'];
 export const FECHADOS = ['entregue', 'sem_reparo', 'cancelado'];
+export const COM_SAIDA = ['aguardando_pagamento', ...FECHADOS];   // o aparelho já saiu da loja (igual em rotas/ordens.js)
 const CONFIRMAR = ['finalizado', 'aguardando_pagamento', 'entregue', 'sem_reparo', 'cancelado'];
 const PEDE_MOTIVO = ['sem_reparo', 'cancelado'];
 const MOTIVOS_PRONTOS = {
@@ -38,6 +39,7 @@ export default function FluxoStatus({ os, statusSalvo, podeEditar, ehAdmin, onMu
   const [reabrindo, setReabrindo] = useState(false);
   const [taxaRecebida, setTaxaRecebida] = useState(null);   // null = ainda não respondeu
   const [taxaForma, setTaxaForma] = useState('');
+  const [saida, setSaida] = useState('');   // data de saída digitada; vazia = agora
   const [ocupado, setOcupado] = useState(false);
   const [erro, setErro] = useState('');
   const [motivos, setMotivos] = useState([]);
@@ -52,7 +54,9 @@ export default function FluxoStatus({ os, statusSalvo, podeEditar, ehAdmin, onMu
   // Análise Técnica que termina sem o reparo: pergunta se recebeu a taxa de bancada
   const taxa = Number(os.taxa_bancada) || 0;
   const perguntaTaxa = s => taxa > 0 && PEDE_MOTIVO.includes(s);
-  useEffect(() => { setTaxaRecebida(null); setTaxaForma(os.forma_pagamento || ''); }, [destino]);
+  // Pergunta a data só quando o aparelho sai agora. Vindo de "Aguardando pagamento" ele já saiu.
+  const perguntaSaida = s => COM_SAIDA.includes(s) && !COM_SAIDA.includes(statusSalvo);
+  useEffect(() => { setSaida(''); setTaxaRecebida(null); setTaxaForma(os.forma_pagamento || ''); }, [destino]);
 
   const escolher = s => {
     setErro(''); setMotivo('');
@@ -64,7 +68,13 @@ export default function FluxoStatus({ os, statusSalvo, podeEditar, ehAdmin, onMu
     if (perguntaTaxa(s) && taxaRecebida === null) { setErro('Diga se a taxa de bancada foi recebida ou dispensada.'); return; }
     if (perguntaTaxa(s) && taxaRecebida && !taxaForma) { setErro('Escolha como a taxa foi paga.'); return; }
     setOcupado(true);
-    try { await onMudar(s, m.trim(), perguntaTaxa(s) ? { taxa_recebida: taxaRecebida, taxa_forma: taxaRecebida ? taxaForma : undefined } : {}); setDestino(null); }
+    try {
+      await onMudar(s, m.trim(), {
+        ...(perguntaTaxa(s) ? { taxa_recebida: taxaRecebida, taxa_forma: taxaRecebida ? taxaForma : undefined } : {}),
+        ...(perguntaSaida(s) && saida ? { data_saida: new Date(saida).toISOString() } : {}),
+      });
+      setDestino(null);
+    }
     catch (e) { setErro(e.response?.data?.erro || 'Não foi possível salvar.'); }
     setOcupado(false);
   }
@@ -173,6 +183,13 @@ export default function FluxoStatus({ os, statusSalvo, podeEditar, ehAdmin, onMu
                 )}
                 <p className="text-xs text-violet-800">Se a análise ainda não tinha começado, dispense a taxa: o serviço não foi feito. O reparo que estava no orçamento não é cobrado.</p>
               </div>
+            )}
+            {!reabrindo && perguntaSaida(destino) && (
+              <label className="block">
+                <span className="text-xs font-semibold text-slate-600">Data de saída</span>
+                <input type="datetime-local" className="input-field text-sm mt-1" value={saida} onChange={e => setSaida(e.target.value)} />
+                <span className="text-xs text-slate-500">Saiu agora? Deixe em branco. Preencha só se saiu em outro dia.</span>
+              </label>
             )}
             {reabrindo && (
               <input autoFocus className="input-field text-sm" placeholder="Motivo da reabertura * (ex.: finalizei sem querer)" value={motivo} maxLength={300} onChange={e => setMotivo(e.target.value)} />
