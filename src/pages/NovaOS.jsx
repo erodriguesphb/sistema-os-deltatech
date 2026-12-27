@@ -134,16 +134,16 @@ export default function NovaOS() {
 
   function carregarCliente(id) {
     api.get(`/clientes/${id}`).then(r => {
-      setClienteSelecionado(r.data);
-      setForm(f => ({ ...f, cliente_id: id }));
-      setBuscaCliente(r.data.nome);
-      setClientes([]);
+      selecionarCliente(r.data);   // traz também os aparelhos que o cliente já tem
     });
   }
 
   function selecionarCliente(c) {
     setClienteSelecionado(c);
     setForm(f => ({ ...f, cliente_id: c.id, equipamento_id: '' }));
+    // Outro cliente: volta para "Novo equipamento" (sem isso, cliente sem aparelho ficava sem como cadastrar)
+    setEquipamentos([]);
+    setNovoEquip(true);
     setBuscaCliente(c.nome);
     setClientes([]);
     api.get(`/clientes/${c.id}`).then(r => {

@@ -24,6 +24,7 @@ import SeloPagador, { SeloDoCliente, PrazosDaOS, useSelosClientes } from '../com
 import { normalizar } from '../utils/texto';
 import { abrirWhatsAppLembrete, tipoTemplatePorSituacao } from '../utils/whatsapp';
 import { calcularDescontoCupom } from '../utils/cupons';
+import { camposDiferentes, nomesDosCampos, versaoAberta, telaOS } from '../utils/edicaoOS';
 import { TicketPercent, Receipt } from 'lucide-react';
 
 const STATUSES = ['orcamento','aberto','em_andamento','aguardando_peca','aguardando_cliente','finalizado','aguardando_pagamento','entregue','sem_reparo','cancelado'];
@@ -34,6 +35,12 @@ const CONDICOES = [
   {value:'quebrado', label:'Quebrado'},
   {value:'não verificado', label:'Não verificado'},
   {value:'N/A', label:'N/A (Não se aplica)'},
+];
+
+const CARREGADOR = [
+  {value:'nao_informado', label:'Não informado'},
+  {value:'acompanha', label:'Acompanha'},
+  {value:'nao_acompanha', label:'Não acompanha'},
 ];
 
 // Valor para <input type="datetime-local"> no horário LOCAL. data_saida pode vir em UTC
@@ -79,12 +86,72 @@ export default function OSDetalhe() {
   const inputFotoRef = useRef();
   const inputNFRef = useRef();
 
+  // Versão gravada que esta tela abriu. Comparando com ela dá para saber o que ainda não foi salvo aqui
+  // e o que outro aparelho mudou (utils/edicaoOS.js).
+  const baseRef = useRef(null);
+  const telaRef = useRef(null);
+  telaRef.current = os && { ...os, itens };
+  const [mudouFora, setMudouFora] = useState(null);   // { campos, fechou } = outro aparelho mudou e aqui há texto não salvo
+  const [avisoJuntou, setAvisoJuntou] = useState('');
+
+  function mostrar(nova) {
+    baseRef.current = nova;
+    setOs(nova);
+    setStatusSalvo(nova.status);
+    setItens(nova.itens || []);
+    setMudouFora(null);
+  }
   function load() {
-    api.get(`/ordens/${id}`).then(r => {
-      setOs(r.data);
-      setStatusSalvo(r.data.status);
-      setItens(r.data.itens || []);
-    });
+    api.get(`/ordens/${id}`).then(r => { mostrar(r.data); setAvisoJuntou(''); });
+    api.get('/produtos?ativo=1').then(r => setProdutos(r.data));   // o estoque muda junto com a OS
+  }
+  const naoSalvos = () => (baseRef.current && telaRef.current ? camposDiferentes(versaoAberta(baseRef.current), telaRef.current) : []);
+
+  // Traz a versão gravada e mantém por cima o que foi escrito aqui e ainda não foi salvo
+  async function recarregarMantendo() {
+    const { data: nova } = await api.get(`/ordens/${id}`);
+    const base = baseRef.current, tela = telaRef.current;
+    if (!base || String(tela?.id) !== String(nova.id)) { mostrar(nova); return; }
+    const mudou = camposDiferentes(versaoAberta(base), nova);
+    // OS fechada não aceita edição. Se o status mudou, vale o gravado (e a data de saída que veio com ele).
+    const meus = FECHADOS.includes(nova.status) ? [] : naoSalvos().filter(c => nova.status === base.status || !['status', 'data_saida'].includes(c));
+    mostrar(nova);
+    const manter = Object.fromEntries(meus.filter(c => c !== 'itens').map(c => [c, tela[c]]));
+    if (meus.includes('cliente_id')) for (const c of ['cliente_nome', 'cliente_telefone', 'cliente_email', 'cliente_cpf_cnpj']) manter[c] = tela[c];
+    setOs({ ...nova, ...manter });
+    if (meus.includes('itens')) setItens([...tela.itens]);
+    const nosDois = meus.filter(c => mudou.includes(c));
+    setAvisoJuntou(!meus.length ? '' : `O que você escreveu continua aqui, mas ainda não foi salvo (${nomesDosCampos(meus)}). Confira e clique em Salvar.${nosDois.length ? ` Mudou nos dois lugares e ficou o seu: ${nomesDosCampos(nosDois)}.` : ''}`);
+  }
+
+  // Outro aparelho mudou esta OS? Sem nada escrito aqui, atualiza sozinho; com texto não salvo, avisa.
+  async function conferirMudanca() {
+    if (!baseRef.current) return;
+    try {
+      const { data: nova } = await api.get(`/ordens/${id}`);
+      if (!naoSalvos().length) { mostrar(nova); return; }
+      const campos = camposDiferentes(versaoAberta(baseRef.current), nova);
+      setMudouFora(campos.length ? { campos, fechou: FECHADOS.includes(nova.status) } : null);
+    } catch { /* OS excluída no outro aparelho: o Salvar avisa */ }
+  }
+  useEffect(() => {
+    const temNaoSalvo = () => naoSalvos().length > 0;
+    telaOS.temNaoSalvo = temNaoSalvo;
+    window.addEventListener('dados-sincronizados', conferirMudanca);
+    return () => {
+      window.removeEventListener('dados-sincronizados', conferirMudanca);
+      if (telaOS.temNaoSalvo === temNaoSalvo) telaOS.temNaoSalvo = null;
+    };
+  }, [id]);
+
+  // Toda gravação da OS passa por aqui: manda junto a versão aberta, para não gravar por cima de outro aparelho
+  async function gravar(extra = {}) {
+    try {
+      await api.put(`/ordens/${id}`, { ...os, itens, ...extra, _base: versaoAberta(baseRef.current) });
+    } catch (e) {
+      if (e.response?.status === 409) await conferirMudanca();
+      throw e;
+    }
   }
 
   function loadFotos() {
@@ -101,7 +168,6 @@ export default function OSDetalhe() {
     loadNotasFiscais();
     api.get('/auth/tecnicos').then(r => setTecnicos(r.data)).catch(e => console.error('Erro ao buscar técnicos:', e));
     api.get('/servicos?ativo=1').then(r => setServicos(r.data));
-    api.get('/produtos?ativo=1').then(r => setProdutos(r.data));
   }, [id]);
 
   async function uploadFotos(e) {
@@ -267,6 +333,11 @@ export default function OSDetalhe() {
     setItens(its => {
       const novo = its.map((item, idx) => idx === i ? { ...item, [field]: val } : item);
       const item = { ...novo[i] };
+      // Trocou Serviço ↔ Peça: o código do catálogo é de outra lista, então o item escolhido sai
+      if (field === 'tipo' && its[i].tipo !== val && its[i].item_id) {
+        novo[i] = { ...item, item_id: '', descricao: '', valor_unitario: 0, valor_total: 0, valor_custo: 0 };
+        return novo;
+      }
       if (field === 'quantidade' || field === 'valor_unitario') {
         item.valor_total = (parseFloat(item.quantidade)||0) * (parseFloat(item.valor_unitario)||0);
         novo[i] = item;
@@ -288,7 +359,7 @@ export default function OSDetalhe() {
   async function salvar() {
     setSalvando(true);
     try {
-      await api.put(`/ordens/${id}`, { ...os, itens });
+      await gravar();
       // Notifica todos os componentes (sino, dashboard, etc) que houve mudança de OS
       window.dispatchEvent(new Event('os-atualizada'));
       navigate('/');
@@ -300,7 +371,7 @@ export default function OSDetalhe() {
 
   // Muda o status pelo fluxo (botões de próximo passo) e continua na OS
   async function mudarStatus(novo, motivo, extra = {}) {
-    await api.put(`/ordens/${id}`, { ...os, itens, status: novo, motivo_status: motivo || undefined, ...extra });
+    await gravar({ status: novo, motivo_status: motivo || undefined, ...extra });
     window.dispatchEvent(new Event('os-atualizada'));
     load();
   }
@@ -318,7 +389,7 @@ export default function OSDetalhe() {
     // Grava o que foi enviado, para a OS ficar igual à mensagem do cliente
     if (!pode('ordens','editar')) return;
     try {
-      await api.put(`/ordens/${id}`, { ...os, itens, status: statusSalvo });
+      await gravar({ status: statusSalvo });
       window.dispatchEvent(new Event('os-atualizada'));
       load();
     } catch (err) { alert(err.response?.data?.erro || 'A mensagem abriu, mas a OS não foi salva. Clique em Salvar.'); }
@@ -339,6 +410,9 @@ export default function OSDetalhe() {
 
   if (!os) return <div className="flex justify-center py-20"><div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-700"/></div>;
   const fechada = FECHADOS.includes(statusSalvo);
+  // Estoque que esta OS pode usar: o que está na prateleira + o que ela mesma já tirou quando foi salva
+  const somaPeca = (lista, pid) => (lista || []).reduce((s, it) => s + (it.tipo === 'produto' && String(it.item_id) === String(pid) ? Number(it.quantidade) || 0 : 0), 0);
+  const estoqueParaOS = p => (Number(p.estoque) || 0) + (['cancelado', 'sem_reparo'].includes(statusSalvo) ? 0 : somaPeca(baseRef.current?.itens, p.id));
   // Na lista de status, escolher um status de fechamento abre a mesma confirmação dos botões
   const escolherStatusNaLista = e => {
     const v = e.target.value;
@@ -383,11 +457,28 @@ export default function OSDetalhe() {
         </div>
       </div>
 
+      {mudouFora && (
+        <div role="alert" className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 flex items-center justify-between gap-3 flex-wrap">
+          <p className="min-w-0">
+            <span className="font-semibold">Esta OS mudou em outro lugar: </span>{nomesDosCampos(mudouFora.campos)}.{' '}
+            {mudouFora.fechou
+              ? 'Ela foi fechada, então o que você escreveu aqui não pode ser salvo. Copie o que precisar antes de atualizar.'
+              : 'O que você escreveu aqui ainda não foi salvo.'}
+          </p>
+          <button type="button" onClick={recarregarMantendo} className="btn-primary py-1.5 text-xs">
+            {mudouFora.fechou ? 'Atualizar a OS' : 'Trazer as mudanças e manter o que escrevi'}
+          </button>
+        </div>
+      )}
+      {avisoJuntou && !mudouFora && (
+        <div role="status" className="rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-900">{avisoJuntou}</div>
+      )}
+
       <FluxoStatus os={os} statusSalvo={statusSalvo} podeEditar={pode('ordens','editar')} ehAdmin={isAdmin}
-        onMudar={mudarStatus} onReaberta={() => { window.dispatchEvent(new Event('os-atualizada')); load(); }} versao={os.updated_at}
+        onMudar={mudarStatus} onReaberta={() => { window.dispatchEvent(new Event('os-atualizada')); recarregarMantendo(); }} versao={os.updated_at}
         pedido={pedidoStatus} onPedidoVisto={() => setPedidoStatus(null)} />
 
-      <RetornoGarantia os={os} podeEditar={pode('ordens','editar')} fechada={fechada} onMudou={() => { window.dispatchEvent(new Event('os-atualizada')); load(); }} />
+      <RetornoGarantia os={os} podeEditar={pode('ordens','editar')} fechada={fechada} onMudou={() => { window.dispatchEvent(new Event('os-atualizada')); recarregarMantendo(); }} />
 
       {(statusSalvo === 'sem_reparo' || (statusSalvo === 'cancelado' && taxaDaOS(os) > 0)) && <AnaliseSemReparo os={os} podeEditar={pode('ordens','editar')} onMudou={load} />}
 
@@ -522,8 +613,8 @@ export default function OSDetalhe() {
               const produtoSelecionado = item.tipo === 'produto' && item.item_id
                 ? produtos.find(p => String(p.id) === String(item.item_id))
                 : null;
-              const estoqueDisponivel = produtoSelecionado?.estoque ?? null;
-              const estoqueInsuficiente = estoqueDisponivel !== null && estoqueDisponivel < parseFloat(item.quantidade || 0);
+              const estoqueDisponivel = produtoSelecionado ? estoqueParaOS(produtoSelecionado) : null;
+              const estoqueInsuficiente = !fechada && estoqueDisponivel !== null && estoqueDisponivel < somaPeca(itens, item.item_id);
 
               return (
                 <div key={i} className="border border-slate-100 rounded-lg p-3 space-y-2 bg-slate-50/50">
@@ -557,8 +648,8 @@ export default function OSDetalhe() {
                               <option key={s.id} value={s.id}>{s.nome} — {fmt.moeda(s.preco)}</option>
                             ))
                           : produtos.map(p => (
-                              <option key={p.id} value={p.id} disabled={p.estoque <= 0}>
-                                {p.nome} — {fmt.moeda(p.preco_venda)} (Estoque: {p.estoque} {p.unidade || 'un'})
+                              <option key={p.id} value={p.id} disabled={estoqueParaOS(p) <= 0}>
+                                {p.nome} — {fmt.moeda(p.preco_venda)} (Estoque: {estoqueParaOS(p)} {p.unidade || 'un'})
                               </option>
                             ))
                         }
@@ -606,7 +697,7 @@ export default function OSDetalhe() {
                   {/* Alerta de estoque insuficiente */}
                   {estoqueInsuficiente && (
                     <p className="text-xs text-red-600 bg-red-50 border border-red-200 rounded px-2 py-1">
-                      ⚠️ Estoque insuficiente! Disponível: {estoqueDisponivel} {produtoSelecionado.unidade || 'un'} — quantidade solicitada: {item.quantidade}
+                      ⚠️ Estoque insuficiente! Disponível: {estoqueDisponivel} {produtoSelecionado.unidade || 'un'} — quantidade nesta OS: {somaPeca(itens, item.item_id)}
                     </p>
                   )}
                 </div>
@@ -915,7 +1006,7 @@ export default function OSDetalhe() {
           <div className="card space-y-2">
             <div className="flex items-center justify-between border-b pb-2">
               <h2 className="font-semibold text-slate-700">Cliente</h2>
-              {pode('ordens','editar') && (
+              {pode('ordens','editar') && !fechada && (
                 <button
                   type="button"
                   onClick={abrirModalCliente}
@@ -934,7 +1025,7 @@ export default function OSDetalhe() {
             <Link to={`/clientes/${os.cliente_id}`} className="text-blue-600 text-xs hover:underline">Ver cliente →</Link>
           </div>
           <LinkAcompanhamento os={os} />
-          <div className="card space-y-3">
+          <fieldset disabled={fechada} className="card space-y-3 min-w-0">
             <h2 className="font-semibold text-slate-700 border-b pb-2">Equipamento</h2>
             <div className="grid grid-cols-2 gap-3">
               <Field label="Tipo"   value={os.equip_tipo||''}   onChange={setField('equip_tipo')}   placeholder="Ex: Notebook"/>
@@ -950,7 +1041,10 @@ export default function OSDetalhe() {
               <SelectField label="Carcaça" value={os.condicao_carcaca||'bom'}  onChange={setField('condicao_carcaca')}  options={CONDICOES}/>
               <SelectField label="Bateria" value={os.condicao_bateria||'bom'}  onChange={setField('condicao_bateria')}  options={CONDICOES}/>
             </div>
-          </div>
+            <Field label="Senha / PIN"  value={os.senha_aparelho||''}  onChange={setField('senha_aparelho')}  placeholder="Só a loja vê"/>
+            <SelectField label="Carregador" value={os.condicao_carregador||'nao_informado'} onChange={setField('condicao_carregador')} options={CARREGADOR}/>
+            <Field label="Obs. do aparelho" value={os.equip_obs||''}   onChange={setField('equip_obs')} rows={2}/>
+          </fieldset>
         </div>
       </div>
 

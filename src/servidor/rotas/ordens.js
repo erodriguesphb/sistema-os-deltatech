@@ -5,6 +5,7 @@ import { horasDeLoja } from '../../utils/horarioLoja.js';
 import { ESPERA, inicioEspera, periodosDeEspera, horasSemEspera } from '../../utils/esperaCliente.js';
 import { sqDesde } from '../espera.js';
 import { lerNumeroBR } from '../../utils/numeroBR.js';
+import { camposDiferentes, nomesDosCampos } from '../../utils/edicaoOS.js';
 import { Router, multer, path, fs, __dirname } from '../roteador.js';
 import { autenticar } from '../middleware.js';
 import { exigirPermissao, temPermissao } from '../middleware.js';
@@ -197,6 +198,7 @@ router.get('/:id', (req, res) => {
            e.tipo AS equip_tipo, e.marca AS equip_marca, e.modelo AS equip_modelo,
            e.numero_serie, e.imei, e.cor, e.acessorios,
            e.condicao_tela, e.condicao_carcaca, e.condicao_bateria,
+           e.senha_aparelho, e.condicao_carregador, e.observacoes AS equip_obs,
            u.nome AS tecnico_nome,
            uc.nome AS criado_por_nome
     FROM ordens_servico os
@@ -437,8 +439,10 @@ router.put('/:id', exigirPermissao('ordens','editar'), (req, res) => {
     data_pagamento_prometida, obs_pagamento_cliente, nf_pj,
     // Campos do equipamento (editáveis na OS)
     equip_tipo, equip_marca, equip_modelo, numero_serie, imei, cor, acessorios,
-    condicao_tela, condicao_carcaca, condicao_bateria
+    condicao_tela, condicao_carcaca, condicao_bateria,
+    senha_aparelho, condicao_carregador, equip_obs
   } = req.body;
+  tecnico_id = tecnico_id || null;   // "— selecione —" chega vazio, e o banco só aceita técnico que existe ou nenhum
 
   // O status escolhido vale sempre. A data de saída só fica nos status de saída
   // (finalizado, aguardando pagamento, entregue, sem reparo, cancelado); nos outros ela é apagada.
@@ -447,6 +451,24 @@ router.put('/:id', exigirPermissao('ordens','editar'), (req, res) => {
   // OS fechada (entregue, sem reparo, cancelada) só muda de status pelo botão Reabrir
   if (FECHADOS.includes(statusAnterior) && statusFinal !== statusAnterior) {
     return res.status(400).json({ erro: 'Esta OS está fechada. Use o botão "Reabrir OS" para alterar o status.' });
+  }
+
+  // A tela manda junto a versão que ela tinha aberto (_base). Se outro aparelho mudou a OS depois disso,
+  // não grava por cima: a tela avisa e deixa juntar as duas versões.
+  const aparelhoAtual = atual.equipamento_id
+    ? db.prepare(`SELECT tipo AS equip_tipo, marca AS equip_marca, modelo AS equip_modelo, numero_serie, imei, cor, senha_aparelho, acessorios,
+        condicao_tela, condicao_carcaca, condicao_bateria, condicao_carregador, observacoes AS equip_obs FROM equipamentos WHERE id = ?`).get(atual.equipamento_id)
+    : null;
+  if (req.body._base) {
+    const itensAtuais = db.prepare('SELECT * FROM itens_os WHERE ordem_id = ?').all(req.params.id);
+    const mudou = camposDiferentes(req.body._base, { ...atual, ...aparelhoAtual, itens: itensAtuais });
+    if (mudou.length) return res.status(409).json({ erro: `Não foi salvo: esta OS mudou depois que você abriu a tela (${nomesDosCampos(mudou)}). Use o aviso no topo da OS para trazer as mudanças sem perder o que escreveu.` });
+  }
+  if (aparelhoAtual?.equip_tipo && equip_tipo !== undefined && !String(equip_tipo || '').trim()) {
+    return res.status(400).json({ erro: 'O tipo do aparelho não pode ficar vazio (ex.: Notebook, Celular).' });
+  }
+  if (COM_SAIDA.includes(statusFinal) && statusFinal === statusAnterior && atual.data_saida && data_saida !== undefined && !data_saida) {
+    return res.status(400).json({ erro: 'A data de saída não pode ficar vazia: a garantia de 90 dias conta a partir dela. Corrija a data em vez de apagar.' });
   }
 
   // Análise Técnica que termina sem o reparo: é preciso dizer se a taxa foi recebida ou dispensada
@@ -529,14 +551,16 @@ router.put('/:id', exigirPermissao('ordens','editar'), (req, res) => {
   registrarPrazoPagamento(req.params.id, atual.data_pagamento_prometida, data_pagamento_prometida, atual.updated_at, req.usuario.id);
 
   // Atualiza equipamento se vinculado.
-  // Marca e modelo apagados na tela ficam vazios; só mantém o antigo se o campo nem veio no pedido.
-  // O tipo não pode ficar vazio, por isso vazio mantém o que estava.
+  // Marca, modelo, senha e observação apagados na tela ficam vazios; só mantém o antigo se o campo nem veio no pedido.
   if (equipamento_id) {
     db.prepare(`
       UPDATE equipamentos SET
         tipo=COALESCE(?,tipo),
         marca=CASE WHEN ? THEN ? ELSE marca END,
         modelo=CASE WHEN ? THEN ? ELSE modelo END,
+        senha_aparelho=CASE WHEN ? THEN ? ELSE senha_aparelho END,
+        observacoes=CASE WHEN ? THEN ? ELSE observacoes END,
+        condicao_carregador=COALESCE(?,condicao_carregador),
         numero_serie=?, imei=?, cor=?, acessorios=?,
         condicao_tela=COALESCE(?,condicao_tela),
         condicao_carcaca=COALESCE(?,condicao_carcaca),
@@ -546,6 +570,9 @@ router.put('/:id', exigirPermissao('ordens','editar'), (req, res) => {
       (equip_tipo||'').trim()||null,
       equip_marca !== undefined ? 1 : 0, (equip_marca||'').trim()||null,
       equip_modelo !== undefined ? 1 : 0, (equip_modelo||'').trim()||null,
+      senha_aparelho !== undefined ? 1 : 0, senha_aparelho||null,
+      equip_obs !== undefined ? 1 : 0, (equip_obs||'').trim()||null,
+      condicao_carregador||null,
       numero_serie||null, imei||null, cor||null, acessorios||null,
       condicao_tela||null, condicao_carcaca||null, condicao_bateria||null,
       equipamento_id

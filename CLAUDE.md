@@ -191,6 +191,14 @@ Fluxo do dono: conversa com o cliente, avisa da taxa, o cliente concorda e só e
 - **Textos curtos** (pedido do dono, 8.5): folha com o mínimo de informação. A taxa cabe em duas linhas e as condições do orçamento em uma. Orçamento ainda sem valor mostra "A definir", nunca R$ 0,00. No cupom térmico a taxa ocupa 4 linhas, e a "Via da loja" sai sem logo, contatos, QR Code e rodapé para economizar bobina.
 - **CDC:** aviso antes do serviço (arts. 6º, III, e 46), orçamento detalhado e validade de 10 dias (art. 40), nada sem autorização (art. 39, VI). Não mude os textos sem levar isso em conta.
 
+## Gravação da OS sem perder dados (Versão 9.0, 27/12/2026)
+
+- **Outro aparelho mudou a OS:** a tela manda junto a versão que tinha aberto (`_base`) e o `PUT /ordens/:id` recusa (409) se algo mudou depois. Sem texto pendente, a tela se atualiza sozinha; com texto pendente, aparece o aviso para juntar as duas versões. Lista de campos comparados em `src/utils/edicaoOS.js`: **todo campo novo editável na OS precisa entrar em `CAMPOS_OS`**.
+- Na tela da OS, grave sempre por `gravar()`. Depois de uma ação que grava à parte (reabrir, retorno em garantia), use `recarregarMantendo()`, e não `load()`, para não apagar o que ainda não foi salvo.
+- Campo apagado fica vazio de verdade. Se não pode ficar vazio (tipo do aparelho, data de saída), o sistema **avisa** em vez de voltar o valor antigo calado.
+- Senha, carregador e observação do aparelho aparecem na tela da OS, mas **nunca** nas impressões, na etiqueta nem na página do cliente.
+- Trocar Serviço ↔ Peça num item limpa o item escolhido (os códigos são de listas diferentes).
+
 ## Pendências
 
 - **OS-2026-0020**: "pago em" 01/10/2026 é **antes** da entrada, que foi em 08/10/2026. O dono corrige a data na própria OS.

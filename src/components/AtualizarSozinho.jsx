@@ -2,11 +2,13 @@
 // Só espera se a pessoa estiver no meio de um cadastro (digitando, janela aberta ou tela "Nova OS"),
 // para não perder o que estava sendo digitado. Nesse caso mostra o aviso e atualiza assim que puder.
 import { useEffect, useState } from 'react';
+import { telaOS } from '../utils/edicaoOS';
 
 let ultimaDigitacao = 0;
 const marcar = () => { ultimaDigitacao = Date.now(); };
 
 function estaEditando() {
+  if (telaOS.temNaoSalvo?.()) return true;   // OS aberta com texto não salvo: a própria tela da OS avisa
   const a = document.activeElement;
   if (a && (/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) || a.isContentEditable)) return true;
   if (Date.now() - ultimaDigitacao < 60 * 1000) return true;              // digitou no último minuto
@@ -41,11 +43,14 @@ export default function AtualizarSozinho({ onAtualizar }) {
     return () => clearInterval(t);
   }, [pendente, onAtualizar]);
 
-  if (!pendente) return null;
+  if (!pendente || telaOS.temNaoSalvo?.()) return null;
   return (
     <div className="fixed bottom-10 left-1/2 -translate-x-1/2 z-[9998] bg-slate-900 text-white text-sm rounded-xl shadow-xl px-4 py-3 flex items-center gap-3">
       <span>🔄 Chegaram dados novos. A tela atualiza quando você terminar o que está fazendo.</span>
-      <button className="bg-blue-600 hover:bg-blue-700 rounded-lg px-3 py-1 font-semibold" onClick={() => { setPendente(false); onAtualizar?.(); }}>Atualizar agora</button>
+      <button className="bg-blue-600 hover:bg-blue-700 rounded-lg px-3 py-1 font-semibold" onClick={() => {
+        if (telaOS.temNaoSalvo?.() && !confirm('O que você escreveu nesta OS ainda não foi salvo e será perdido. Atualizar mesmo assim?')) return;
+        setPendente(false); onAtualizar?.();
+      }}>Atualizar agora</button>
     </div>
   );
 }
