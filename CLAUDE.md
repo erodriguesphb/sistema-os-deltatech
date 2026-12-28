@@ -27,8 +27,8 @@ Sistema de ordens de serviço que roda **no navegador**, sem servidor:
 
 **Aviso de versão nova** (`src/components/AvisoVersaoNova.jsx`):
 - Cada build grava `versao.json` no site (`vite.config.js`, constante `__VERSAO__`).
-- Os aparelhos com o sistema aberto conferem esse arquivo a cada 1 minuto, ao voltar para a aba e quando a internet volta. Se a versão mudou, aparece o aviso "Nova versão do sistema disponível".
-- "Atualizar agora" grava o banco (`salvarAgora`), sincroniza com o GitHub e recarrega a página. "Depois" volta a avisar em 10 minutos.
+- Os aparelhos com o sistema aberto conferem esse arquivo a cada 20 segundos, ao trocar de tela, ao voltar para a aba e quando a internet volta (12.3; antes era 1 minuto). Clicar no selo "Versão X.Y" do menu procura na hora. Se a versão mudou, aparece o aviso "Nova versão do sistema disponível".
+- "Atualizar agora" grava o banco (`salvarAgora`), sincroniza com o GitHub e recarrega a página. "Depois" volta a avisar em 10 minutos, mas uma versão ainda mais nova avisa na hora.
 - No `npm run dev` o aviso fica desligado. Para testar, use `npx vite preview --port 4173`, rode `npm run build` de novo e volte para a aba.
 
 Para testar localmente:

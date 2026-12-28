@@ -1,6 +1,6 @@
 // Aviso "Nova versão do sistema": quando publicamos uma mudança no site, todo aparelho com o
-// sistema aberto descobre sozinho (confere a cada 1 minuto, ao voltar para a aba e ao voltar a
-// internet) e mostra este aviso. Ao tocar em "Atualizar agora", grava tudo no aparelho,
+// sistema aberto descobre sozinho (confere a cada 20 segundos, ao trocar de tela, ao voltar para a
+// aba e ao voltar a internet; e na hora, ao clicar no selo da versão) e mostra este aviso. Ao tocar em "Atualizar agora", grava tudo no aparelho,
 // manda as mudanças pendentes para o GitHub e só então recarrega — nada se perde.
 import { useEffect, useState } from 'react';
 import { salvarAgora } from '../servidor/banco';
@@ -19,8 +19,19 @@ async function versaoDoSite() {
   } catch { return null; }
 }
 
+// Procura agora (selo da versão no menu): 'nova' (o aviso aparece), 'atual' ou 'falhou'
+export async function procurarVersao() {
+  if (VERSAO_ATUAL === 'dev') return 'atual';
+  const v = await versaoDoSite();
+  if (!v) return 'falhou';
+  if (v === VERSAO_ATUAL) return 'atual';
+  window.dispatchEvent(new CustomEvent('versao-nova', { detail: v }));
+  return 'nova';
+}
+
 export default function AvisoVersaoNova() {
-  const [nova, setNova] = useState(false);
+  const [nova, setNova] = useState(null);   // versão que está no site, se for outra
+  const [adiada, setAdiada] = useState(null);   // versão em que tocou "Depois": outra mais nova avisa na hora
   const [adiadoAte, setAdiadoAte] = useState(0);
   const [atualizando, setAtualizando] = useState(false);
 
@@ -30,10 +41,13 @@ export default function AvisoVersaoNova() {
     const conferir = async () => {
       if (document.visibilityState !== 'visible') return;
       const v = await versaoDoSite();
-      if (vivo && v && v !== VERSAO_ATUAL) setNova(true);
+      if (vivo && v && v !== VERSAO_ATUAL) setNova(v);
     };
     conferir();
-    const t = setInterval(conferir, 60 * 1000);
+    const t = setInterval(conferir, 20 * 1000);
+    const pediu = e => { setAdiadoAte(0); setNova(e.detail); };
+    window.addEventListener('versao-nova', pediu);
+    window.addEventListener('hashchange', conferir);
     const aoVoltar = () => document.visibilityState === 'visible' && conferir();
     document.addEventListener('visibilitychange', aoVoltar);
     window.addEventListener('focus', conferir);
@@ -41,6 +55,8 @@ export default function AvisoVersaoNova() {
     return () => {
       vivo = false; clearInterval(t);
       document.removeEventListener('visibilitychange', aoVoltar);
+      window.removeEventListener('versao-nova', pediu);
+      window.removeEventListener('hashchange', conferir);
       window.removeEventListener('focus', conferir);
       window.removeEventListener('online', conferir);
     };
@@ -64,7 +80,7 @@ export default function AvisoVersaoNova() {
     location.reload();
   }
 
-  if (!nova || Date.now() < adiadoAte) return null;
+  if (!nova || (nova === adiada && Date.now() < adiadoAte)) return null;
   return (
     <div className="fixed inset-x-0 bottom-4 sm:bottom-6 z-[9999] flex justify-center px-3 pointer-events-none">
       <div role="alertdialog" aria-live="assertive"
@@ -81,7 +97,7 @@ export default function AvisoVersaoNova() {
               {atualizando ? 'Atualizando…' : 'Atualizar agora'}
             </button>
             {!atualizando && (
-              <button onClick={() => setAdiadoAte(Date.now() + ADIAR_MS)}
+              <button onClick={() => { setAdiada(nova); setAdiadoAte(Date.now() + ADIAR_MS); }}
                 className="text-slate-500 hover:text-slate-700 text-sm font-medium rounded-lg px-3 py-2 hover:bg-slate-100">
                 Depois
               </button>
