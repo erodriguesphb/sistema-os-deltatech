@@ -205,7 +205,7 @@ router.get('/dashboard', (req, res) => {
 
   const ultimas_os = db.prepare(`
     SELECT os.id, os.numero, os.status, os.data_entrada, os.data_saida, os.updated_at, os.valor_total,
-           os.data_previsao, os.data_pagamento_prometida,
+           os.data_previsao, os.data_pagamento_prometida, ${sqAnalise} AS valor_analise,
            (SELECT COALESCE(${sqDesde}, h.inicio) FROM os_status_historico h WHERE h.ordem_id = os.id ORDER BY h.inicio DESC, h.id DESC LIMIT 1) AS status_desde,
            c.nome AS cliente_nome, c.foto AS cliente_foto, c.telefone AS cliente_telefone, os.problema_descrito,
            e.tipo AS equip_tipo, e.marca AS equip_marca, e.modelo AS equip_modelo
@@ -697,27 +697,29 @@ router.get('/a-receber', apenasAdmin, (req, res) => {
 });
 
 // ─── GET /api/relatorios/por-dia?inicio=&fim= ────────────────────────────────
+// Entradas contam pela data de entrada; dinheiro e "pagas", pela data do pagamento (igual ao Resumo).
+// Junta as duas contagens pela chave (dia, técnico ou cliente).
+const ENTRADAS = `SUM(CASE WHEN NOT ${RETORNO} THEN 1 ELSE 0 END) AS total_os,
+      SUM(CASE WHEN ${FINALIZADA} AND NOT ${RETORNO} THEN 1 ELSE 0 END) AS finalizadas`;
+const DINHEIRO = `SUM(CASE WHEN ${RECEBEU} AND ${sqRecebido} > 0 THEN 1 ELSE 0 END) AS pagas,
+      COALESCE(SUM(${sqRecebido}), 0) AS faturamento,
+      COALESCE(SUM(CASE WHEN ${PAGA} THEN os.custo_mao_obra ELSE 0 END), 0) AS custo_mo,
+      COALESCE(SUM(CASE WHEN ${PAGA} THEN ${sqCustoItens} ELSE 0 END), 0) AS custo_itens`;
+function entradasEDinheiro(chaveEntrada, chaveDinheiro, inicio, fim) {
+  const mapa = new Map();
+  const por = k => { if (!mapa.has(k)) mapa.set(k, { chave: k, total_os: 0, finalizadas: 0, pagas: 0, faturamento: 0, custo_mo: 0, custo_itens: 0 }); return mapa.get(k); };
+  db.prepare(`SELECT ${chaveEntrada} AS chave, ${ENTRADAS}, MAX(os.data_entrada) AS ultima_os FROM ordens_servico os
+    WHERE date(os.data_entrada, 'localtime') BETWEEN ? AND ? GROUP BY 1`).all(inicio, fim).forEach(l => Object.assign(por(l.chave), l));
+  db.prepare(`SELECT ${chaveDinheiro} AS chave, ${DINHEIRO} FROM ordens_servico os
+    WHERE ${RECEBEU} AND ${noPeriodo} GROUP BY 1`).all(inicio, fim).forEach(l => Object.assign(por(l.chave), l));
+  return [...mapa.values()].filter(l => l.total_os || l.pagas || l.faturamento || l.custo_mo || l.custo_itens);
+}
+
 router.get('/por-dia', exigirPermissao('relatorios','visualizar'), (req, res) => {
   const { inicio, fim } = req.query;
   if (!inicio || !fim) return res.status(400).json({ erro: 'Informe inicio e fim.' });
-
-  const dias = db.prepare(`
-    SELECT
-      date(${sqDataRef}) as dia,
-      SUM(CASE WHEN NOT ${RETORNO} THEN 1 ELSE 0 END) as total_os,
-      SUM(CASE WHEN os.status IN ('entregue','sem_reparo') AND NOT ${RETORNO} THEN 1 ELSE 0 END) as finalizadas,
-      COALESCE(SUM(${sqRecebido}), 0) as faturamento,
-      COALESCE(SUM(CASE WHEN os.status = 'entregue' THEN os.custo_mao_obra ELSE 0 END), 0) as custo_mo,
-      COALESCE(SUM(CASE WHEN os.status = 'entregue' THEN COALESCE(ci.custo_itens,0) ELSE 0 END), 0) as custo_itens
-    FROM ordens_servico os
-    LEFT JOIN (
-      SELECT ordem_id, SUM(valor_custo * quantidade) as custo_itens FROM itens_os GROUP BY ordem_id
-    ) ci ON ci.ordem_id = os.id
-    WHERE ${noPeriodo}
-    GROUP BY dia
-    ORDER BY dia DESC
-  `).all(inicio, fim);
-
+  const dias = entradasEDinheiro("date(os.data_entrada, 'localtime')", `date(${sqDataRef})`, inicio, fim)
+    .map(({ chave, ...l }) => ({ dia: chave, ...l })).sort((a, b) => (a.dia < b.dia ? 1 : -1));
   res.json(ehAdmin(req) ? dias : semCampos(dias, ['faturamento','custo_mo','custo_itens']));
 });
 
@@ -770,54 +772,23 @@ router.get('/pecas-usadas', exigirPermissao('relatorios','visualizar'), (req, re
 
 // ─── GET /api/relatorios/tecnicos?inicio=&fim= ───────────────────────────────
 router.get('/tecnicos', exigirPermissao('relatorios','visualizar'), (req, res) => {
-  const { inicio, fim } = req.query;
-
-  let where = '';
-  const params = [];
-  if (inicio && fim) {
-    where = `WHERE ${noPeriodo}`;
-    params.push(inicio, fim);
-  }
-
-  const rows = db.prepare(`
-    SELECT
-      u.id, u.nome AS tecnico,
-      SUM(CASE WHEN os.id IS NOT NULL AND NOT ${RETORNO} THEN 1 ELSE 0 END) AS total_os,
-      SUM(CASE WHEN os.status IN ('entregue','sem_reparo') AND NOT ${RETORNO} THEN 1 ELSE 0 END) AS finalizadas,
-      COALESCE(SUM(${sqRecebido}),0) AS faturamento,
-      COALESCE(SUM(CASE WHEN os.status = 'entregue' THEN COALESCE(ci.custo_itens,0) + os.custo_mao_obra ELSE 0 END),0) AS custo_total
-    FROM usuarios u
-    LEFT JOIN ordens_servico os ON os.tecnico_id = u.id
-    LEFT JOIN (
-      SELECT ordem_id, SUM(valor_custo * quantidade) as custo_itens FROM itens_os GROUP BY ordem_id
-    ) ci ON ci.ordem_id = os.id
-    ${where}
-    GROUP BY u.id ORDER BY faturamento DESC
-  `).all(...params);
-
-  res.json(ehAdmin(req) ? rows : semCampos(rows, ['faturamento','custo_total']));
+  const { inicio = '0000-01-01', fim = '9999-12-31' } = req.query;
+  const nomes = Object.fromEntries(db.prepare('SELECT id, nome FROM usuarios').all().map(u => [u.id, u.nome]));
+  const rows = entradasEDinheiro('os.tecnico_id', 'os.tecnico_id', inicio, fim)
+    .map(({ chave, ...l }) => ({ id: chave, tecnico: nomes[chave] || 'Sem técnico', ...l, custo_total: l.custo_mo + l.custo_itens }))
+    .sort((a, b) => b.faturamento - a.faturamento);
+  res.json(ehAdmin(req) ? rows : semCampos(rows, ['faturamento','custo_total','custo_mo','custo_itens']));
 });
 
 // ─── GET /api/relatorios/top-clientes?inicio=&fim= ───────────────────────────
 router.get('/top-clientes', exigirPermissao('relatorios','visualizar'), (req, res) => {
   const { inicio, fim } = req.query;
   if (!inicio || !fim) return res.status(400).json({ erro: 'Informe inicio e fim.' });
-
-  const rows = db.prepare(`
-    SELECT
-      c.id, c.nome, c.telefone,
-      SUM(CASE WHEN NOT ${RETORNO} THEN 1 ELSE 0 END) as total_os,
-      SUM(CASE WHEN os.status IN ('entregue','sem_reparo') AND NOT ${RETORNO} THEN 1 ELSE 0 END) as finalizadas,
-      COALESCE(SUM(${sqRecebido}), 0) as total_gasto,
-      MAX(os.data_entrada) as ultima_os
-    FROM ordens_servico os
-    JOIN clientes c ON c.id = os.cliente_id
-    WHERE ${noPeriodo}
-    GROUP BY os.cliente_id
-    ORDER BY total_gasto DESC
-    LIMIT 20
-  `).all(inicio, fim);
-
+  const ultima = db.prepare('SELECT MAX(data_entrada) AS d FROM ordens_servico WHERE cliente_id = ?');
+  const cli = db.prepare('SELECT id, nome, telefone FROM clientes WHERE id = ?');
+  const rows = entradasEDinheiro('os.cliente_id', 'os.cliente_id', inicio, fim)
+    .sort((a, b) => b.faturamento - a.faturamento || b.total_os - a.total_os).slice(0, 20)
+    .map(l => ({ ...cli.get(l.chave), total_os: l.total_os, finalizadas: l.finalizadas, pagas: l.pagas, total_gasto: l.faturamento, ultima_os: l.ultima_os || ultima.get(l.chave)?.d }));
   res.json(ehAdmin(req) ? rows : semCampos(rows, ['total_gasto']));
 });
 

@@ -131,6 +131,7 @@ export default function FluxoStatus({ os, statusSalvo, podeEditar, ehAdmin, onMu
               </button>
             )}
           </div>
+          {erro && !destino && !reabrindo && <p className="text-sm text-red-600 mt-2" role="alert">{erro}</p>}
         </div>
       )}
 

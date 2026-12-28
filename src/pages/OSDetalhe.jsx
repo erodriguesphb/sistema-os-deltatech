@@ -15,6 +15,7 @@ import { CONDICOES_PECA } from '../utils/textosLei';
 import CorrigirItem from '../components/CorrigirItem';
 import AnaliseTecnicaOS from '../components/AnaliseTecnica';
 import { ehOrcamento, taxaDaOS, textosTaxa, textoOrcamentoWhatsApp } from '../utils/taxaBancada';
+import { normalizarTelefone, digitosDaBusca, soDigitos } from '../utils/telefone';
 import { linkDaOS } from '../servidor/linkStatus';
 import AnaliseSemReparo from '../components/AnaliseSemReparo';
 import LembreteCupomModal from '../components/LembreteCupomModal';
@@ -107,9 +108,11 @@ export default function OSDetalhe() {
     setItens(nova.itens || []);
     setMudouFora(null);
   }
+  const [erroCarga, setErroCarga] = useState('');
   function load() {
-    api.get(`/ordens/${id}`).then(r => { mostrar(r.data); setAvisoJuntou(''); });
-    api.get('/produtos?ativo=1').then(r => setProdutos(r.data));   // o estoque muda junto com a OS
+    setErroCarga('');
+    api.get(`/ordens/${id}`).then(r => { mostrar(r.data); setAvisoJuntou(''); }).catch(e => setErroCarga(e.response?.data?.erro || 'Não foi possível abrir esta OS.'));
+    api.get('/produtos').then(r => setProdutos(r.data));   // o estoque muda junto com a OS
   }
   const naoSalvos = () => (baseRef.current && telaRef.current ? camposDiferentes(versaoAberta(baseRef.current), telaRef.current) : []);
 
@@ -174,7 +177,7 @@ export default function OSDetalhe() {
     loadFotos();
     loadNotasFiscais();
     api.get('/auth/tecnicos').then(r => setTecnicos(r.data)).catch(e => console.error('Erro ao buscar técnicos:', e));
-    api.get('/servicos?ativo=1').then(r => setServicos(r.data));
+    api.get('/servicos').then(r => setServicos(r.data));
   }, [id]);
 
   async function uploadFotos(e) {
@@ -188,8 +191,8 @@ export default function OSDetalhe() {
         headers: { 'Content-Type': 'multipart/form-data' }
       });
       loadFotos();
-    } catch {
-      alert('Erro ao enviar foto.');
+    } catch (err) {
+      alert(err.response?.data?.erro || err.message || 'Erro ao enviar foto.');
     } finally {
       setEnviandoFoto(false);
       e.target.value = '';
@@ -198,7 +201,8 @@ export default function OSDetalhe() {
 
   async function deletarFoto(fotoId) {
     if (!confirm('Excluir esta foto?')) return;
-    await api.delete(`/ordens/${id}/fotos/${fotoId}`);
+    try { await api.delete(`/ordens/${id}/fotos/${fotoId}`); }
+    catch (err) { alert(err.response?.data?.erro || 'Não foi possível excluir a foto.'); return; }
     setFotos(fs => {
       const novas = fs.filter(f => f.id !== fotoId);
       // Ajusta índice do carrossel se necessário
@@ -390,8 +394,7 @@ export default function OSDetalhe() {
   }, [os?.created_at, os?.status, os?.data_saida]);
   async function enviarOrcamento() {
     if (!(parseFloat(os.valor_total) > 0)) { alert('Preencha as peças, os serviços ou a mão de obra antes de enviar o orçamento.'); return; }
-    let tel = String(os.cliente_telefone || '').replace(/\D/g, '');
-    if (tel && tel.length <= 11) tel = '55' + tel;
+    const tel = normalizarTelefone(os.cliente_telefone);
     window.open(`https://wa.me/${tel}?text=${encodeURIComponent(textoOrcamentoWhatsApp(os, itens, empresa, linkCliente))}`, '_blank', 'noopener,noreferrer');
     // Grava o que foi enviado, para a OS ficar igual à mensagem do cliente
     if (!pode('ordens','editar')) return;
@@ -410,12 +413,13 @@ export default function OSDetalhe() {
     navigate('/ordens');
   }
 
-  const qCliente = normalizar(buscaCliente);
+  const qCliente = normalizar(buscaCliente), numCliente = digitosDaBusca(buscaCliente);
   const clientesFiltrados = clientes.filter(c => !qCliente ||
     normalizar(c.nome).includes(qCliente) ||
-    c.telefone?.includes(buscaCliente) ||
-    c.cpf_cnpj?.includes(buscaCliente));
+    c.telefone?.includes(buscaCliente) || c.cpf_cnpj?.includes(buscaCliente) ||
+    (numCliente && (soDigitos(c.telefone).includes(numCliente) || soDigitos(c.cpf_cnpj).includes(numCliente))));
 
+  if (!os && erroCarga) return <div className="card text-center py-12 space-y-3"><p className="text-slate-600">{erroCarga}</p><Link to="/ordens" className="btn-secondary inline-flex"><ArrowLeft size={16}/> Voltar</Link></div>;
   if (!os) return <div className="flex justify-center py-20"><div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-700"/></div>;
   const fechada = FECHADOS.includes(statusSalvo);
   // Estoque que esta OS pode usar: o que está na prateleira + o que ela mesma já tirou quando foi salva
@@ -658,10 +662,10 @@ export default function OSDetalhe() {
                       >
                         <option value="">— selecione do catálogo —</option>
                         {item.tipo === 'servico'
-                          ? servicos.map(s => (
+                          ? servicos.filter(s => s.ativo || String(s.id) === String(item.item_id)).map(s => (
                               <option key={s.id} value={s.id}>{s.nome} — {fmt.moeda(s.preco)}</option>
                             ))
-                          : produtos.map(p => (
+                          : produtos.filter(p => p.ativo || String(p.id) === String(item.item_id)).map(p => (
                               <option key={p.id} value={p.id} disabled={estoqueParaOS(p) <= 0}>
                                 {p.nome} — {fmt.moeda(p.preco_venda)} (Estoque: {estoqueParaOS(p)} {p.unidade || 'un'})
                               </option>

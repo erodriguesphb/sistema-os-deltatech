@@ -69,8 +69,11 @@ export const temRelatorioMensal = ano => ano <= 2026;
 
 // Declaração anual (DASN-SIMEI) do ano que terminou: vence em 31 de maio (Resolução CGSN 140/2018, art. 109).
 export function declaracaoPendente(abertura, entregues = {}, hoje = new Date()) {
-  const ano = hoje.getFullYear() - 1;
-  if (Number(String(abertura || '').slice(0, 4)) > ano || entregues[ano]) return null;
+  const ultimo = hoje.getFullYear() - 1;
+  // A mais antiga que ainda não foi entregue: uma atrasada não some quando o ano vira
+  let ano = Number(String(abertura || '').slice(0, 4)) || ultimo;
+  while (ano <= ultimo && entregues[ano]) ano++;
+  if (ano > ultimo) return null;
   const dias = Math.round((Date.UTC(ano + 1, 4, 31) - Date.UTC(hoje.getFullYear(), hoje.getMonth(), hoje.getDate())) / 86400000);
   return { ano, dias, atrasada: dias < 0 };
 }
@@ -92,3 +95,11 @@ export function cnpjValido(doc) {
   return digito(12) === Number(c[12]) && digito(13) === Number(c[13]);
 }
 export const formatarCNPJ = doc => limparDoc(doc).replace(/^(.{2})(.{3})(.{3})(.{4})(.{2})$/, '$1.$2.$3/$4-$5');
+
+// CPF: confere os dois dígitos finais
+export function cpfValido(v) {
+  const n = String(v || '').replace(/\D/g, '');
+  if (n.length !== 11 || /^(\d)\1+$/.test(n)) return false;
+  const dig = t => { const r = (n.slice(0, t).split('').reduce((s, d, i) => s + d * (t + 1 - i), 0) * 10) % 11; return r === 10 ? 0 : r; };
+  return dig(9) === Number(n[9]) && dig(10) === Number(n[10]);
+}

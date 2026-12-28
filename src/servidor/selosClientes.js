@@ -51,7 +51,10 @@ function situacoesDasOS(clienteId) {
            COALESCE((SELECT a.valor FROM os_analise_cobrada a WHERE a.ordem_id = o.id), 0) AS analise,
            ${sqPagoGuardado('o')} AS pago_guardado
       FROM ordens_servico o
-     WHERE COALESCE(o.data_pagamento_prometida, '') <> '' AND o.status <> 'cancelado' ${filtro}
+     WHERE o.status <> 'cancelado' AND (COALESCE(o.data_pagamento_prometida, '') <> ''
+        -- Data apagada depois: a promessa feita continua valendo
+        OR (EXISTS (SELECT 1 FROM os_prazos_pagamento p WHERE p.ordem_id = o.id)
+            AND EXISTS (SELECT 1 FROM os_status_historico h WHERE h.ordem_id = o.id AND h.status = 'aguardando_pagamento'))) ${filtro}
   `).all(...(clienteId ? [clienteId] : []));
   if (!ordens.length) return [];
 
@@ -68,7 +71,7 @@ function situacoesDasOS(clienteId) {
 
   const hoje = hojeLocal();
   return ordens.map(o => {
-    const prometida = dia(o.data_pagamento_prometida);
+    const prometida = dia(o.data_pagamento_prometida) || prazos[o.id].at(-1).data;
     // Pago = saiu de "aguardando pagamento" para Entregue (ou Sem reparo com análise cobrada).
     // Voltar para "em andamento"/"finalizado" (retrabalho) ou Sem reparo sem cobrança NÃO é pagamento.
     const h = hist[o.id] || [];
@@ -156,8 +159,8 @@ function decidir(eventos, situacoes = []) {
     }
   }
   // Enquanto houver dívida com 5+ dias de atraso em aberto, continua "mau" (a não ser que o Administrador mude depois)
-  const aberta = situacoes.find(x => x.resultado === 'atrasado');
-  const forcar = aberta && !(manual && manual.data >= aberta.quando);
+  const aberta = situacoes.find(x => x.resultado === 'atrasado' && !(manual && manual.data >= x.quando));
+  const forcar = !!aberta;
   if (forcar) {
     if (selo !== 'mau') motivo = `${aberta.numero}: ${aberta.diasAtraso} dias de atraso, ainda sem pagar`;
     selo = 'mau'; seguidos = 0;

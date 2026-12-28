@@ -11,6 +11,7 @@
  */
 
 import { useEffect, useState } from 'react';
+import { normalizarTelefone } from '../utils/telefone';
 import { svgQR } from '../utils/qrcode';
 import { linkDaOS } from '../servidor/linkStatus';
 import CodigoBarras, { svgCodigoBarras } from './CodigoBarras';
@@ -77,18 +78,6 @@ const WhatsAppIcon = ({ size = 18 }) => (
 );
 
 // ---------------------------------------------------------------------------
-// Limpa telefone e normaliza para formato wa.me (com código do Brasil)
-// ---------------------------------------------------------------------------
-function limparTelefoneWhatsApp(tel) {
-  if (!tel) return '';
-  let digits = String(tel).replace(/\D/g, '');
-  // Se tiver 10 ou 11 dígitos (DDD + número) e não começar com 55, adiciona
-  if ((digits.length === 10 || digits.length === 11) && !digits.startsWith('55')) {
-    digits = '55' + digits;
-  }
-  return digits;
-}
-
 // ---------------------------------------------------------------------------
 // Monta texto do cupom formatado para WhatsApp (*negrito*, _itálico_)
 // ---------------------------------------------------------------------------
@@ -494,7 +483,7 @@ ${os.via_loja ? '' : `<div class="center" style="margin-top:1mm">Obrigado pela p
   //   • Sem telefone            → abre o WhatsApp para o usuário escolher o contato
   function compartilharWhatsApp() {
     const texto      = montarTextoWhatsApp(os, itens, empresa);
-    const telefone   = limparTelefoneWhatsApp(os.cliente_telefone);
+    const telefone   = normalizarTelefone(os.cliente_telefone);
     const textoEncoded = encodeURIComponent(texto);
     const url = telefone
       ? `https://wa.me/${telefone}?text=${textoEncoded}`
@@ -502,7 +491,7 @@ ${os.via_loja ? '' : `<div class="center" style="margin-top:1mm">Obrigado pela p
     window.open(url, '_blank', 'noopener,noreferrer');
   }
 
-  const telefoneLimpo = limparTelefoneWhatsApp(os.cliente_telefone);
+  const telefoneLimpo = normalizarTelefone(os.cliente_telefone);
 
   // ── Render ─────────────────────────────────────────────────────────────────
   return (

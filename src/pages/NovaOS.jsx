@@ -455,6 +455,12 @@ export default function NovaOS() {
               <SelectField label="Selecione o equipamento" value={form.equipamento_id} onChange={upd('equipamento_id')}
                 options={[{value:'',label:'— selecione —'}, ...equipamentos.map(e => ({value:e.id, label:e.label}))]}/>
             )}
+            {!novoEquip && form.equipamento_id && (
+              <div className="grid sm:grid-cols-2 gap-4">
+                <Field label="Acessórios que vieram agora" value={form.equip_acessorios} onChange={upd('equip_acessorios')}/>
+                <Field label="Senha do aparelho" value={form.equip_senha} onChange={upd('equip_senha')}/>
+              </div>
+            )}
             {novoEquip && (
               <div className="grid sm:grid-cols-2 gap-4">
                 <div>

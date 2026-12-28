@@ -22,6 +22,7 @@ const norm = v => v == null ? null : String(v).normalize('NFD').replace(/[̀-ͯ]
 
 function prepararConexao() {
   banco.create_function('norm', norm);
+  banco.create_function('digitos', v => String(v ?? '').replace(/\D/g, ''));
   // Tempo no horário da loja (sem domingo, feriado e noite), com data e hora locais
   banco.create_function('dias_reparo', sqlDiasReparo);                  // sem a espera do cliente
   banco.create_function('dias_loja_sem_espera', sqlDiasLojaSemEspera);
@@ -191,6 +192,13 @@ export async function salvarAgora() {
     salvarTimer = setTimeout(() => salvarAgora().catch(() => {}), 10000);   // tenta de novo sozinho
     throw e;
   }
+}
+// Cópia do banco inteiro (arquivo SQLite) para guardar fora do navegador
+export async function copiaDoBanco() {
+  await salvarAgora();
+  const bytes = banco.export();
+  prepararConexao();
+  return bytes;
 }
 // Aviso de "não consegui guardar neste aparelho" (AvisoGravacao.jsx)
 export let falhaAoGravar = null;

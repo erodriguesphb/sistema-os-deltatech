@@ -85,7 +85,7 @@ router.get('/relatorio', apenasAdmin, (req, res) => {
   const linhas = db.prepare(`
     SELECT c.id, c.codigo, c.descricao, c.origem, c.tipo, c.valor, c.aplica_sobre, c.desconto_maximo, c.valor_minimo,
            COUNT(u.id) AS usos,
-           COALESCE(SUM(u.valor_desconto), 0) AS total_desconto,
+           COALESCE(SUM(CASE WHEN os.status = 'entregue' THEN u.valor_desconto ELSE 0 END), 0) AS total_desconto,
            COALESCE(SUM(CASE WHEN os.status = 'entregue' THEN os.valor_total ELSE 0 END), 0) AS faturamento,
            SUM(CASE WHEN os.status = 'entregue' THEN 1 ELSE 0 END) AS concluidas,
            COUNT(DISTINCT u.cliente_id) AS clientes
@@ -252,7 +252,7 @@ router.post('/', criar, (req, res) => {
 router.post('/lote', criar, (req, res) => {
   const qtd = parseInt(req.body?.quantidade, 10);
   if (!(qtd >= 1 && qtd <= 500)) return res.status(400).json({ erro: 'Quantidade deve ser entre 1 e 500.' });
-  const { campos, erro } = C.lerCampos({ ...req.body, limite_total: req.body.limite_total || 1 }, { exigirCodigo: false });
+  const { campos, erro } = C.lerCampos({ ...req.body, limite_total: req.body.limite_total ?? 1 }, { exigirCodigo: false });
   if (erro) return res.status(400).json({ erro });
   const lote = String(req.body.lote || '').trim().slice(0, 60) || `Lote ${C.dataBR(C.hojeISO())}`;
   const criados = [];

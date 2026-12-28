@@ -139,7 +139,7 @@ export default function OSCartao({ os, equipamento, iconesTipos }) {
       {/* Prazo + valor */}
       <div className="flex items-center justify-between gap-2 min-w-0">
         <span className={`text-[11px] font-semibold px-2 py-0.5 rounded-full truncate ${AVISO[aviso.cor]}`}>{aviso.texto}</span>
-        <span className="text-sm font-semibold text-slate-700 flex-shrink-0">{os.valor_total > 0 ? fmt.moeda(os.valor_total) : ['cancelado', 'sem_reparo'].includes(os.status) ? '—' : 'a orçar'}</span>
+        <span className="text-sm font-semibold text-slate-700 flex-shrink-0">{['cancelado', 'sem_reparo'].includes(os.status) ? (os.valor_analise > 0 ? fmt.moeda(os.valor_analise) : '—') : os.valor_total > 0 ? fmt.moeda(os.valor_total) : 'a orçar'}</span>
       </div>
     </Link>
   );

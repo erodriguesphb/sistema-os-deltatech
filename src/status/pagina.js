@@ -1,6 +1,7 @@
 // Página pública de acompanhamento da OS.
 // O código vem depois do # no link (o navegador NÃO envia essa parte para nenhum servidor).
 import { textosTaxa } from '../utils/taxaBancada';
+import { normalizarTelefone } from '../utils/telefone';
 import './pagina.css';
 import { nomeArquivo, destrancar, normalizarCodigo, REPO_STATUS } from './cripto';
 
@@ -55,9 +56,8 @@ const fmtQuando = iso => {
   return `${d.toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' }).replace('.', '')} às ${d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`;
 };
 const linkZap = (tel, msg) => {
-  let n = String(tel || '').replace(/\D/g, '');
+  const n = normalizarTelefone(tel);
   if (!n) return null;
-  if (n.length <= 11) n = '55' + n;
   return `https://wa.me/${n}?text=${encodeURIComponent(msg)}`;
 };
 

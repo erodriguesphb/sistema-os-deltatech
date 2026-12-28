@@ -20,7 +20,7 @@ export function planejar(nota, ordemId, todas) {
   const empresa = lerEmpresa();
   if (!vazio(empresa.cnpj) && digitos(empresa.cnpj) !== digitos(p.cpf_cnpj)) return { erro: 'Esta nota foi emitida por outro CNPJ, e não pelo da loja (Dados da Empresa).' };
 
-  const os = db.prepare('SELECT id, numero, cliente_id, equipamento_id, valor_total FROM ordens_servico WHERE id = ?').get(ordemId);
+  const os = db.prepare('SELECT id, numero, cliente_id, equipamento_id, status, valor_total, (SELECT a.valor FROM os_analise_cobrada a WHERE a.ordem_id = ordens_servico.id) AS analise FROM ordens_servico WHERE id = ?').get(ordemId);
   if (!os) return { erro: 'Escolha a OS desta nota.' };
   const atual = db.prepare('SELECT * FROM clientes WHERE id = ?').get(os.cliente_id) || null;
   const outras = atual ? db.prepare('SELECT COUNT(*) AS n FROM ordens_servico WHERE cliente_id = ? AND id <> ?').get(atual.id, os.id).n : 0;
@@ -53,7 +53,7 @@ export function planejar(nota, ordemId, todas) {
   const repetida = db.prepare(`SELECT os.numero FROM os_nota_empresa n JOIN ordens_servico os ON os.id = n.ordem_id
     WHERE n.ordem_id <> ? AND n.numero = ? AND n.emitida_em = ?`).get(os.id, nota.numero, nota.emitida_em);
   const avisos = [
-    Math.abs((Number(nota.valor) || 0) - (Number(os.valor_total) || 0)) > 0.009 && 'O valor da nota é diferente do valor da OS.',
+    Math.abs((Number(nota.valor) || 0) - (Number(['sem_reparo', 'cancelado'].includes(os.status) ? os.analise : os.valor_total) || 0)) > 0.009 && 'O valor da nota é diferente do valor da OS.',
     repetida && `Esta nota já está na ${repetida.numero}.`,
   ].filter(Boolean);
   return { modo, os, outras: mesmo ? 0 : outras, cliente_atual: atual?.nome || '', cliente_final: transformar || !alvo ? t.nome : alvo.nome, alvo_id: alvo?.id || null, troca: !mesmo, levarTodas, mudancas, empresa: daLoja, avisos };

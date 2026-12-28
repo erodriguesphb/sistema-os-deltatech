@@ -77,11 +77,12 @@ export function PainelLembretesContas({ aberto, onFechar, onAtualizado }) {
                   </select>
                 </div>
                 <div>
-                  <label className="label">Valor (opcional)</label>
-                  <input type="number" step="any" min="0" className="input-field" value={c.valor || ''} disabled={!c.ativo}
+                  <label className="label">Valor por mês</label>
+                  <input type="number" step="any" min="0" className="input-field" value={c.valor || ''}
                     onChange={e => upd(c.chave, 'valor', e.target.value)} placeholder="0,00"/>
                 </div>
               </div>
+              <p className="text-xs text-slate-500">O valor é descontado nos Relatórios mesmo com o lembrete desativado.</p>
               {c.ativo && c.proxima && (
                 <p className="text-xs text-slate-500">
                   Próximo vencimento: <strong>{dataBR(c.proxima.vencimento)}</strong> ({textoPrazo(c.proxima.dias)})

@@ -4,7 +4,11 @@
 export function baixarCSV(nomeArquivo, colunas, linhas) {
   const esc = v => {
     if (v == null) return '';
-    const s = typeof v === 'number' ? String(Math.round(v * 100) / 100).replace('.', ',') : String(v);
+    let s = typeof v === 'number' ? String(Math.round(v * 100) / 100).replace('.', ',') : String(v);
+    if (typeof v !== 'number') {
+      if (/^\d{12,}$/.test(s) || /^0\d+$/.test(s)) s = `="${s}"`;   // IMEI, CNPJ: sem isso o Excel arredonda ou corta o zero
+      else if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;                 // texto digitado nunca vira fórmula
+    }
     return /[;"\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
   const csv = [

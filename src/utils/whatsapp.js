@@ -2,6 +2,7 @@
 // Cada função recebe a OS, o template e os dados da empresa, monta a mensagem
 // e devolve o link ou abre direto.
 
+import { normalizarTelefone } from './telefone';
 import api from './api';
 
 // Cache simples (por sessão) para evitar requisitar templates múltiplas vezes
@@ -25,18 +26,7 @@ export function invalidarCacheTemplates() {
 // Mensagens editadas em outro aparelho chegam pela sincronização: limpa o cache para usar o texto novo
 if (typeof window !== 'undefined') window.addEventListener('dados-sincronizados', invalidarCacheTemplates);
 
-// Formata número brasileiro para o padrão wa.me: somente dígitos com DDI 55
-export function normalizarTelefone(telefone) {
-  if (!telefone) return '';
-  const so_digitos = String(telefone).replace(/\D/g, '');
-  if (!so_digitos) return '';
-  // Se já tem DDI 55 e tamanho compatível
-  if (so_digitos.startsWith('55') && (so_digitos.length === 12 || so_digitos.length === 13)) {
-    return so_digitos;
-  }
-  // Caso contrário, prefixa 55
-  return '55' + so_digitos;
-}
+export { normalizarTelefone };
 
 // Formata data ISO YYYY-MM-DD para DD/MM/YYYY
 export function dataBR(iso) {

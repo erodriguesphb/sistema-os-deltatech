@@ -243,6 +243,19 @@ Fluxo do dono: conversa com o cliente, avisa da taxa, o cliente concorda e só e
 - **Promoções:** `cliente_promocoes`; quem disse "Não" não recebe cupom promocional.
 - **Garantia** conta por dia local, e o 90º dia ainda vale.
 
+## Acabamento (Versão 11.1, 27/12/2026)
+
+- **Telefone:** use sempre `normalizarTelefone` (`src/utils/telefone.js`). Sem DDD vale 86; dois números no campo, vale o primeiro; vazio = não dá para enviar.
+- **Busca de cliente** acha telefone e documento com ou sem pontuação (função SQL `digitos`, registrada em `banco.js`). Cadastro com telefone ou documento repetido avisa antes de criar.
+- **Por Dia, Técnicos e Top Clientes:** entradas pela data de entrada, dinheiro e "Pagas" pela data do pagamento (`entradasEDinheiro`). As somas batem com o Resumo.
+- **Selo:** apagar a data combinada não apaga o atraso.
+- **Desempenho dos cupons:** desconto e faturamento só de OS Entregue.
+- **Aparelho que já veio antes:** a Nova OS pergunta os acessórios de agora.
+- **Contas fixas:** o valor é descontado mesmo com o lembrete desativado, e conta paga não volta ao mudar o dia.
+- **Declaração do MEI:** mostra a mais antiga ainda não entregue; uma atrasada não some na virada do ano.
+- **Planilha:** texto que começa com `=`, `+`, `-` ou `@` não vira fórmula, e IMEI/CNPJ sai inteiro.
+- **Baixar cópia dos dados** (Sincronização): arquivo SQLite, sem as fotos.
+
 ## MEI: teto, declaração e documento do contador (Versão 10.1, 27/12/2026)
 
 Relatórios → botão **"MEI e contador"** (`MeiContador.jsx`, rota `src/servidor/rotas/mei.js`, só Administrador). Regras da lei em `src/utils/mei.js`; se o teto mudar, mude só a tabela `TETOS`.

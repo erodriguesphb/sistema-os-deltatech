@@ -3,6 +3,17 @@ import { Router, multer, path, fs, __dirname } from '../roteador.js';
 import { autenticar, apenasAdmin } from '../middleware.js';
 import { selosDeTodos, seloDoCliente } from '../selosClientes.js';
 import { exigirPermissao } from '../middleware.js';
+import { normalizarTelefone, digitosDaBusca } from '../../utils/telefone.js';
+
+// Tira os espaços das pontas de tudo o que foi digitado
+const TEXTOS = ['nome', 'telefone', 'email', 'cpf_cnpj', 'cep', 'logradouro', 'numero', 'complemento', 'bairro', 'cidade', 'estado', 'observacoes'];
+const aparar = b => TEXTOS.forEach(c => { if (typeof b[c] === 'string') b[c] = b[c].trim(); });
+// Já existe cadastro com o mesmo telefone ou documento?
+function parecido(b) {
+  const tel = normalizarTelefone(b.telefone), doc = String(b.cpf_cnpj || '').replace(/[^0-9A-Za-z]/g, '').toUpperCase();
+  return db.prepare('SELECT id, nome, telefone, cpf_cnpj FROM clientes').all().find(c =>
+    (tel && normalizarTelefone(c.telefone) === tel) || (doc.length >= 11 && String(c.cpf_cnpj || '').replace(/[^0-9A-Za-z]/g, '').toUpperCase() === doc));
+}
 
 const router = Router();
 router.use(autenticar);
@@ -43,12 +54,13 @@ router.get('/', (req, res) => {
   const { busca } = req.query;
   let clientes;
   if (busca) {
-    const like = `%${busca}%`;
+    const like = `%${String(busca).trim()}%`, num = digitosDaBusca(busca);
     clientes = db.prepare(`
       SELECT clientes.*, ${PROMO} FROM clientes
       WHERE norm(nome) LIKE norm(?) OR telefone LIKE ? OR cpf_cnpj LIKE ? OR norm(email) LIKE norm(?)
+         OR (? <> '' AND (digitos(telefone) LIKE ? OR digitos(cpf_cnpj) LIKE ?))
       ORDER BY nome
-    `).all(like, like, like, like);
+    `).all(like, like, like, like, num, `%${num}%`, `%${num}%`);
   } else {
     clientes = db.prepare(`SELECT clientes.*, ${PROMO} FROM clientes ORDER BY nome`).all();
   }
@@ -91,8 +103,11 @@ router.get('/:id', (req, res) => {
 
 // POST /api/clientes
 router.post('/', exigirPermissao('clientes','criar'), (req, res) => {
+  aparar(req.body);
   const { nome, telefone, email, cpf_cnpj, cep, logradouro, numero, complemento, bairro, cidade, estado, observacoes } = req.body;
   if (!nome) return res.status(400).json({ erro: 'Nome é obrigatório.' });
+  const igual = !req.body.mesmo_assim && parecido(req.body);
+  if (igual) return res.status(409).json({ erro: `${igual.nome} já está cadastrado com este telefone ou documento.`, repetido: igual.id });
 
   const result = db.prepare(`
     INSERT INTO clientes (nome, telefone, email, cpf_cnpj, cep, logradouro, numero, complemento, bairro, cidade, estado, observacoes, data_nascimento)
@@ -107,6 +122,7 @@ router.post('/', exigirPermissao('clientes','criar'), (req, res) => {
 const NOMES_CAMPOS = { nome: 'Nome', telefone: 'Telefone', email: 'E-mail', cpf_cnpj: 'CPF/CNPJ', cep: 'CEP', logradouro: 'Logradouro', numero: 'Número',
   complemento: 'Complemento', bairro: 'Bairro', cidade: 'Cidade', estado: 'Estado', observacoes: 'Observações', data_nascimento: 'Aniversário' };
 router.put('/:id', exigirPermissao('clientes','editar'), (req, res) => {
+  aparar(req.body);
   // _base = como o cadastro estava ao abrir. O que só outro aparelho mudou fica; o mesmo campo mudado nos dois avisa.
   const base = req.body._base;
   if (base) {

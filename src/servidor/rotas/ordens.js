@@ -392,6 +392,10 @@ router.post('/', exigirPermissao('ordens','criar'), (req, res) => {
       equip_carregador||'nao_informado', equip_obs
     );
     equipId = eq.lastInsertRowid;
+  } else if (equipId && equip_acessorios !== undefined) {
+    // Aparelho que já veio antes: valem os acessórios de agora, e não os da outra visita
+    db.prepare('UPDATE equipamentos SET acessorios = ?, senha_aparelho = COALESCE(?, senha_aparelho) WHERE id = ?')
+      .run(String(equip_acessorios || '').trim() || null, String(equip_senha || '').trim() || null, equipId);
   }
 
   const numero = gerarNumeroOS();

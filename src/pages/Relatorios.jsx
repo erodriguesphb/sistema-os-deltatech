@@ -1,3 +1,4 @@
+import { normalizarTelefone } from '../utils/telefone';
 import { textoHoras, HORAS_DIA } from '../utils/horarioLoja';
 import { useState, useEffect } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -574,7 +575,7 @@ function AbaPorDia({ dados, isAdmin }) {
             <thead className="bg-slate-50 border-b">
               <tr>
                 <th className="text-left px-4 py-2.5 text-xs font-semibold text-slate-500">Data</th>
-                <th className="text-center px-4 py-2.5 text-xs font-semibold text-slate-500">OS no dia</th>
+                <th className="text-center px-4 py-2.5 text-xs font-semibold text-slate-500">Entraram</th>
                 <th className="text-center px-4 py-2.5 text-xs font-semibold text-slate-500">Pagas</th>
                 {isAdmin && <th className="text-right px-4 py-2.5 text-xs font-semibold text-slate-500">Faturamento</th>}
                 {isAdmin && <th className="text-right px-4 py-2.5 text-xs font-semibold text-amber-600 hidden lg:table-cell">Custo</th>}
@@ -591,7 +592,7 @@ function AbaPorDia({ dados, isAdmin }) {
                     <td className="px-4 py-2 font-medium text-slate-700 text-xs">{dataBR(d.dia)}</td>
                     <td className="px-4 py-2 text-center text-slate-600 font-semibold">{d.total_os}</td>
                     <td className="px-4 py-2 text-center">
-                      <span className={d.finalizadas > 0 ? 'text-emerald-600 font-bold' : 'text-slate-400'}>{d.finalizadas}</span>
+                      <span className={d.pagas > 0 ? 'text-emerald-600 font-bold' : 'text-slate-400'}>{d.pagas}</span>
                     </td>
                     {isAdmin && <td className="px-4 py-2 text-right font-semibold text-slate-700 text-xs">{fmt.moeda(d.faturamento)}</td>}
                     {isAdmin && <td className="px-4 py-2 text-right text-amber-700 text-xs hidden lg:table-cell">{fmt.moeda(custo)}</td>}
@@ -752,7 +753,7 @@ function AbaPecas({ dados, isAdmin }) {
 
 // ─── Aba: Técnicos ────────────────────────────────────────────────────────────
 function AbaTecnicos({ dados, isAdmin }) {
-  const rows = dados.tecnicos.filter(t => t.total_os > 0);
+  const rows = dados.tecnicos;
   const maxFat = Math.max(...rows.map(r => r.faturamento), 1);
 
   return (
@@ -774,15 +775,15 @@ function AbaTecnicos({ dados, isAdmin }) {
             </thead>
             <tbody className="divide-y divide-slate-50">
               {rows.map((r, i) => {
-                const taxa = r.total_os > 0 ? Math.round(r.finalizadas/r.total_os*100) : 0;
+                const taxa = r.total_os > 0 ? Math.round(r.finalizadas/r.total_os*100) : null;
                 const lucro = r.faturamento - r.custo_total;
                 return (
                   <tr key={i} className="hover:bg-slate-50">
                     <td className="px-4 py-2.5 font-medium text-slate-700">{r.tecnico}</td>
                     <td className="px-4 py-2.5 text-center font-bold text-slate-700">{r.total_os}</td>
-                    <td className="px-4 py-2.5 text-center text-emerald-600 font-bold">{r.finalizadas}</td>
+                    <td className="px-4 py-2.5 text-center text-emerald-600 font-bold">{r.pagas}</td>
                     <td className="px-4 py-2.5 text-center hidden sm:table-cell">
-                      <span className={`font-semibold ${taxa >= 70 ? 'text-emerald-600' : taxa >= 40 ? 'text-amber-600' : 'text-red-500'}`}>{taxa}%</span>
+                      <span className={`font-semibold ${taxa === null ? 'text-slate-400' : taxa >= 70 ? 'text-emerald-600' : taxa >= 40 ? 'text-amber-600' : 'text-red-500'}`}>{taxa === null ? '—' : `${taxa}%`}</span>
                     </td>
                     {isAdmin && <td className="px-4 py-2.5 text-right font-semibold text-xs">{fmt.moeda(r.faturamento)}</td>}
                     {isAdmin && <td className="px-4 py-2.5 text-right hidden lg:table-cell"><LucroCell v={lucro}/></td>}
@@ -847,9 +848,8 @@ function AbaClientes({ dados, isAdmin }) {
 
 // ─── Clientes sumidos (dentro da aba Clientes) ───────────────────────────────
 function linkWhatsApp(telefone) {
-  let d = String(telefone || '').replace(/\D/g, '');
-  if (d.length === 10 || d.length === 11) d = '55' + d;
-  return d.length >= 12 ? `https://wa.me/${d}` : null;
+  const n = normalizarTelefone(telefone);
+  return n ? `https://wa.me/${n}` : null;
 }
 
 function ClientesSumidos({ isAdmin }) {
@@ -1247,16 +1247,16 @@ function exportarAba(aba, dados, isAdmin, inicio, fim) {
     resumo: ['ordens-servico', colsOS, dados.periodo.ordens],
     lucro: ['lucro-por-os', colsOS, dados.periodo.ordens.filter(paga)],
     porDia: ['por-dia', so([
-      $('Data', d => dataBR(d.dia)), $('OS no dia', d => d.total_os), $('Finalizadas', d => d.finalizadas),
+      $('Data', d => dataBR(d.dia)), $('Entraram', d => d.total_os), $('Pagas', d => d.pagas),
       valor('Faturamento', d => d.faturamento), valor('Custo', d => (d.custo_itens || 0) + (d.custo_mo || 0)),
       valor('Lucro', d => d.faturamento - (d.custo_itens || 0) - (d.custo_mo || 0)),
     ]), dados.porDia],
     servicos: ['servicos', colsItens('total_executado'), dados.servicosUsados],
     pecas: ['pecas', colsItens('total_usado'), dados.pecasUsadas],
     tecnicos: ['tecnicos', so([
-      $('Técnico', r => r.tecnico), $('Total OS', r => r.total_os), $('Finalizadas', r => r.finalizadas),
+      $('Técnico', r => r.tecnico), $('Total OS', r => r.total_os), $('Pagas', r => r.pagas), $('Concluídas', r => r.finalizadas),
       valor('Faturamento', r => r.faturamento), valor('Lucro', r => r.faturamento - r.custo_total),
-    ]), dados.tecnicos.filter(t => t.total_os > 0)],
+    ]), dados.tecnicos],
     clientes: ['top-clientes', so([
       $('Cliente', r => r.nome), $('Telefone', r => r.telefone), $('OS', r => r.total_os),
       $('Última OS', r => fmt.data(r.ultima_os)), valor('Total gasto', r => r.total_gasto),
@@ -1339,7 +1339,7 @@ export default function Relatorios() {
         api.get(`/relatorios/equipamentos?${q}`),
       ]);
       setDados({
-        inicio: i, fim: f,
+        inicio: i, fim: f, tipo: tipoParam ?? periodoAtivo,
         aReceber: aReceber.data,
         evolucao: evolucao.data,
         operacional: operacional.data,
@@ -1372,9 +1372,10 @@ export default function Relatorios() {
   }
 
   // Label do período para impressão
-  const labelPeriodo = periodoAtivo !== 'custom' && periodoAtivo !== 'hoje'
-    ? `${PERIODOS.find(p => p.id === periodoAtivo)?.label} · ${fmt.data(inicio)} – ${fmt.data(fim)}`
-    : periodoAtivo === 'hoje' ? 'Hoje' : `${fmt.data(inicio)} – ${fmt.data(fim)}`;
+  // Vale o período do relatório que está na tela, e não as datas digitadas que ainda não foram buscadas
+  const pTipo = dados?.tipo ?? periodoAtivo, pInicio = dados?.inicio ?? inicio, pFim = dados?.fim ?? fim;
+  const nomePeriodo = pTipo !== 'custom' ? PERIODOS.find(p => p.id === pTipo)?.label : '';
+  const labelPeriodo = [nomePeriodo, pTipo !== 'hoje' && `${fmt.data(pInicio)} – ${fmt.data(pFim)}`].filter(Boolean).join(' · ');
 
   if (verMei) return (
     <div className="space-y-4 max-w-6xl">
@@ -1455,7 +1456,7 @@ export default function Relatorios() {
         <>
           {/* Período ativo — impresso */}
           <p className="hidden print:block text-sm text-slate-500 mb-2">
-            Período: <strong>{labelPeriodo}</strong> ({fmt.data(inicio)} a {fmt.data(fim)}) — DELTATECHPHB Assistência Técnica
+            Período: <strong>{labelPeriodo}</strong> — DELTATECHPHB Assistência Técnica
           </p>
 
           {/* Abas */}

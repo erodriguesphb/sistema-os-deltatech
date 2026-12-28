@@ -785,7 +785,7 @@ function AbaDesempenho() {
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
             <div className="card py-3"><p className="text-xs text-slate-500">Cupons usados</p><p className="text-2xl font-bold text-slate-800">{t.usos || 0}</p></div>
             <div className="card py-3"><p className="text-xs text-slate-500">Total dado em desconto</p><p className="text-2xl font-bold text-rose-600">{fmt.moeda(t.total_desconto)}</p></div>
-            <div className="card py-3"><p className="text-xs text-slate-500">Faturou nessas OS</p><p className="text-2xl font-bold text-emerald-600">{fmt.moeda(t.faturamento)}</p><p className="text-[11px] text-slate-400">só OS finalizadas/entregues</p></div>
+            <div className="card py-3"><p className="text-xs text-slate-500">Faturou nessas OS</p><p className="text-2xl font-bold text-emerald-600">{fmt.moeda(t.faturamento)}</p><p className="text-[11px] text-slate-400">só OS entregues</p></div>
             <div className="card py-3"><p className="text-xs text-slate-500">Retorno por R$ 1 de desconto</p><p className="text-2xl font-bold text-blue-700">{roi ? `${fmt.moeda(roi)}` : '—'}</p></div>
           </div>
 

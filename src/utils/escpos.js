@@ -59,6 +59,10 @@ export function salvarBobina(id) {
 // ---------------------------------------------------------------------------
 function transliterate(str) {
   return String(str)
+    .replace(/[\u2010-\u2015\u2212]/g, '-').replace(/[\u2018\u2019]/g, "'").replace(/[\u201c\u201d]/g, '"')
+    .replace(/[\u2022\u00b7]/g, '-').replace(/\u2026/g, '...').replace(/\u00d7/g, 'x').replace(/\u20ac/g, 'EUR')
+    .replace(/[\u00ba\u00b0]/g, 'o').replace(/\u00aa/g, 'a').replace(/\u00a0/g, ' ')
+    .replace(/[\p{Extended_Pictographic}\ufe0f\u200d]/gu, '')   // emoji a térmica não tem
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')   // remove acentos
     .replace(/[^\x00-\x7F]/g, '?');    // substitui demais não-ASCII por '?'
@@ -77,6 +81,8 @@ function fixedWidth(str, width, align = 'left') {
 
 // Quebra texto em linhas de até `width` caracteres (word-wrap)
 function wordWrap(text, width) {
+  // Quebra de linha digitada continua quebrando
+  if (/[\r\n]/.test(text)) return String(text).split(/\r?\n|\r/).flatMap(l => wordWrap(l, width));
   const words = String(text).split(' ');
   const lines = [];
   let curr = '';
@@ -162,7 +168,7 @@ export class EscPos {
 
   // Texto com quebra automática de linha
   multiline(str) {
-    const lines = wordWrap(str, this.width);
+    const lines = wordWrap(transliterate(str), this.width);
     lines.forEach(l => this.line(l));
     return this;
   }

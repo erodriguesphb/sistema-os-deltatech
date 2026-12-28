@@ -1,4 +1,5 @@
 // Cartão "Link de acompanhamento" na tela da OS: copiar, abrir e enviar pelo WhatsApp.
+import { normalizarTelefone } from '../utils/telefone';
 import { useEffect, useState } from 'react';
 import { Link2, Copy, Check, MessageCircle, ExternalLink, AlertTriangle } from 'lucide-react';
 import { linkDaOS, estadoLink } from '../servidor/linkStatus';
@@ -45,8 +46,7 @@ export default function LinkAcompanhamento({ os }) {
     '',
     'Qualquer dúvida, é só responder esta mensagem.',
   ].join('\n');
-  let tel = String(os.cliente_telefone || '').replace(/\D/g, '');
-  if (tel && tel.length <= 11) tel = '55' + tel;
+  const tel = normalizarTelefone(os.cliente_telefone);
   // Sem telefone no cadastro: abre o WhatsApp com a mensagem pronta e você escolhe o contato
   const zap = `https://wa.me/${tel}?text=${encodeURIComponent(msg)}`;
 

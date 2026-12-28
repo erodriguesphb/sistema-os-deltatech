@@ -1,6 +1,7 @@
 // Tela de Sincronização: ligar este aparelho ao repositório privado de dados no GitHub
 import { useEffect, useState } from 'react';
 import { Cloud, CloudOff, RefreshCw, KeyRound, LogOut, ExternalLink, Download } from 'lucide-react';
+import { copiaDoBanco } from '../servidor/banco';
 import { aoMudarEstado, conectar, desconectar, sincronizar, receberTudo, conectado, REPO } from '../servidor/sincronizar';
 
 const TEXTO = {
@@ -39,6 +40,15 @@ export default function Sincronizacao() {
       setMsg({ ok: false, texto: e.message });
     } finally { setOcupado(false); }
   }
+  async function baixarCopia() {
+    try {
+      const url = URL.createObjectURL(new Blob([await copiaDoBanco()], { type: 'application/vnd.sqlite3' }));
+      const a = document.createElement('a'), h = new Date();
+      a.href = url; a.download = `copia-sistema-os-${h.getFullYear()}-${String(h.getMonth() + 1).padStart(2, '0')}-${String(h.getDate()).padStart(2, '0')}.sqlite`; a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
+      setMsg({ ok: true, texto: 'Cópia baixada, sem as fotos. Ela tem os dados dos clientes: guarde em lugar seguro.' });
+    } catch (e) { setMsg({ ok: false, texto: e.message }); }
+  }
   async function desligar() {
     if (!confirm('Desconectar este aparelho do GitHub? Os dados continuam aqui, mas param de sincronizar. Ao conectar de novo, o que ficou pendente é enviado.')) return;
     await desconectar(); setMsg(null);
@@ -58,6 +68,7 @@ export default function Sincronizacao() {
         </p>
         {st.erro && <p className="text-sm text-red-700">{st.erro}</p>}
         {ligado && <p className="text-sm text-slate-500">Última sincronização: {ultima}</p>}
+        <button className="btn-secondary" onClick={baixarCopia}><Download size={16} /> Baixar cópia dos dados</button>
         {ligado && (
           <div className="flex flex-wrap gap-2 pt-2">
             <button className="btn-primary" onClick={() => sincronizar('botao')} disabled={st.situacao === 'sincronizando'}>

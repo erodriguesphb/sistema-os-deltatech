@@ -18,11 +18,13 @@ export default function ClienteDetalhe() {
   const { id } = useParams();
   const [cliente, setCliente] = useState(null);
   const [selo] = useSeloCliente(id);
+  const [erro, setErro] = useState('');
 
   useEffect(() => {
-    api.get(`/clientes/${id}`).then(r => setCliente(r.data));
+    api.get(`/clientes/${id}`).then(r => setCliente(r.data)).catch(e => setErro(e.response?.data?.erro || 'Não foi possível abrir este cliente.'));
   }, [id]);
 
+  if (!cliente && erro) return <div className="card text-center py-12 space-y-3"><p className="text-slate-600">{erro}</p><Link to="/clientes" className="btn-secondary inline-flex"><ArrowLeft size={16}/> Voltar</Link></div>;
   if (!cliente) return <div className="flex justify-center py-20"><div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-700"/></div>;
 
   return (

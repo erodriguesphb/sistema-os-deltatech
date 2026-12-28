@@ -181,12 +181,14 @@ router.delete('/notas/:ordemId', (req, res) => {
   res.json({ ok: true });
 });
 
+const diaDeHoje = () => { const h = new Date(); return `${h.getFullYear()}-${String(h.getMonth() + 1).padStart(2, '0')}-${String(h.getDate()).padStart(2, '0')}`; };
 // Outras receitas: venda ou serviço da loja sem OS
 router.post('/receitas', (req, res) => {
   const { data, descricao, tipo, valor, forma_pagamento } = req.body || {};
   const v = centavos(valor), d = String(descricao || '').trim();
   if (!dataValida(data)) return res.status(400).json({ erro: 'Informe a data.' });
   if (data < INICIO_LOJA) return res.status(400).json({ erro: 'A loja abriu em 22/10/2026. Antes disso não conta.' });
+  if (data > diaDeHoje()) return res.status(400).json({ erro: 'A data não pode ser no futuro.' });
   if (!d) return res.status(400).json({ erro: 'Escreva o que foi vendido ou feito.' });
   if (!(v > 0)) return res.status(400).json({ erro: 'Informe o valor.' });
   const r = db.prepare('INSERT INTO mei_receitas (data, descricao, tipo, valor, forma_pagamento, usuario_id) VALUES (?, ?, ?, ?, ?, ?)')

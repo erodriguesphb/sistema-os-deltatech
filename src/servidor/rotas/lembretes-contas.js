@@ -98,7 +98,7 @@ router.put('/', (req, res) => {
     const ativo = !!r.ativo;
     const valor = parseFloat(r.valor) || 0;
     const mudou = ativo && (!atual.ativo || dia !== atual.dia);
-    return { ...atual, ativo, dia, valor, pago_mes: mudou ? baselinePago(dia) : atual.pago_mes };
+    return { ...atual, ativo, dia, valor, pago_mes: mudou ? [baselinePago(dia), atual.pago_mes || ''].sort().pop() : atual.pago_mes };   // o que já foi pago não volta
   });
 
   salvarContas(novas);

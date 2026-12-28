@@ -1,3 +1,4 @@
+import { cpfValido, cnpjValido } from '../utils/mei';
 import { useEffect, useState, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { Plus, Search, ChevronRight, Trash2, Camera, Phone, MapPin, CreditCard } from 'lucide-react';
@@ -230,11 +231,17 @@ export default function Clientes() {
 
   async function salvar(e) {
     e.preventDefault();
+    const doc = form.cpf_cnpj?.trim();
+    if (doc && doc !== aberto?.cpf_cnpj?.trim() && !cpfValido(doc) && !cnpjValido(doc) && !confirm('Este CPF ou CNPJ parece errado. Salvar mesmo assim?')) return;
     setSalvando(true);
     try {
       if (editando) await api.put(`/clientes/${editando}`, { ...form, _base: aberto });
       else {
-        const { data } = await api.post('/clientes', form);
+        const { data } = await api.post('/clientes', form).catch(err => {
+          const r = err.response?.data;
+          if (!r?.repetido || !confirm(`${r.erro}\n\nCriar outro cadastro mesmo assim?`)) throw r?.repetido ? { cancelado: true } : err;
+          return api.post('/clientes', { ...form, mesmo_assim: true });
+        });
         if (fotoPendente) {
           try { await enviarFoto(data.id, fotoPendente.blob); }
           catch { alert('Cliente salvo, mas houve erro ao enviar a foto. Abra o cliente e tente novamente.'); }
@@ -242,7 +249,7 @@ export default function Clientes() {
       }
       fecharModal(); recarregar();
     } catch (err) {
-      alert(err.response?.data?.erro || 'Erro ao salvar.');
+      if (!err.cancelado) alert(err.response?.data?.erro || 'Erro ao salvar.');
     } finally { setSalvando(false); }
   }
 

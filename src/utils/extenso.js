@@ -36,8 +36,8 @@ function inteiro(n) {
   });
   // "e" antes do último grupo quando ele é < 100 ou centena redonda (ex.: "mil e duzentos", "mil e cinquenta")
   if (partes.length > 1) {
-    const ult = n % 1000;
-    if (ult && (ult < 100 || ult % 100 === 0)) {
+    const ult = grupos.map(g => g.valor).filter(Boolean).pop();   // último grupo que existe (1.200.000 → 200)
+    if (ult < 100 || ult % 100 === 0) {
       return partes.slice(0, -1).join(' ') + ' e ' + partes[partes.length - 1];
     }
   }
