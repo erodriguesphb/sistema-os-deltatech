@@ -37,6 +37,7 @@ const LIGACOES = {
   os_espera_cliente:   { ordem_id: 'ordens_servico', usuario_id: 'usuarios' },
   os_taxa_bancada:     { ordem_id: 'ordens_servico', usuario_id: 'usuarios' },
   os_analise_cobrada:  { ordem_id: 'ordens_servico', usuario_id: 'usuarios' },
+  mei_receitas:        { usuario_id: 'usuarios' },
 };
 
 // ── Estado (a tela de Sincronização e o aviso no topo leem daqui) ──

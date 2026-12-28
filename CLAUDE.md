@@ -207,7 +207,23 @@ Fluxo do dono: conversa com o cliente, avisa da taxa, o cliente concorda e só e
 - Senha, carregador e observação do aparelho aparecem na tela da OS, mas **nunca** nas impressões, na etiqueta nem na página do cliente.
 - Trocar Serviço ↔ Peça num item limpa o item escolhido (os códigos são de listas diferentes).
 
+## MEI: teto, declaração e documento do contador (Versão 10.1, 27/12/2026)
+
+Relatórios → botão **"MEI e contador"** (`MeiContador.jsx`, rota `src/servidor/rotas/mei.js`, só Administrador). Regras da lei em `src/utils/mei.js`; se o teto mudar, mude só a tabela `TETOS`.
+- **Teto:** R$ 81 mil em 2026, R$ 110 mil em 2027 e R$ 140 mil a partir de 2028 (LC 238/2026 e Resolução CGSN 198/2026). No ano de abertura é proporcional, e o mês da abertura conta inteiro.
+- **Ano do MEI = janeiro a dezembro.** É a única parte do sistema que não segue o mês da loja.
+- **A receita conta no dia em que o serviço foi entregue**, paga ou não. "Aguardando pagamento" já entra. Por isso o total pode ser diferente dos outros relatórios.
+- **Data de abertura do CNPJ:** o dono informa na tela. Sem ela, o teto usa `INICIO_LOJA` e o documento não é gerado. O dono disse que a *loja* abriu em 22/10/2026; a data do *CNPJ* ainda não foi confirmada. O que foi recebido antes da abertura fica fora do teto e aparece separado.
+- **Alertas** (`MeiAviso.jsx`, no Painel e nos Relatórios): atenção com 70% ou previsão acima do teto, quase no teto com 90%, passou, passou mais de 20%. **Declaração anual:** aparece em 1º de janeiro, fica laranja nos últimos 31 dias, vermelha depois de 31 de maio, e some ao marcar "já foi entregue".
+- **Documento do contador** (`src/utils/documentoMei.js`): comércio (itens "Peça") e serviços separados, já com o desconto dividido, mês a mês, formas, clientes com CNPJ, despesas, pontos a conferir e lista das OS. Também sai em planilha.
+- **Outras receitas** (venda sem OS): tabela `mei_receitas`. Entram só no MEI, não no caixa.
+- **Pix:** não existe limite para MEI. R$ 2 mil (CPF) e R$ 6 mil (CNPJ) por mês são os valores a partir dos quais o banco informa à Receita (IN RFB 1.571/2015, art. 7º; a norma dos R$ 5 mil e R$ 15 mil foi revogada).
+- **Nota fiscal em 2027:** cliente com CNPJ exige nota. Para pessoa física, a DASN-SIMEI pode servir como documento fiscal (Resolução CGSN 195/2026, art. 106-C).
+- No router do sistema, `router.use()` aceita **uma função por vez**.
+
 ## Pendências
+
+- **Data de abertura do CNPJ:** o dono precisa conferir no cartão CNPJ e informar em Relatórios → MEI e contador.
 
 - **OS-2026-0020**: "pago em" 01/10/2026 é **antes** da entrada, que foi em 08/10/2026. O dono corrige a data na própria OS.
 - Os **feriados municipais de Parnaíba** não estão no modelo. Acrescente-os em `feriadosDoAno` quando o dono informar as datas.

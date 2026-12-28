@@ -12,6 +12,7 @@ import relatorios from './rotas/relatorios.js';
 import configuracoes from './rotas/configuracoes.js';
 import lembretesContas from './rotas/lembretes-contas.js';
 import cupons from './rotas/cupons.js';
+import mei from './rotas/mei.js';
 import { Router } from './roteador.js';
 
 montar('/auth', auth);
@@ -25,6 +26,7 @@ montar('/relatorios', relatorios);
 montar('/configuracoes', configuracoes);
 montar('/lembretes-contas', lembretesContas);
 montar('/cupons', cupons);
+montar('/mei', mei);
 
 const saude = Router();
 saude.get('/', (req, res) => res.json({ status: 'ok', versao: 'github' }));

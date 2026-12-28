@@ -1,6 +1,6 @@
 import { textoHoras, HORAS_DIA } from '../utils/horarioLoja';
 import { useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   BarChart2, Printer, Search, TrendingUp, DollarSign, CheckCircle,
   Clock, Lock, TrendingDown, Percent, Package, Wrench, Users,
@@ -9,6 +9,8 @@ import {
 } from 'lucide-react';
 import api, { fmt, STATUS_LABELS, STATUS_COLORS } from '../utils/api';
 import FormaPagamentoFaltando from '../components/FormaPagamentoFaltando';
+import MeiAviso from '../components/MeiAviso';
+import MeiContador from '../components/MeiContador';
 import { useAuth } from '../context/AuthContext';
 import { baixarCSV } from '../utils/csv';
 import { usePermissoes } from '../context/PermissoesContext';
@@ -1301,6 +1303,9 @@ const PERIODOS = [
 export default function Relatorios() {
   const { usuario } = useAuth();
   const isAdmin = usuario?.perfil === 'admin';
+  // /relatorios?mei=2026 abre direto a parte do MEI naquele ano (o aviso do Painel usa esse link)
+  const [parametros, setParametros] = useSearchParams();
+  const verMei = isAdmin && !!parametros.get('mei');
   const hoje = isoLocal(new Date());
   const inicioMes = calcPeriodo('mes').i; // mês da loja: começa no dia 22
 
@@ -1370,6 +1375,13 @@ export default function Relatorios() {
     ? `${PERIODOS.find(p => p.id === periodoAtivo)?.label} · ${fmt.data(inicio)} – ${fmt.data(fim)}`
     : periodoAtivo === 'hoje' ? 'Hoje' : `${fmt.data(inicio)} – ${fmt.data(fim)}`;
 
+  if (verMei) return (
+    <div className="space-y-4 max-w-6xl">
+      <h1 className="titulo-metal"><FileText size={22}/> MEI e contador</h1>
+      <MeiContador anoInicial={parametros.get('mei')} onVoltar={() => setParametros({})}/>
+    </div>
+  );
+
   return (
     <div className="space-y-4 max-w-6xl">
       {/* Cabeçalho */}
@@ -1377,8 +1389,13 @@ export default function Relatorios() {
         <h1 className="titulo-metal">
           <BarChart2 size={22}/> Relatórios
         </h1>
-        {dados && (
-          <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          {isAdmin && (
+            <button onClick={() => setParametros({ mei: String(new Date().getFullYear()) })} className="btn-secondary" title="Teto do MEI e documento para a declaração anual">
+              <FileText size={15}/> MEI e contador
+            </button>
+          )}
+          {dados && (<>
             <button onClick={() => exportarAba(aba, dados, isAdmin, dados.inicio, dados.fim)} className="btn-secondary"
                     title="Baixa a tabela da aba aberta em um arquivo que abre no Excel">
               <Download size={15}/> Exportar Excel
@@ -1386,9 +1403,11 @@ export default function Relatorios() {
             <button onClick={() => window.print()} className="btn-secondary">
               <Printer size={15}/> Imprimir
             </button>
-          </div>
-        )}
+          </>)}
+        </div>
       </div>
+
+      {isAdmin && <MeiAviso onAbrir={ano => setParametros({ mei: String(ano) })}/>}
 
       {/* Filtros de período */}
       <div className="card space-y-3 no-print">

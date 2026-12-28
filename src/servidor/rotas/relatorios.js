@@ -817,4 +817,4 @@ router.get('/top-clientes', exigirPermissao('relatorios','visualizar'), (req, re
 });
 
 export default router;
-export { previsaoOS };
+export { previsaoOS, sqDataRecebimento, sqRecebido, RECEBEU, PAGA, sqFatorDesconto };

@@ -13,6 +13,7 @@ import ViewToggle, { useViewMode } from '../components/ViewToggle';
 import { abrirWhatsAppLembrete, tipoTemplatePorSituacao } from '../utils/whatsapp';
 import LembreteCupomModal from '../components/LembreteCupomModal';
 import CaixaMesModal from '../components/CaixaMesModal';
+import MeiAviso from '../components/MeiAviso';
 
 /* ──────────────────────────────────────────
    Mapa de código WMO → descrição + emoji
@@ -469,6 +470,8 @@ export default function Dashboard() {
           “{versiculo.texto}” <span className="not-italic font-semibold text-slate-700 whitespace-nowrap">— {versiculo.ref}</span>
         </p>
       )}
+
+      {isAdmin && <MeiAviso ocultarValores={!faturamentoVisivel} />}
 
       <div className="grid lg:grid-cols-3 gap-6 items-start">
         {/* Ordens do mês — agrupadas por mês, com rolagem própria */}

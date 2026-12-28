@@ -1,0 +1,73 @@
+// ============================================================
+//  REGRAS DO MEI (conferidas nos textos oficiais em 27/12/2026)
+//  - Teto: LC 123/2006, art. 18-A; LC 238/2026 (R$ 110 mil em 2027 e R$ 140 mil a partir de 2028);
+//    Resolução CGSN 198/2026.
+//  - O ano do MEI é de JANEIRO A DEZEMBRO, não o ano da loja (22/12 a 21/12).
+//  - No ano de abertura, o teto é proporcional: cada mês vale 1/12, e o mês da abertura conta inteiro.
+//  - Passou até 20%: comunica e paga a diferença. Passou mais de 20%: o desenquadramento volta ao começo.
+//  Se a lei mudar o teto, mude só a tabela TETOS.
+// ============================================================
+const TETOS = [
+  { desde: 2028, ano: 140000, mes: 11666.67 },
+  { desde: 2027, ano: 110000, mes: 9166.67 },
+  { desde: 2018, ano: 81000,  mes: 6750 },
+];
+// Valores do mês a partir dos quais o banco informa a movimentação à Receita (IN RFB 1.571/2015, art. 7º).
+// Não é limite nem gera imposto: é só aviso.
+export const PIX_INFORMADO = { cpf: 2000, cnpj: 6000 };
+
+export const MESES = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
+const centavos = v => Math.round(v * 100) / 100;
+
+// abertura: "AAAA-MM-DD" (data de abertura do CNPJ)
+export function limiteMEI(ano, abertura) {
+  const t = TETOS.find(x => ano >= x.desde) || TETOS[TETOS.length - 1];
+  const [aAb, mAb] = String(abertura || '').split('-').map(Number);
+  if (aAb > ano) return { teto: 0, meses: 0, tolerancia: 0, proporcional: false };
+  const meses = aAb === ano ? 13 - mAb : 12;
+  const teto = meses === 12 ? t.ano : centavos(t.mes * meses);
+  return { teto, meses, tolerancia: centavos(teto * 1.2), proporcional: meses < 12 };
+}
+
+// Situação do ano. porMes: 12 valores (receita de cada mês). hoje: Date.
+// nivel: ok | atencao (70% ou previsão acima do teto) | perigo (90%) | passou | passou20
+export function situacaoMEI(ano, abertura, porMes, hoje = new Date()) {
+  const lim = limiteMEI(ano, abertura);
+  const total = centavos(porMes.reduce((s, v) => s + v, 0));
+  const pct = lim.teto > 0 ? total / lim.teto * 100 : 0;
+
+  // Previsão até 31/12: mantém o ritmo por dia. Só com 30 dias ou mais, para não chutar com pouca história.
+  let previsao = null;
+  if (ano === hoje.getFullYear() && lim.teto > 0) {
+    const [aAb, mAb, dAb] = String(abertura).split('-').map(Number);
+    const inicio = aAb === ano ? new Date(ano, mAb - 1, dAb) : new Date(ano, 0, 1);
+    const dias = (a, b) => Math.round((Date.UTC(b.getFullYear(), b.getMonth(), b.getDate()) - Date.UTC(a.getFullYear(), a.getMonth(), a.getDate())) / 86400000) + 1;
+    const passados = dias(inicio, hoje);
+    if (passados >= 30) previsao = centavos(total / passados * dias(inicio, new Date(ano, 11, 31)));
+  }
+
+  // Mês em que passou do teto → prazo para comunicar: último dia útil do mês seguinte
+  let soma = 0, mesExcesso = null;
+  if (lim.teto > 0) porMes.forEach((v, i) => { soma += v; if (mesExcesso === null && centavos(soma) > lim.teto) mesExcesso = i; });
+  const prazo = mesExcesso === null ? null
+    : `último dia útil de ${MESES[(mesExcesso + 1) % 12].toLowerCase()} de ${mesExcesso === 11 ? ano + 1 : ano}`;
+
+  const nivel = lim.teto <= 0 ? 'ok'
+    : total > lim.tolerancia ? 'passou20'
+    : total > lim.teto ? 'passou'
+    : pct >= 90 ? 'perigo'
+    : pct >= 70 || (previsao !== null && previsao > lim.teto) ? 'atencao'
+    : 'ok';
+  return { ano, ...lim, total, pct, falta: Math.max(0, centavos(lim.teto - total)), previsao, nivel, prazo };
+}
+
+// Declaração anual (DASN-SIMEI) do ano que terminou: vence em 31 de maio (Resolução CGSN 140/2018, art. 109).
+export function declaracaoPendente(abertura, entregues = {}, hoje = new Date()) {
+  const ano = hoje.getFullYear() - 1;
+  if (Number(String(abertura || '').slice(0, 4)) > ano || entregues[ano]) return null;
+  const dias = Math.round((Date.UTC(ano + 1, 4, 31) - Date.UTC(hoje.getFullYear(), hoje.getMonth(), hoje.getDate())) / 86400000);
+  return { ano, dias, atrasada: dias < 0 };
+}
+
+// CNPJ tem 14 posições (a partir de 2026 pode ter letras); CPF tem 11
+export const ehCNPJ = doc => String(doc || '').replace(/[^0-9A-Za-z]/g, '').length === 14;
