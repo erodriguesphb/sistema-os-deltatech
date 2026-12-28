@@ -10,6 +10,7 @@ import { imprimirRecibo } from '../components/OSRecibo';
 import OSCupomTermico from '../components/OSCupomTermico';
 import OSEtiqueta from '../components/OSEtiqueta';
 import RetornoGarantia from '../components/RetornoGarantia';
+import CorrigirItem from '../components/CorrigirItem';
 import AnaliseTecnicaOS from '../components/AnaliseTecnica';
 import { ehOrcamento, taxaDaOS, textosTaxa, textoOrcamentoWhatsApp } from '../utils/taxaBancada';
 import { linkDaOS } from '../servidor/linkStatus';
@@ -708,6 +709,8 @@ export default function OSDetalhe() {
               );
             })}
           </fieldset>
+
+          {isAdmin && statusSalvo === 'entregue' && <CorrigirItem osId={id} itens={itens} onMudou={load} />}
 
           <LinhaTempoStatus ordemId={id} status={statusSalvo} podeEditar={pode('ordens','editar')}/>
 

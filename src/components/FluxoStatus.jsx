@@ -128,7 +128,7 @@ export default function FluxoStatus({ os, statusSalvo, podeEditar, ehAdmin, onMu
             <p key={m.id} className="text-xs text-slate-600">
               <span className="text-slate-400">{fmt.dataHora(m.criado_em)}</span> · {m.tipo === 'reaberta'
                 ? <>Reaberta ({STATUS_LABELS[m.status_de]} → {STATUS_LABELS[m.status_para]})</>
-                : <>{STATUS_LABELS[m.tipo] || m.tipo}</>}
+                : <>{m.tipo === 'item_corrigido' ? 'Item corrigido' : STATUS_LABELS[m.tipo] || m.tipo}</>}
               {m.motivo ? <>: <strong className="font-medium">{m.motivo}</strong></> : ''}
               {m.usuario_nome ? <span className="text-slate-400"> · {m.usuario_nome}</span> : ''}
             </p>

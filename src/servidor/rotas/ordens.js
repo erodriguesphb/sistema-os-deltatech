@@ -419,6 +419,28 @@ router.put('/:id/forma-pagamento', exigirPermissao('ordens','editar'), (req, res
   res.json({ forma_pagamento: forma });
 });
 
+// PUT /api/ordens/:id/itens/:itemId/servico { descricao, motivo } — item de OS entregue lançado como peça por engano vira serviço.
+// Não reabre a OS: status, valores, data do pagamento e estoque ficam iguais. O motivo fica no histórico da OS.
+router.put('/:id/itens/:itemId/servico', exigirPermissao('ordens','editar'), (req, res) => {
+  if (req.usuario.perfil !== 'admin') return res.status(403).json({ erro: 'Só o Administrador pode corrigir um item de OS entregue.' });
+  const os = db.prepare('SELECT id, status FROM ordens_servico WHERE id = ?').get(req.params.id);
+  if (!os) return res.status(404).json({ erro: 'OS não encontrada.' });
+  if (os.status !== 'entregue') return res.status(400).json({ erro: 'Esta correção é só para OS entregue. Nas outras, mude o item na própria OS.' });
+  const item = db.prepare("SELECT * FROM itens_os WHERE id = ? AND ordem_id = ? AND tipo = 'produto'").get(req.params.itemId, os.id);
+  if (!item) return res.status(404).json({ erro: 'Peça não encontrada nesta OS.' });
+  const descricao = String(req.body?.descricao || '').trim().slice(0, 200), motivo = String(req.body?.motivo || '').trim().slice(0, 200);
+  if (!descricao || motivo.length < 5) return res.status(400).json({ erro: 'Informe qual foi o serviço e o motivo da correção.' });
+  db.exec('BEGIN');
+  try {
+    db.prepare("UPDATE itens_os SET tipo = 'servico', item_id = NULL, descricao = ? WHERE id = ?").run(descricao, item.id);
+    db.prepare('INSERT INTO os_motivos (ordem_id, tipo, status_de, status_para, motivo, usuario_id) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(os.id, 'item_corrigido', os.status, os.status, `"${item.descricao}" era peça e virou serviço "${descricao}": ${motivo}`, req.usuario.id);
+    db.prepare("UPDATE ordens_servico SET updated_at = CASE WHEN NULLIF(data_saida, '') IS NULL THEN updated_at ELSE CURRENT_TIMESTAMP END WHERE id = ?").run(os.id);
+    db.exec('COMMIT');
+  } catch (e) { db.exec('ROLLBACK'); throw e; }
+  res.json({ mensagem: 'Item corrigido.' });
+});
+
 // PUT /api/ordens/:id/retorno-garantia { origem_id } — marca/desmarca a OS como retorno em garantia
 router.put('/:id/retorno-garantia', exigirPermissao('ordens','editar'), (req, res) => {
   const erro = definirRetorno(Number(req.params.id), req.body?.origem_id || null, req.usuario.id);
