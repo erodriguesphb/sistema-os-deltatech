@@ -161,12 +161,25 @@ export async function substituirTabelas(mapa) {
   }
   await salvarAgora();
 }
+// O banco e a base da sincronização são gravados SEMPRE juntos, num registro só (CHAVE_COPIA).
+// Cada aba tem o banco e a base dela na memória. Antes a base ficava à parte, comum a todas as abas: uma aba antiga,
+// ao fechar, gravava o banco velho ao lado da base nova, e o sistema mandava o velho para o GitHub como se fosse
+// mudança do usuário (27/12/2026, a OS-2026-0017 voltou para o cliente antigo).
+const CHAVE_COPIA = 'copia';
+let baseSync = null;
+export const lerBaseSync = () => baseSync;
+export async function gravarBaseSync(b) {
+  await iniciarBanco();
+  baseSync = b;
+  await salvarAgora();
+}
 export async function salvarAgora() {
   clearTimeout(salvarTimer);
+  salvarTimer = null;
   if (!banco) return;
   const bytes = banco.export();   // o export reabre a conexão: registra norm/PRAGMA de novo
   prepararConexao();
-  await gravarIDB('sqlite', bytes);
+  await gravarIDB(CHAVE_COPIA, { sqlite: bytes, base: baseSync });
 }
 // Garante que nada se perde se a página for fechada logo depois de salvar
 window.addEventListener('pagehide', () => { if (salvarTimer) salvarAgora(); });
@@ -194,7 +207,15 @@ let pronto = null;
 export function iniciarBanco() {
   if (!pronto) pronto = (async () => {
     SQL = await initSqlJs({ locateFile: () => wasmUrl });
-    const salvo = await lerIDB('sqlite').catch(() => null);
+    const copia = await lerIDB(CHAVE_COPIA).catch(() => null);
+    let salvo = copia?.sqlite;
+    baseSync = copia?.base || null;
+    if (!copia) {
+      // Vindo de versão até a 10.6: o banco e a base podem não combinar. Sem base, o GitHub vale e o aparelho recebe tudo.
+      // O banco antigo continua guardado na chave 'sqlite'. Tirar 'sync_base' faz as abas antigas abertas também receberem tudo.
+      salvo = await lerIDB('sqlite').catch(() => null);
+      if (salvo) await gravarIDB('sync_base', null).catch(() => {});
+    }
     if (salvo) {
       banco = new SQL.Database(salvo);
       prepararConexao();
@@ -216,6 +237,7 @@ export function iniciarBanco() {
 // Apaga o banco deste aparelho e começa de novo com os dados de teste
 export async function zerarBanco() {
   await iniciarBanco();
+  baseSync = null;
   banco = new SQL.Database();
   prepararConexao();
   banco.exec(SCHEMA);

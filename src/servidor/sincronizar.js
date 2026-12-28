@@ -12,7 +12,7 @@
 //    Se os dois criaram registros com o mesmo número interno (estavam sem
 //    internet), o daqui ganha um número novo — nada se perde.
 // ============================================================
-import db, { aoGravar, nomesTabelas, chaveDe, lerTabela, substituirTabelas, iniciarBanco, lerIDB, gravarIDB } from './banco.js';
+import db, { aoGravar, nomesTabelas, chaveDe, lerTabela, substituirTabelas, iniciarBanco, lerBaseSync, gravarBaseSync } from './banco.js';
 import { registrarGravacao } from './gravacoes';
 
 export const REPO = { dono: 'erodriguesphb', nome: 'sistema-os-dados', ramo: 'main' };
@@ -145,11 +145,9 @@ function api(token) {
 let fabricaApi = api;
 export function usarApiDeTeste(f) { fabricaApi = f || api; }
 
-// ── Base (como estava na última sincronização), guardada no aparelho ──
-const CHAVE_BASE = 'sync_base';
-const lerBase = () => lerIDB(CHAVE_BASE).catch(() => null);
-const gravarBase = b => gravarIDB(CHAVE_BASE, b);
-export const esquecerBase = () => gravarIDB(CHAVE_BASE, null);
+// ── Base (como estava na última sincronização), guardada junto com o banco (banco.js) ──
+const gravarBase = gravarBaseSync;
+export const esquecerBase = () => gravarBaseSync(null);
 
 // Lê as tabelas do GitHub (só baixa os arquivos que mudaram desde a base)
 async function lerRemoto(gh, commitSha, base) {
@@ -316,7 +314,7 @@ function corrigirFormaPagamento() {
 async function umaRodada() {
   corrigirFormaPagamento();
   const gh = fabricaApi(lerToken());
-  const base = await lerBase();
+  const base = lerBaseSync();
   const cabeca = await gh.lerRef();
   if (base && base.commit === cabeca && !sujo) return true;   // nada mudou em lugar nenhum
 
