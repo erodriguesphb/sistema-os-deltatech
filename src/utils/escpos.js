@@ -352,8 +352,7 @@ export function buildEtiqueta(os, empresa = {}, bobina = '58') {
   wordWrap(os.cliente_nome || '-', W).slice(0, 2).forEach(l => doc.center(l));
   doc.bold(false);
   if (equip) wordWrap(equip, W).slice(0, 2).forEach(l => doc.center(l));
-  const datas = ['Entrada ' + data(os.data_entrada), os.data_previsao ? 'Prev. ' + data(os.data_previsao) : ''].filter(Boolean).join('  ');
-  doc.center(datas);
+  doc.center('Entrada ' + data(os.data_entrada));
   doc.qr(linkEtiqueta(os.numero));
   doc.center(transliterate(empresa?.nome_fantasia || empresa?.razao_social || 'DELTATECH PHB'));
   doc.lf(3);

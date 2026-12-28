@@ -15,7 +15,7 @@ function dadosEtiqueta(os, empresa) {
     numero: os.numero || '',
     cliente: os.cliente_nome || '—',
     equip: [os.equip_tipo, os.equip_marca, os.equip_modelo].filter(Boolean).join(' '),
-    datas: [`Entrada ${dataBR(os.data_entrada)}`, os.data_previsao ? `Prev. ${dataBR(os.data_previsao)}` : ''].filter(Boolean).join('  ·  '),
+    entrada: `Entrada ${dataBR(os.data_entrada)}`,   // sem a previsão (pedido do dono, 11.6)
     loja: empresa?.nome_fantasia || empresa?.razao_social || 'DELTATECH PHB',
   };
 }
@@ -29,7 +29,7 @@ function Preview({ os, empresa, bobina }) {
       <div style={{ borderTop: '1.5px dashed #000', margin: '4px 0' }} />
       <div style={{ fontWeight: 800, fontSize: 13 }}>{d.cliente}</div>
       {d.equip && <div style={{ fontSize: 11 }}>{d.equip}</div>}
-      <div style={{ fontSize: 10, marginTop: 2 }}>{d.datas}</div>
+      <div style={{ fontSize: 10, marginTop: 2 }}>{d.entrada}</div>
       <div style={{ display: 'flex', justifyContent: 'center', margin: '4px 0 2px' }} dangerouslySetInnerHTML={{ __html: svgQR(linkEtiqueta(d.numero), { tamanho: 104 }) }} />
       <div style={{ fontSize: 9 }}>{d.loja}</div>
     </div>
@@ -84,7 +84,7 @@ export default function OSEtiqueta({ os, empresa = {}, onClose }) {
   <div class="div"></div>
   <div class="cli">${esc(d.cliente)}</div>
   ${d.equip ? `<div class="peq" style="font-size:9pt">${esc(d.equip)}</div>` : ''}
-  <div class="peq" style="margin-top:0.5mm">${esc(d.datas)}</div>
+  <div class="peq" style="margin-top:0.5mm">${esc(d.entrada)}</div>
   <div style="display:flex;justify-content:center;margin:1mm 0 0.5mm">${svgQR(linkEtiqueta(d.numero), { tamanho: '28mm' })}</div>
   <div class="peq">${esc(d.loja)}</div>
 </div>
