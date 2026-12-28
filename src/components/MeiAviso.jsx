@@ -50,7 +50,6 @@ export default function MeiAviso({ ocultarValores = false, onAbrir }) {
     <div className="space-y-2">
       <Caixa ano={atual.ano} nivel={atual.nivel} onAbrir={onAbrir} titulo={`Teto do MEI ${atual.ano}: ${atual.pct.toFixed(0)}% usado.`}>
         {atual.nivel === 'ok' ? 'Tranquilo.' : ocultarValores ? NIVEIS[atual.nivel].titulo + '. Toque para ver.' : fraseMEI(atual)}
-        {!r.data_confirmada && ' Falta informar a data de abertura do CNPJ.'}
       </Caixa>
       {anterior && (
         <Caixa ano={anterior.ano} nivel={anterior.nivel} onAbrir={onAbrir} titulo={`MEI ${anterior.ano}:`}>{ocultarValores ? 'passou do teto. Toque para ver.' : fraseMEI(anterior)}</Caixa>

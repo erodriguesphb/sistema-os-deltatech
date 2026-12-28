@@ -31,7 +31,7 @@ function OutrasReceitas({ dados, onMudou }) {
     try { await api.delete(`/mei/receitas/${r.id}`); onMudou(dados.ano); }
     catch (err) { alert(err.response?.data?.erro || 'Não foi possível apagar.'); }
   }
-  const lista = [...dados.receitas_fora, ...dados.receitas];
+  const lista = dados.receitas;
   return (
     <div className="card space-y-3">
       <div>
@@ -51,7 +51,7 @@ function OutrasReceitas({ dados, onMudou }) {
           {lista.map(r => (
             <div key={r.id} className="flex items-center gap-3 py-2 text-sm">
               <span className="text-slate-500 w-20 shrink-0">{dataBR(r.data)}</span>
-              <span className="flex-1 min-w-0 truncate text-slate-700">{r.descricao} <span className="text-xs text-slate-400">· {r.tipo === 'comercio' ? 'produto' : 'serviço'} · {r.forma_pagamento || '—'}{r.data < dados.abertura ? ' · antes do CNPJ, fora do teto' : ''}</span></span>
+              <span className="flex-1 min-w-0 truncate text-slate-700">{r.descricao} <span className="text-xs text-slate-400">· {r.tipo === 'comercio' ? 'produto' : 'serviço'} · {r.forma_pagamento || '—'}</span></span>
               <strong className="text-slate-700">{fmt.moeda(r.valor)}</strong>
               <button type="button" onClick={() => apagar(r)} aria-label={`Apagar ${r.descricao}`} className="text-slate-400 hover:text-red-600"><Trash2 size={15} /></button>
             </div>
@@ -66,10 +66,9 @@ export default function MeiContador({ onVoltar, anoInicial }) {
   const { empresa } = useEmpresa();
   const [dados, setDados] = useState(null);
   const [erro, setErro] = useState('');
-  const [data, setData] = useState('');
 
   const carregar = ano => api.get(`/mei${ano ? `?ano=${ano}` : ''}`)
-    .then(r => { setDados(r.data); setData(r.data.config.data_abertura); setErro(''); })
+    .then(r => { setDados(r.data); setErro(''); })
     .catch(e => setErro(e.response?.data?.erro || 'Não foi possível carregar.'));
   useEffect(() => { carregar(anoInicial); }, [anoInicial]);
 
@@ -123,22 +122,14 @@ export default function MeiContador({ onVoltar, anoInicial }) {
         <p className="text-sm text-slate-700 mt-3">{emAndamento || s.nivel.startsWith('passou') ? fraseMEI(s) : 'O ano fechou dentro do teto.'}</p>
         {ano === 2026 && s.nivel === 'passou' && <p className="text-sm text-slate-700 mt-1">Pela regra de transição, quem passou até 20% em 2026 continua MEI em 2027.</p>}
         <p className="text-xs text-slate-500 mt-1">
-          {s.proporcional && `Teto de ${s.meses} ${s.meses === 1 ? 'mês' : 'meses'}, ${dados.data_confirmada ? 'porque o CNPJ abriu' : 'supondo que o CNPJ abriu'} em ${dataBR(dados.abertura)}. `}
+          {s.proporcional && `Teto de ${s.meses} ${s.meses === 1 ? 'mês' : 'meses'}, porque o CNPJ abriu em ${dataBR(dados.abertura)}. `}
           {s.previsao !== null && s.nivel === 'ok' && `Nesse ritmo, o ano fecha em ${fmt.moeda(s.previsao)}. `}
           Conta tudo o que foi feito no ano{dados.a_receber > 0 ? `, inclusive ${fmt.moeda(dados.a_receber)} que o cliente ainda não pagou` : ''}.
         </p>
       </div>
 
       {/* Dados que só o dono sabe */}
-      <div className="card grid grid-cols-1 md:grid-cols-3 gap-4">
-        <div>
-          <label className="label" htmlFor="mei-abertura">Data de abertura do CNPJ</label>
-          <div className="flex gap-2">
-            <input id="mei-abertura" type="date" className="input-field" value={data} onChange={e => setData(e.target.value)} />
-            <button type="button" className="btn-primary" disabled={!data || data === config.data_abertura} onClick={() => salvar({ data_abertura: data })}>Salvar</button>
-          </div>
-          <p className={`text-xs mt-1 ${dados.data_confirmada ? 'text-slate-400' : 'text-red-600 font-semibold'}`}>{dados.data_confirmada ? 'Está no cartão CNPJ.' : 'Falta informar. Está no cartão CNPJ. Por enquanto o teto usa 22/10/2026.'}</p>
-        </div>
+      <div className="card grid grid-cols-1 md:grid-cols-2 gap-4">
         <div>
           <label className="label" htmlFor="mei-empregado">Teve empregado em {ano}?</label>
           <select id="mei-empregado" className="input-field" value={empregado === undefined ? '' : String(empregado)} onChange={e => e.target.value && salvar({ ano, empregado: e.target.value === 'true' })}>
@@ -177,9 +168,8 @@ export default function MeiContador({ onVoltar, anoInicial }) {
           </ul>
         )}
         <div className="flex flex-wrap items-center gap-2">
-          <button type="button" className="btn-primary" disabled={!dados.data_confirmada} onClick={() => abrirDocumentoMEI(dados, empresa)}><FileText size={15} /> Gerar documento</button>
-          <button type="button" className="btn-secondary" disabled={!dados.data_confirmada} onClick={planilha}><Download size={15} /> Baixar planilha</button>
-          {!dados.data_confirmada && <span className="text-sm text-red-600">Informe primeiro a data de abertura do CNPJ.</span>}
+          <button type="button" className="btn-primary" onClick={() => abrirDocumentoMEI(dados, empresa)}><FileText size={15} /> Gerar documento</button>
+          <button type="button" className="btn-secondary" onClick={planilha}><Download size={15} /> Baixar planilha</button>
         </div>
         {emAndamento
           ? <p className="text-xs text-slate-500">O ano ainda não terminou. O documento para a declaração sai completo a partir de 1º de janeiro de {ano + 1}, e o prazo é 31 de maio.</p>
@@ -201,7 +191,6 @@ export default function MeiContador({ onVoltar, anoInicial }) {
           </tbody>
         </table>
         <p className="text-xs text-slate-400 mt-2">Mês do calendário, pelo dia em que o serviço foi entregue. Por isso pode ser diferente do mês da loja (22 a 21).</p>
-        {dados.antes_abertura.total > 0 && <p className="text-xs text-amber-700 mt-1">{fmt.moeda(dados.antes_abertura.total)} de {ano} são de antes da abertura do CNPJ e ficaram fora do teto. Aparecem no documento para o contador orientar.</p>}
       </div>
     </div>
   );

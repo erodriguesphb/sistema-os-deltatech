@@ -7,6 +7,9 @@
 //  - Passou até 20%: comunica e paga a diferença. Passou mais de 20%: o desenquadramento volta ao começo.
 //  Se a lei mudar o teto, mude só a tabela TETOS.
 // ============================================================
+// Data de abertura do CNPJ, conferida no Certificado MEI em 27/12/2026. A loja abriu dois dias antes (INICIO_LOJA).
+export const ABERTURA_CNPJ = '2026-10-24';
+
 const TETOS = [
   { desde: 2028, ano: 140000, mes: 11666.67 },
   { desde: 2027, ano: 110000, mes: 9166.67 },

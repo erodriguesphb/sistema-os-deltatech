@@ -22,7 +22,7 @@ export function montarDocumentoMEI(d, empresa = {}) {
   const conferir = [
     parcial && `O ano de ${ano} ainda não terminou. Os valores vão até ${new Date().toLocaleDateString('pt-BR')}.`,
     d.a_receber > 0 && `${$(d.a_receber)} são de serviços entregues que o cliente ainda não pagou. Estão no total.`,
-    d.antes_abertura.total > 0 && `${$(d.antes_abertura.total)} (${d.antes_abertura.qtd} ${d.antes_abertura.qtd === 1 ? 'recebimento' : 'recebimentos'}) são de antes da abertura do CNPJ e NÃO estão no total. Orientar como declarar.`,
+    d.antes_cnpj.total > 0 && `${$(d.antes_cnpj.total)} (${d.antes_cnpj.qtd} ${d.antes_cnpj.qtd === 1 ? 'serviço ou venda' : 'serviços ou vendas'}) são de 22 e 23/10/2026, entre a abertura da loja e a do CNPJ. Estão no total.`,
     d.config.conta_pix === 'cpf' && 'O Pix da loja é recebido na conta do CPF do titular.',
     semForma && `${semForma.qtd} ${semForma.qtd === 1 ? 'recebimento' : 'recebimentos'} sem a forma de pagamento anotada (${$(semForma.total)}).`,
     d.clientes_cnpj.length > 0 && 'Há serviços para clientes com CNPJ, que exigem nota fiscal. Conferir se foram emitidas.',

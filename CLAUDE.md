@@ -213,7 +213,7 @@ Relatórios → botão **"MEI e contador"** (`MeiContador.jsx`, rota `src/servid
 - **Teto:** R$ 81 mil em 2026, R$ 110 mil em 2027 e R$ 140 mil a partir de 2028 (LC 238/2026 e Resolução CGSN 198/2026). No ano de abertura é proporcional, e o mês da abertura conta inteiro.
 - **Ano do MEI = janeiro a dezembro.** É a única parte do sistema que não segue o mês da loja.
 - **A receita conta no dia em que o serviço foi entregue**, paga ou não. "Aguardando pagamento" já entra. Por isso o total pode ser diferente dos outros relatórios.
-- **Data de abertura do CNPJ:** o dono informa na tela. Sem ela, o teto usa `INICIO_LOJA` e o documento não é gerado. O dono disse que a *loja* abriu em 22/10/2026; a data do *CNPJ* ainda não foi confirmada. O que foi recebido antes da abertura fica fora do teto e aparece separado.
+- **Datas:** a loja abriu em 22/10/2026 (`INICIO_LOJA`) e o **CNPJ em 24/10/2026** (`ABERTURA_CNPJ` em `src/utils/mei.js`, conferido no Certificado MEI). O teto usa a do CNPJ: em 2026 são 3 meses, R$ 20.250. **O que é de antes de 22/10/2026 não existe para o MEI** (regra do dono em 27/12/2026, versão 10.2). O que entrou em 22 e 23/10 conta, e o documento avisa o contador.
 - **Alertas** (`MeiAviso.jsx`, no Painel e nos Relatórios): atenção com 70% ou previsão acima do teto, quase no teto com 90%, passou, passou mais de 20%. **Declaração anual:** aparece em 1º de janeiro, fica laranja nos últimos 31 dias, vermelha depois de 31 de maio, e some ao marcar "já foi entregue".
 - **Documento do contador** (`src/utils/documentoMei.js`): comércio (itens "Peça") e serviços separados, já com o desconto dividido, mês a mês, formas, clientes com CNPJ, despesas, pontos a conferir e lista das OS. Também sai em planilha.
 - **Outras receitas** (venda sem OS): tabela `mei_receitas`. Entram só no MEI, não no caixa.
@@ -222,8 +222,6 @@ Relatórios → botão **"MEI e contador"** (`MeiContador.jsx`, rota `src/servid
 - No router do sistema, `router.use()` aceita **uma função por vez**.
 
 ## Pendências
-
-- **Data de abertura do CNPJ:** o dono precisa conferir no cartão CNPJ e informar em Relatórios → MEI e contador.
 
 - **OS-2026-0020**: "pago em" 01/10/2026 é **antes** da entrada, que foi em 08/10/2026. O dono corrige a data na própria OS.
 - Os **feriados municipais de Parnaíba** não estão no modelo. Acrescente-os em `feriadosDoAno` quando o dono informar as datas.
