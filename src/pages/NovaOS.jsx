@@ -331,7 +331,16 @@ export default function NovaOS() {
             <h2 className="font-semibold text-slate-700">3. Problema e Detalhes</h2>
             <div className="grid sm:grid-cols-2 gap-4">
               <Field label="Descrição do Problema *" value={form.problema_descrito} onChange={upd('problema_descrito')} rows={3} span={2} required/>
-              <Field label="Previsão de entrega" value={form.data_previsao} onChange={upd('data_previsao')} type="date"/>
+              {/* A entrada é gravada sozinha. Sem ela à vista, a data de entrada era digitada na previsão (OS-2026-0067) */}
+              <div>
+                <p className="label">Data de entrada</p>
+                <p className="input-field bg-slate-100 text-slate-600">{new Date().toLocaleDateString('pt-BR')}</p>
+                <p className="text-xs text-slate-500 mt-1">Automática: não precisa preencher.</p>
+              </div>
+              <div>
+                <Field label="Previsão de entrega (opcional)" value={form.data_previsao} onChange={upd('data_previsao')} type="date"/>
+                <p className="text-xs text-slate-500 mt-1">Quando o aparelho fica pronto. O cliente vê esta data.</p>
+              </div>
               <SelectField label="Aberta por" value={form.criado_por_id} onChange={upd('criado_por_id')}
                 options={tecnicos.map(t => ({ value: t.id, label: t.nome }))}/>
             </div>
