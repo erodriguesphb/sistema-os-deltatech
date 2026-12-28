@@ -199,7 +199,6 @@ router.get('/dashboard', (req, res) => {
 
   const por_status = db.prepare(`
     SELECT status, COUNT(*) as quantidade FROM ordens_servico
-    WHERE status NOT IN ('cancelado')
     GROUP BY status
   `).all();
 
@@ -417,7 +416,9 @@ router.get('/periodo', exigirPermissao('relatorios','visualizar'), (req, res) =>
            u.nome AS tecnico_nome,
            ${sqCustoItens} AS custo_itens,
            ${sqAnalise} AS valor_analise, ${TAXA_CANCELADA} AS taxa_cancelada,
-           ${sqDataRecebimento} AS data_recebimento
+           ${sqDataRecebimento} AS data_recebimento,
+           CASE WHEN os.status IN ('cancelado','sem_reparo') THEN (SELECT m.motivo FROM os_motivos m WHERE m.ordem_id = os.id AND m.tipo = os.status
+             ORDER BY m.criado_em DESC, m.id DESC LIMIT 1) END AS motivo_fim
     FROM ordens_servico os
     LEFT JOIN clientes c ON c.id = os.cliente_id
     LEFT JOIN equipamentos e ON e.id = os.equipamento_id

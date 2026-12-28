@@ -292,6 +292,11 @@ Relatórios → botão **"MEI e contador"** (`MeiContador.jsx`, rota `src/servid
 - O sistema **não escolhe foto sozinho** e não usa busca paga: foto errada faz pegar a peça errada (decisão do dono).
 - Tabela nova `produto_fotos`, JPEG de até 480 px. Rotas `GET /produtos/fotos` e `PUT /produtos/:id/foto`. A lista de produtos **não** leva as fotos, porque o menu a pede o tempo todo.
 
+## Canceladas e filtro por status (Versão 12.1, 28/12/2026)
+
+- Painel → "OS por Status" conta também as canceladas (antes ficavam escondidas).
+- Relatórios → Resumo: filtro por status na lista do período, também clicando na "Distribuição por Status". Cancelada e Sem reparo mostram o motivo (`motivo_fim`, de `os_motivos`), que vai na planilha. Os totais do período não mudam com o filtro. Cancelada sem taxa paga conta no dia da **entrada** e mostra "—" no valor.
+
 ## Pendências
 
 - **OS-2026-0020**: o pagamento está com data de antes da entrada. O dono corrige na própria OS, em "Corrigir datas" (10.8). Detalhes em `CLAUDE.local.md`.

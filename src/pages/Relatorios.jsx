@@ -179,8 +179,14 @@ function AbaResumo({ dados, isAdmin, onMetaSalva }) {
   const umMes = !!mesDaLojaDoIntervalo(dados.inicio, dados.fim) || (dados.inicio.endsWith('-01') && dados.inicio.slice(0, 7) === dados.fim.slice(0, 7));
   const t = periodo.totais;
   const a = periodo.anterior; // só vem para admin
+  const [filtroStatus, setFiltroStatus] = useState('');   // lista de OS do período
   const porStatus = {};
   periodo.ordens.forEach(o => { porStatus[o.status] = (porStatus[o.status] || 0) + 1; });
+  const ordensLista = filtroStatus ? periodo.ordens.filter(o => o.status === filtroStatus) : periodo.ordens;
+  function filtrarStatus(status) {
+    setFiltroStatus(status);
+    document.getElementById('os-do-periodo')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
   const proporcional = t.despesas_fixas_meses != null && !Number.isInteger(t.despesas_fixas_meses);
   const mesesFixas = !proporcional && t.despesas_fixas_meses > 1 ? ` (${t.despesas_fixas_meses} meses × ${fmt.moeda(t.despesas_fixas_mensal)})` : '';
 
@@ -381,13 +387,14 @@ function AbaResumo({ dados, isAdmin, onMetaSalva }) {
           <h3 className="font-semibold text-slate-700 text-sm mb-3">Distribuição por Status</h3>
           <div className="space-y-2">
             {Object.entries(porStatus).map(([status, qty]) => (
-              <div key={status} className="flex items-center justify-between">
+              <button key={status} type="button" onClick={() => filtrarStatus(status)} title="Ver estas OS na lista abaixo"
+                className="w-full flex items-center justify-between hover:bg-slate-50 rounded px-1 -mx-1 transition-colors">
                 <span className={STATUS_COLORS[status]}>{STATUS_LABELS[status] || status}</span>
                 <div className="flex items-center gap-2">
                   <BarInline value={qty} max={t.total_os} colorClass="bg-blue-400"/>
                   <span className="font-bold text-slate-700 text-sm w-6 text-right">{qty}</span>
                 </div>
-              </div>
+              </button>
             ))}
           </div>
         </div>
@@ -416,12 +423,16 @@ function AbaResumo({ dados, isAdmin, onMetaSalva }) {
       </div>
 
       {/* Tabela de OS */}
-      <div className="card p-0 overflow-hidden">
-        <div className="px-5 py-3 border-b bg-slate-50 flex items-center gap-2">
+      <div id="os-do-periodo" className="card p-0 overflow-hidden scroll-mt-4">
+        <div className="px-5 py-3 border-b bg-slate-50 flex items-center gap-2 flex-wrap">
           <FileText size={15} className="text-slate-500"/>
-          <h3 className="font-semibold text-slate-700 text-sm">Ordens de Serviço no período ({periodo.ordens.length})</h3>
+          <h3 className="font-semibold text-slate-700 text-sm">Ordens de Serviço no período ({ordensLista.length}{filtroStatus ? ` de ${periodo.ordens.length}` : ''})</h3>
+          <select aria-label="Filtrar por status" className="input-field w-auto ml-auto py-1 text-xs" value={filtroStatus} onChange={e => setFiltroStatus(e.target.value)}>
+            <option value="">Todos os status</option>
+            {Object.entries(STATUS_LABELS).map(([s, nome]) => <option key={s} value={s}>{nome} ({porStatus[s] || 0})</option>)}
+          </select>
         </div>
-        {periodo.ordens.length === 0 ? <Vazio/> : (
+        {ordensLista.length === 0 ? <Vazio msg={filtroStatus ? 'Nenhuma OS com este status no período.' : undefined}/> : (
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead className="bg-slate-50 border-b">
@@ -437,24 +448,28 @@ function AbaResumo({ dados, isAdmin, onMetaSalva }) {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-50">
-                {periodo.ordens.map(os => {
+                {ordensLista.map(os => {
+                  const semValor = os.status === 'cancelado' && !os.taxa_cancelada;   // cancelada sem taxa paga não é dinheiro
                   const custo = (os.custo_itens||0)+(os.custo_mao_obra||0);
                   const lucro = (os.valor_total||0) - custo;
                   return (
                     <tr key={os.id} className="hover:bg-slate-50">
-                      <td className="px-4 py-2 font-mono text-blue-700 text-xs">{os.numero}</td>
+                      <td className="px-4 py-2 font-mono text-xs"><Link to={`/ordens/${os.id}`} className="text-blue-700 hover:underline">{os.numero}</Link></td>
                       <td className="px-4 py-2 text-slate-700 text-xs">{os.cliente_nome}</td>
                       <td className="px-4 py-2 text-slate-500 text-xs hidden md:table-cell">{os.equip_tipo} {os.equip_modelo}</td>
-                      <td className="px-4 py-2"><span className={STATUS_COLORS[os.status]}>{STATUS_LABELS[os.status]}</span></td>
+                      <td className="px-4 py-2">
+                        <span className={STATUS_COLORS[os.status]}>{STATUS_LABELS[os.status]}</span>
+                        {['cancelado', 'sem_reparo'].includes(os.status) && <p className="text-xs text-slate-500 mt-1 max-w-xs">{os.motivo_fim || 'Motivo não informado'}</p>}
+                      </td>
                       <td className="px-4 py-2 text-slate-500 text-xs hidden sm:table-cell">{os.tecnico_nome||'—'}</td>
-                      {isAdmin && <td className="px-4 py-2 text-right text-xs font-semibold">{fmt.moeda(os.valor_total)}</td>}
-                      {isAdmin && <td className="px-4 py-2 text-right text-xs text-amber-700 hidden lg:table-cell">{fmt.moeda(custo)}</td>}
-                      {isAdmin && <td className="px-4 py-2 text-right hidden lg:table-cell"><LucroCell v={lucro}/></td>}
+                      {isAdmin && <td className="px-4 py-2 text-right text-xs font-semibold">{semValor ? '—' : fmt.moeda(os.valor_total)}</td>}
+                      {isAdmin && <td className="px-4 py-2 text-right text-xs text-amber-700 hidden lg:table-cell">{semValor ? '—' : fmt.moeda(custo)}</td>}
+                      {isAdmin && <td className="px-4 py-2 text-right text-xs hidden lg:table-cell">{semValor ? '—' : <LucroCell v={lucro}/>}</td>}
                     </tr>
                   );
                 })}
               </tbody>
-              {isAdmin && periodo.ordens.length > 0 && (
+              {isAdmin && !filtroStatus && (
                 <tfoot>
                   <tr className="border-t-2 border-slate-200 bg-slate-50 font-bold text-sm">
                     <td colSpan={5} className="px-4 py-2.5 text-right text-slate-600">Totais das OS pagas:</td>
@@ -1233,6 +1248,7 @@ function exportarAba(aba, dados, isAdmin, inicio, fim) {
     valor('Total', o => paga(o) ? o.valor_total || 0 : ''), valor('Custo', o => paga(o) ? custoOS(o) : ''),
     valor('Lucro', o => paga(o) ? (o.valor_total || 0) - custoOS(o) : ''),
     valor('Previsto (não pago)', o => !paga(o) && !['cancelado','sem_reparo'].includes(o.status) && o.valor_total ? o.valor_total : ''),
+    $('Motivo (cancelada ou sem reparo)', o => o.motivo_fim || ''),
   ]);
   const colsItens = qtd => so([
     $('Nome', r => r.nome), $('Categoria', r => r.categoria), $('Quantidade', r => r[qtd]), $('Nº de OS', r => r.num_os),
