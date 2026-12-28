@@ -438,12 +438,13 @@ export default function OSDetalhe() {
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div className="flex items-center gap-3">
           <Link to="/" title="Voltar para o Dashboard" className="btn-metal"><ArrowLeft size={18} strokeWidth={2.75}/> Voltar</Link>
-          <div>
+          <div className="min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
               <h1 className="text-xl font-bold text-slate-800 font-mono">{os.numero}</h1>
               <span className={STATUS_COLORS[os.status]}>{STATUS_LABELS[os.status]}</span>
               <GarantiaBadge status={os.status} dataSaida={os.data_saida} updatedAt={os.updated_at} />
             </div>
+            {os.cliente_nome && <p className="text-base font-bold text-slate-800 leading-snug break-words">{os.cliente_nome}</p>}
             <p className="text-slate-500 text-xs">Entrada: {fmt.dataHora(os.data_entrada)}</p>
           </div>
         </div>
