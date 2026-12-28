@@ -10,9 +10,9 @@ const CAMPOS = [
   { key: 'segmento',           label: 'Segmento / Subtítulo', placeholder: 'Ex: Assistência Técnica',      tipo: 'text' },
   { key: 'cnpj',               label: 'CNPJ',                 placeholder: '00.000.000/0000-00',           tipo: 'text' },
   { key: 'inscricao_estadual', label: 'Inscrição Estadual',   placeholder: 'Isento ou número',             tipo: 'text' },
-  { key: 'endereco',           label: 'Endereço Completo',    placeholder: 'Rua, Nº, Bairro, Cidade - UF', tipo: 'text' },
   { key: 'telefone',           label: 'Telefone para Contato',placeholder: '(00) 00000-0000',              tipo: 'text' },
   { key: 'email',              label: 'E-mail',               placeholder: 'contato@empresa.com',          tipo: 'email' },
+  { key: 'endereco',           label: 'Endereço Completo',    placeholder: 'Rua, Nº, Bairro, Cidade - UF', tipo: 'text', largo: true },
 ];
 
 // Reduz a logo para no máx. 800px no maior lado e devolve PNG (mantém transparência).
@@ -128,7 +128,7 @@ export default function DadosEmpresa() {
   }
 
   return (
-    <div className="max-w-2xl mx-auto">
+    <div className="max-w-7xl mx-auto">
 
       {/* Cabeçalho */}
       <div className="flex items-center gap-3 mb-6">
@@ -141,19 +141,19 @@ export default function DadosEmpresa() {
         </div>
       </div>
 
-      <form onSubmit={handleSalvar} className="space-y-6">
+      <form onSubmit={handleSalvar} className="grid gap-6 lg:grid-cols-[300px_minmax(0,1fr)] items-start">
 
         {/* Card: Logo */}
         <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
           <h2 className="text-sm font-semibold text-slate-700 uppercase tracking-wider mb-4">Logo da Empresa</h2>
 
-          <div className="flex items-start gap-5">
+          <div className="flex items-start gap-5 lg:flex-col lg:items-center">
             {/* Preview */}
             <div className="relative flex-shrink-0">
               {logoPreview
                 ? <img src={logoPreview} alt="Logo"
-                       className="w-24 h-24 rounded-2xl object-contain border-2 border-slate-200 bg-slate-50 shadow"/>
-                : <div className="w-24 h-24 rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50
+                       className="w-24 h-24 lg:w-48 lg:h-48 rounded-2xl object-contain border-2 border-slate-200 bg-slate-50 shadow"/>
+                : <div className="w-24 h-24 lg:w-48 lg:h-48 rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50
                                   flex flex-col items-center justify-center text-slate-400">
                     <ImagePlus size={22} />
                     <span className="text-xs mt-1">Sem logo</span>
@@ -169,7 +169,7 @@ export default function DadosEmpresa() {
             </div>
 
             {/* Instruções + botão */}
-            <div className="flex-1">
+            <div className="flex-1 lg:flex-none lg:w-full">
               <p className="text-sm text-slate-600 mb-1">
                 A logo aparecerá no <strong>sidebar</strong>, tela de <strong>login</strong>, tela de <strong>carregamento</strong> e
                 <strong> Imprimir OS</strong>. O cupom térmico usa uma logo própria em preto e branco.
@@ -183,7 +183,7 @@ export default function DadosEmpresa() {
                 onChange={handleLogoChange}
               />
               <button type="button" onClick={() => inputLogoRef.current?.click()}
-                className="flex items-center gap-2 bg-blue-50 hover:bg-blue-100 text-blue-700
+                className="lg:w-full flex items-center justify-center gap-2 bg-blue-50 hover:bg-blue-100 text-blue-700
                            border border-blue-200 rounded-xl px-4 py-2 text-sm font-medium transition-colors">
                 <Upload size={15} />
                 {logoPreview ? 'Trocar Logo' : 'Enviar Logo'}
@@ -192,16 +192,17 @@ export default function DadosEmpresa() {
           </div>
         </div>
 
-        {/* Card: Dados cadastrais */}
+        {/* Dados cadastrais, aviso e botão salvar */}
+        <div className="space-y-6 min-w-0">
         <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
           <h2 className="text-sm font-semibold text-slate-700 uppercase tracking-wider mb-4">📌 Dados Cadastrais</h2>
           <p className="text-xs text-slate-500 mb-5">
             Apenas os campos preenchidos serão exibidos nas impressões.
           </p>
 
-          <div className="space-y-4">
-            {CAMPOS.map(({ key, label, placeholder, tipo }) => (
-              <div key={key}>
+          <div className="grid gap-x-5 gap-y-4 sm:grid-cols-2">
+            {CAMPOS.map(({ key, label, placeholder, tipo, largo }) => (
+              <div key={key} className={largo ? 'sm:col-span-2' : ''}>
                 <label className="block text-xs font-semibold text-slate-600 uppercase tracking-wider mb-1.5">
                   {label}
                 </label>
@@ -247,6 +248,7 @@ export default function DadosEmpresa() {
             : <><Save size={18}/> Salvar Dados da Empresa</>
           }
         </button>
+        </div>
 
       </form>
     </div>
