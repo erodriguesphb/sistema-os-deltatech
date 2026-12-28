@@ -37,6 +37,7 @@ const LIGACOES = {
   os_espera_cliente:   { ordem_id: 'ordens_servico', usuario_id: 'usuarios' },
   os_taxa_bancada:     { ordem_id: 'ordens_servico', usuario_id: 'usuarios' },
   os_analise_cobrada:  { ordem_id: 'ordens_servico', usuario_id: 'usuarios' },
+  os_nota_empresa:     { ordem_id: 'ordens_servico', usuario_id: 'usuarios' },
   mei_receitas:        { usuario_id: 'usuarios' },
 };
 
@@ -257,7 +258,7 @@ function corrigirRepetidos(dados, trocas) {
 
   // Tabelas com uma linha por OS (UNIQUE ordem_id): se os dois aparelhos gravaram para a mesma OS,
   // fica só a mais recente. Antes a gravação no banco batia no UNIQUE e a sincronização travava de vez.
-  for (const [t, colData] of [['os_analise_cobrada', 'criado_em'], ['os_taxa_bancada', 'criado_em'], ['os_retornos_garantia', 'criado_em'], ['cupom_usos', 'usado_em']]) {
+  for (const [t, colData] of [['os_analise_cobrada', 'criado_em'], ['os_taxa_bancada', 'criado_em'], ['os_retornos_garantia', 'criado_em'], ['os_nota_empresa', 'criado_em'], ['cupom_usos', 'usado_em']]) {
     const m = dados[t]; if (!m) continue;
     const porOS = new Map();
     for (const [k, txt] of Object.entries(m)) {

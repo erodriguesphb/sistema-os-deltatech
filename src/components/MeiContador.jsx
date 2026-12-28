@@ -9,6 +9,7 @@ import { PAGAMENTOS } from './FluxoStatus';
 import { NIVEIS, fraseMEI } from './MeiAviso';
 import { MESES, PIX_INFORMADO } from '../utils/mei';
 import { lerNumeroBR } from '../utils/numeroBR';
+import MeiNotas from './MeiNotas';
 import { baixarCSV } from '../utils/csv';
 import { abrirDocumentoMEI } from '../utils/documentoMei';
 
@@ -96,7 +97,7 @@ export default function MeiContador({ onVoltar, anoInicial }) {
     ].sort((a, b) => a.data.localeCompare(b.data));
     baixarCSV(`mei-${ano}.csv`, [
       ['Data do serviço ou venda', l => dataBR(l.data)], ['Recebido em', l => dataBR(l.pago_em)], ['Origem', l => l.origem], ['Cliente ou descrição', l => l.quem],
-      ['CPF/CNPJ', l => l.cliente_doc], ['Serviços', l => l.servico], ['Peças e produtos', l => l.comercio], ['Total', l => l.valor], ['Forma', l => l.forma],
+      ['CPF/CNPJ', l => l.nf_cnpj || l.cliente_doc], ['Empresa da nota', l => l.nf_empresa], ['Número da nota', l => l.nf_numero], ['Serviços', l => l.servico], ['Peças e produtos', l => l.comercio], ['Total', l => l.valor], ['Forma', l => l.forma],
     ], linhas);
   }
 
@@ -175,6 +176,8 @@ export default function MeiContador({ onVoltar, anoInicial }) {
           ? <p className="text-xs text-slate-500">O ano ainda não terminou. O documento para a declaração sai completo a partir de 1º de janeiro de {ano + 1}, e o prazo é 31 de maio.</p>
           : <label className="flex items-center gap-2 text-sm text-slate-700"><input type="checkbox" checked={!!entregue} onChange={e => salvar({ ano, entregue: e.target.checked })} /> A declaração de {ano} já foi entregue{entregue ? ` (marcado em ${dataBR(entregue)})` : ''}</label>}
       </div>
+
+      <MeiNotas dados={dados} onMudou={mudou} />
 
       <OutrasReceitas dados={dados} onMudou={mudou} />
 

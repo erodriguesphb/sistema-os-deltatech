@@ -2,7 +2,7 @@
 // Vem de GET /mei?ano=. Só mostra números do sistema: não é a declaração nem documento fiscal.
 import { esc } from './escaparHtml';
 import { fmt } from './api';
-import { MESES } from './mei';
+import { MESES, ehCNPJ, formatarCNPJ } from './mei';
 
 const dataBR = s => (s ? s.slice(0, 10).split('-').reverse().join('/') : '—');
 const $ = fmt.moeda;
@@ -19,13 +19,20 @@ export function montarDocumentoMEI(d, empresa = {}) {
   const campo = (rot, v) => `<tr><td class="rot">${rot}</td><td>${v ? esc(v) : '<em>não informado</em>'}</td></tr>`;
   const recebido = Math.round((d.total - d.a_receber) * 100) / 100;
 
+  // Nota para empresa com a OS no nome de outra pessoa: mostra a empresa e quem está na OS
+  const quem = o => !o.nf_empresa ? esc(o.cliente_nome || '—')
+    : esc(o.nf_empresa) + (o.cliente_nome && o.cliente_nome !== o.nf_empresa ? ` (OS em nome de ${esc(o.cliente_nome)})` : '');
+  const semNota = d.clientes_cnpj.filter(o => !o.nf_empresa);
+  const notaIncompleta = d.clientes_cnpj.filter(o => o.nf_empresa && !(o.nf_numero && (o.nf_cnpj || ehCNPJ(o.cliente_doc))));
+
   const conferir = [
     parcial && `O ano de ${ano} ainda não terminou. Os valores vão até ${new Date().toLocaleDateString('pt-BR')}.`,
     d.a_receber > 0 && `${$(d.a_receber)} são de serviços entregues que o cliente ainda não pagou. Estão no total.`,
     d.antes_cnpj.total > 0 && `${$(d.antes_cnpj.total)} (${d.antes_cnpj.qtd} ${d.antes_cnpj.qtd === 1 ? 'serviço ou venda' : 'serviços ou vendas'}) são de 22 e 23/10/2026, entre a abertura da loja e a do CNPJ. Estão no total.`,
     d.config.conta_pix === 'cpf' && 'O Pix da loja é recebido na conta do CPF do titular.',
     semForma && `${semForma.qtd} ${semForma.qtd === 1 ? 'recebimento' : 'recebimentos'} sem a forma de pagamento anotada (${$(semForma.total)}).`,
-    d.clientes_cnpj.length > 0 && 'Há serviços para clientes com CNPJ, que exigem nota fiscal. Conferir se foram emitidas.',
+    semNota.length > 0 && `${semNota.length} ${semNota.length === 1 ? 'serviço' : 'serviços'} para cliente com CNPJ sem nota fiscal informada: ${semNota.map(o => esc(o.numero)).join(', ')}.`,
+    notaIncompleta.length > 0 && `Falta o número da nota ou o CNPJ da empresa: ${notaIncompleta.map(o => esc(o.numero)).join(', ')}.`,
     s.nivel === 'passou' && `A receita passou do teto em até 20%. Prazo para comunicar: ${s.prazo}.`,
     s.nivel === 'passou20' && `A receita passou do teto em mais de 20%. Prazo para comunicar: ${s.prazo}.`,
     emp === undefined && 'O titular ainda não informou se teve empregado.',
@@ -69,7 +76,9 @@ ${tabela([['Mês'], ['Comércio', 1], ['Serviços', 1], ['Total', 1]], d.meses.m
 <h2>5. Como foi recebido</h2>
 ${tabela([['Forma'], ['Quantidade', 1], ['Valor', 1]], d.formas.map(f => [esc(f.forma), f.qtd, $(f.total)]), ['Total', d.formas.reduce((t, f) => t + f.qtd, 0), $(d.total)])}
 
-${d.clientes_cnpj.length ? `<h2>6. Clientes com CNPJ</h2>${tabela([['Data'], ['OS'], ['Cliente'], ['CNPJ'], ['Valor', 1]], d.clientes_cnpj.map(o => [dataBR(o.data), esc(o.numero), esc(o.cliente_nome || '—'), esc(o.cliente_doc), $(o.valor)]))}` : '<h2>6. Clientes com CNPJ</h2><p>Nenhum cliente cadastrado com CNPJ neste ano.</p>'}
+<h2>6. Serviços para empresas e notas fiscais</h2>
+${d.clientes_cnpj.length ? tabela([['OS'], ['Empresa'], ['CNPJ'], ['Nota fiscal'], ['Recebido'], ['Valor', 1]], d.clientes_cnpj.map(o => [esc(o.numero), quem(o), esc(formatarCNPJ(o.nf_cnpj || o.cliente_doc)) || 'a informar',
+  !o.nf_empresa ? 'não informada' : `${o.nf_numero ? `nº ${esc(o.nf_numero)}` : 'emitida, falta o número'}${o.nf_data ? `, ${dataBR(o.nf_data)}` : ''}`, o.a_receber ? 'a receber' : `${dataBR(o.pago_em)}, ${esc(o.forma_pagamento || 'forma não informada')}`, $(o.valor)])) : '<p>Nenhum serviço para empresa neste ano.</p>'}
 
 <h2>7. Despesas anotadas no sistema</h2>
 <p>Peças usadas nas OS: <strong>${$(d.custos.pecas)}</strong>. Outros custos das OS: <strong>${$(d.custos.servicos)}</strong>.${d.contas_fixas.length ? ` Contas do mês (valor atual): ${d.contas_fixas.map(c => `${esc(c.nome)} ${$(c.valor)}`).join(', ')}.` : ''}</p>
@@ -80,7 +89,7 @@ ${d.clientes_cnpj.length ? `<h2>6. Clientes com CNPJ</h2>${tabela([['Data'], ['O
 
 <h2>9. Lista completa</h2>
 ${tabela([['Data'], ['Origem'], ['Cliente ou descrição'], ['Recebido em'], ['Forma'], ['Comércio', 1], ['Serviços', 1], ['Total', 1]],
-  [...d.ordens.map(o => ({ data: o.data, l: [dataBR(o.data), esc(o.numero), esc(o.cliente_nome || '—'), o.a_receber ? 'a receber' : dataBR(o.pago_em), o.a_receber ? '—' : esc(o.forma_pagamento || 'Não informado'), $(o.comercio), $(o.servico), $(o.valor)] })),
+  [...d.ordens.map(o => ({ data: o.data, l: [dataBR(o.data), esc(o.numero), quem(o), o.a_receber ? 'a receber' : dataBR(o.pago_em), o.a_receber ? '—' : esc(o.forma_pagamento || 'Não informado'), $(o.comercio), $(o.servico), $(o.valor)] })),
    ...d.receitas.map(r => ({ data: r.data, l: [dataBR(r.data), 'Sem OS', esc(r.descricao), dataBR(r.data), esc(r.forma_pagamento || 'Não informado'), $(r.tipo === 'comercio' ? r.valor : 0), $(r.tipo === 'servico' ? r.valor : 0), $(r.valor)] }))]
     .sort((a, b) => a.data.localeCompare(b.data)).map(x => x.l),
   ['Total', '', '', '', '', $(d.comercio), $(d.servico), $(d.total)])}

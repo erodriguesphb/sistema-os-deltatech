@@ -13,7 +13,7 @@ import { autenticar, apenasAdmin } from '../middleware.js';
 import { INICIO_LOJA } from '../previsao.js';
 import { lerContas } from './lembretes-contas.js';
 import { sqDataRecebimento, sqRecebido, RECEBEU, PAGA, sqFatorDesconto } from './relatorios.js';
-import { ABERTURA_CNPJ, situacaoMEI, declaracaoPendente, ehCNPJ } from '../../utils/mei.js';
+import { ABERTURA_CNPJ, situacaoMEI, declaracaoPendente, ehCNPJ, cnpjValido, formatarCNPJ } from '../../utils/mei.js';
 
 const router = Router();
 router.use(autenticar);
@@ -44,12 +44,14 @@ const somaItens = (cond, valor) => `COALESCE((SELECT SUM(${valor}) FROM itens_os
 function lerOrdens() {
   return db.prepare(`
     SELECT os.id, os.numero, os.status, c.nome AS cliente_nome, c.cpf_cnpj AS cliente_doc, os.forma_pagamento,
+           nf.empresa AS nf_empresa, nf.cnpj AS nf_cnpj, nf.numero AS nf_numero, nf.emitida_em AS nf_data,
            date(${sqDataServico}) AS data, CASE WHEN ${A_RECEBER} THEN NULL ELSE date(${sqDataRecebimento}) END AS pago_em,
            CASE WHEN ${A_RECEBER} THEN os.valor_total ELSE ${sqRecebido} END AS valor,
            CASE WHEN ${COM_ITENS} THEN ${somaItens(`i.tipo = 'produto'`, 'i.valor_total')} * ${sqFatorDesconto} ELSE 0 END AS pecas,
            CASE WHEN ${COM_ITENS} THEN ${somaItens(`i.tipo = 'produto'`, 'i.valor_custo * i.quantidade')} ELSE 0 END AS custo_pecas,
            CASE WHEN ${COM_ITENS} THEN ${somaItens(`i.tipo <> 'produto'`, 'i.valor_custo * i.quantidade')} + COALESCE(os.custo_mao_obra, 0) ELSE 0 END AS custo_servicos
       FROM ordens_servico os LEFT JOIN clientes c ON c.id = os.cliente_id
+      LEFT JOIN os_nota_empresa nf ON nf.ordem_id = os.id
      WHERE ${RECEBEU} OR ${A_RECEBER}
      ORDER BY data, os.id
   `).all().filter(o => o.valor > 0).map(o => {
@@ -111,7 +113,7 @@ router.get('/', (req, res) => {
     a_receber: soma(ordens.filter(o => o.a_receber), 'valor'),
     antes_cnpj: { qtd: antes.length, total: soma(antes, 'valor') },
     ordens, receitas,
-    clientes_cnpj: ordens.filter(o => ehCNPJ(o.cliente_doc)),
+    clientes_cnpj: ordens.filter(o => o.nf_empresa || ehCNPJ(o.cliente_doc)),
     custos: { pecas: soma(ordens, 'custo_pecas'), servicos: soma(ordens, 'custo_servicos') },
     contas_fixas: lerContas().filter(c => (parseFloat(c.valor) || 0) > 0).map(c => ({ nome: c.nome, valor: parseFloat(c.valor) })),
   });
@@ -132,6 +134,26 @@ router.put('/config', (req, res) => {
   }
   db.prepare('INSERT OR REPLACE INTO configuracoes (chave, valor) VALUES (?, ?)').run(CHAVE, JSON.stringify(c));
   res.json(c);
+});
+
+// Nota fiscal emitida para empresa. O cliente da OS não muda (caso da OS-2026-0017: OS no nome da pessoa, nota para a empresa).
+router.put('/notas/:ordemId', (req, res) => {
+  const b = req.body || {}, texto = (v, n) => String(v || '').trim().slice(0, n);
+  const empresa = texto(b.empresa, 150), numero = texto(b.numero, 60);
+  if (!db.prepare('SELECT 1 FROM ordens_servico WHERE id = ?').get(req.params.ordemId)) return res.status(404).json({ erro: 'OS não encontrada.' });
+  if (!empresa) return res.status(400).json({ erro: 'Informe o nome da empresa.' });
+  if (b.cnpj && !cnpjValido(b.cnpj)) return res.status(400).json({ erro: 'Esse CNPJ não confere. Veja os números na nota.' });
+  if (b.emitida_em && !dataValida(b.emitida_em)) return res.status(400).json({ erro: 'Confira a data da nota.' });
+  db.prepare(`INSERT INTO os_nota_empresa (ordem_id, empresa, cnpj, numero, emitida_em, usuario_id, criado_em) VALUES (?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(ordem_id) DO UPDATE SET empresa = excluded.empresa, cnpj = excluded.cnpj, numero = excluded.numero,
+      emitida_em = excluded.emitida_em, usuario_id = excluded.usuario_id, criado_em = excluded.criado_em`)
+    .run(req.params.ordemId, empresa, b.cnpj ? formatarCNPJ(b.cnpj) : null, numero || null, b.emitida_em || null, req.usuario?.id ?? null, new Date().toISOString());
+  res.json({ ok: true });
+});
+router.delete('/notas/:ordemId', (req, res) => {
+  const r = db.prepare('DELETE FROM os_nota_empresa WHERE ordem_id = ?').run(req.params.ordemId);
+  if (!r.changes) return res.status(404).json({ erro: 'Nota não encontrada.' });
+  res.json({ ok: true });
 });
 
 // Outras receitas: venda ou serviço da loja sem OS

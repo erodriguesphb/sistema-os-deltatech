@@ -74,3 +74,18 @@ export function declaracaoPendente(abertura, entregues = {}, hoje = new Date()) 
 
 // CNPJ tem 14 posições (a partir de 2026 pode ter letras); CPF tem 11
 export const ehCNPJ = doc => String(doc || '').replace(/[^0-9A-Za-z]/g, '').length === 14;
+
+const limparDoc = v => String(v || '').replace(/[^0-9A-Za-z]/g, '').toUpperCase();
+// Confere os dois dígitos finais do CNPJ (vale para o antigo, só com números, e para o novo, com letras)
+export function cnpjValido(doc) {
+  const c = limparDoc(doc);
+  if (!/^[0-9A-Z]{12}\d{2}$/.test(c) || /^(.)\1+$/.test(c)) return false;
+  const digito = n => {
+    let s = 0, p = 2;
+    for (let i = n - 1; i >= 0; i--) { s += (c.charCodeAt(i) - 48) * p; p = p === 9 ? 2 : p + 1; }
+    const r = s % 11;
+    return r < 2 ? 0 : 11 - r;
+  };
+  return digito(12) === Number(c[12]) && digito(13) === Number(c[13]);
+}
+export const formatarCNPJ = doc => limparDoc(doc).replace(/^(.{2})(.{3})(.{3})(.{4})(.{2})$/, '$1.$2.$3/$4-$5');
