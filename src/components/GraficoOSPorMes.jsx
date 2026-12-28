@@ -512,12 +512,20 @@ export default function GraficoOSPorMes({ ocultarValores = false }) {
           {/* Linha do "esperado por mês" */}
           {prev?.esperado != null && prev.esperado > 0 && (() => {
             const y = pad.top + yEscala(prev.esperado);
+            // A etiqueta ocupa 2 meses. Procura, da direita para a esquerda, um lugar livre: longe do mês atual
+            // (projeção, faixa e troféu), da marca "Loja aberta" e de barra que chegue na altura dela.
+            const il = dados.inicio_loja?.ano === ano ? dados.inicio_loja.mes - 1 : -1;
+            const ocupado = i => i === mesAtualIdx || i === il ||
+              (barras[i]?.total > 0 && pad.top + yEscala(barras[i].total) - (campeao?.mes === barras[i].mes ? 40 : 18) < y);
+            let col = 10;
+            while (col >= 0 && (ocupado(col) || ocupado(col + 1))) col--;
+            if (col < 0) col = mesAtualIdx < 6 ? 10 : 0;
+            const cx = pad.left + (col + 1) * colW;
             return (
-              <g>
+              <g pointerEvents="none">
                 <line x1={pad.left} x2={W - pad.right} y1={y} y2={y} stroke="#7c3aed" strokeWidth="1.2" strokeDasharray="6,4" strokeOpacity="0.55" />
-                {/* Etiqueta à esquerda (o mês atual e a projeção ficam à direita no fim do ano) */}
-                <rect x={pad.left + 2} y={y - 15} width="82" height="13" rx="3" fill="#f5f3ff" />
-                <text x={pad.left + 6} y={y - 5} textAnchor="start" fontSize="9.5" fontWeight="700" fill="#6d28d9">esperado ~{esperadoR}/mês</text>
+                <rect x={cx - 53} y={y - 16} width="106" height="14" rx="3" fill="#f5f3ff" />
+                <text id="rotulo-esperado" x={cx} y={y - 5.5} textAnchor="middle" fontSize="9.5" fontWeight="700" fill="#6d28d9">esperado ~{esperadoR}/mês</text>
               </g>
             );
           })()}
