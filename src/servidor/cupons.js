@@ -153,6 +153,8 @@ function validarParaOS(cupom, os) {
   return null;
 }
 
+const FECHADOS = ['entregue', 'sem_reparo', 'cancelado'];
+const FECHADA = 'Esta OS está fechada. Para mudar o cupom, reabra a OS.';
 function dadosOS(osId) {
   const os = db.prepare('SELECT * FROM ordens_servico WHERE id = ?').get(osId);
   if (!os) return null;
@@ -160,11 +162,52 @@ function dadosOS(osId) {
   return os;
 }
 
+// Regra congelada (Versão 10.9): vale a regra do dia em que o cupom foi aplicado. Mudar o cupom depois
+// não muda o valor já combinado com o cliente.
+const CAMPOS_REGRA = ['tipo', 'valor', 'aplica_sobre', 'desconto_maximo', 'valor_minimo'];
+function congelarRegra(osId, cupom) {
+  db.prepare('DELETE FROM os_cupom_regra WHERE ordem_id = ?').run(osId);
+  db.prepare('INSERT INTO os_cupom_regra (ordem_id, cupom_id, regra) VALUES (?, ?, ?)')
+    .run(osId, cupom.id, JSON.stringify(Object.fromEntries(CAMPOS_REGRA.map(c => [c, cupom[c] ?? null]))));
+}
+function regraDaOS(osId, cupomId) {
+  const cupom = cupomId ? db.prepare('SELECT * FROM cupons WHERE id = ?').get(cupomId) : null;
+  if (!cupom) return null;
+  const g = db.prepare('SELECT regra FROM os_cupom_regra WHERE ordem_id = ? AND cupom_id = ?').get(osId, cupomId);
+  try { return g ? { ...cupom, ...JSON.parse(g.regra) } : cupom; } catch { return cupom; }
+}
+// Antes de mudar um cupom: guarda a regra atual nas OS que já o usam
+function congelarUsos(cupomId) {
+  const cupom = db.prepare('SELECT * FROM cupons WHERE id = ?').get(cupomId);
+  if (!cupom) return;
+  db.prepare('SELECT id FROM ordens_servico WHERE cupom_id = ? AND id NOT IN (SELECT ordem_id FROM os_cupom_regra)').all(cupomId)
+    .forEach(o => congelarRegra(o.id, cupom));
+}
+// Trocou o cliente da OS: o cupom serve para o novo cliente? (validade e limite total já foram conferidos ao aplicar)
+function trocarClienteDoCupom(osId, cupomId, clienteId) {
+  const c = db.prepare('SELECT * FROM cupons WHERE id = ?').get(cupomId);
+  if (!c) return null;
+  const outraOS = () => db.prepare("SELECT 1 FROM ordens_servico WHERE cliente_id = ? AND id <> ? AND status <> 'cancelado' LIMIT 1").get(clienteId, osId);
+  const jaUsou = () => db.prepare('SELECT COUNT(*) n FROM cupom_usos WHERE cupom_id = ? AND cliente_id = ? AND ordem_id <> ?').get(c.id, clienteId, osId).n >= c.limite_por_cliente;
+  if ((c.restricao === 'cliente' && String(c.cliente_id) !== String(clienteId)) || (c.restricao === 'novos' && outraOS())
+      || String(c.indicador_cliente_id || '') === String(clienteId) || (c.limite_por_cliente && jaUsou())) {
+    removerDaOS(osId);
+    return `O cupom ${c.codigo} não vale para o novo cliente e foi tirado da OS. Confira o total.`;
+  }
+  db.prepare('UPDATE cupom_usos SET cliente_id = ? WHERE ordem_id = ?').run(clienteId, osId);
+  return null;
+}
+// Presentes gerados por uma OS (fidelidade e recompensa): só valem enquanto ela está entregue
+function pausarPresentes(osId, pausar = true) {
+  db.prepare(`UPDATE cupons SET ativo = ? WHERE origem IN ('fidelidade', 'recompensa') AND origem_ordem_id = ?
+    AND id NOT IN (SELECT cupom_id FROM cupom_usos)`).run(pausar ? 0 : 1, osId);
+}
+
 // Recalcula o cupom da OS e grava valor_cupom + valor_total. Retorna { valor, aviso } ou null.
 function recalcularOS(osId) {
   const os = dadosOS(osId);
   if (!os || !os.cupom_id) return null;
-  const cupom = db.prepare('SELECT * FROM cupons WHERE id = ?').get(os.cupom_id);
+  const cupom = regraDaOS(osId, os.cupom_id);
   const { valor, aviso } = calcularDesconto(cupom, os);
   const total = Math.max(0, r2(num(os.valor_pecas) + num(os.valor_mao_obra) - num(os.desconto) - valor));
   db.prepare('UPDATE ordens_servico SET valor_cupom = ?, valor_total = ? WHERE id = ?').run(valor, total, osId);
@@ -175,6 +218,7 @@ function recalcularOS(osId) {
 function aplicarNaOS(osId, codigo, usuarioId) {
   const os = dadosOS(osId);
   if (!os) return { erro: 'OS não encontrada.', status: 404 };
+  if (FECHADOS.includes(os.status)) return { erro: FECHADA, status: 400 };
   const cupom = db.prepare('SELECT * FROM cupons WHERE codigo = ?').get(normalizarCodigo(codigo));
   const erro = validarParaOS(cupom, os);
   if (erro) return { erro, status: 400 };
@@ -186,6 +230,7 @@ function aplicarNaOS(osId, codigo, usuarioId) {
     db.prepare('DELETE FROM cupom_usos WHERE ordem_id = ?').run(osId);
     db.prepare('INSERT INTO cupom_usos (cupom_id, ordem_id, cliente_id, usuario_id) VALUES (?, ?, ?, ?)')
       .run(cupom.id, osId, os.cliente_id, usuarioId ?? null);
+    congelarRegra(osId, cupom);
     db.prepare('UPDATE ordens_servico SET cupom_id = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?').run(cupom.id, osId);
     db.exec('COMMIT');
   } catch (e) { db.exec('ROLLBACK'); throw e; }
@@ -197,6 +242,7 @@ function removerDaOS(osId) {
   const os = db.prepare('SELECT valor_pecas, valor_mao_obra, desconto, status FROM ordens_servico WHERE id = ?').get(osId);
   if (!os) return;
   db.prepare('DELETE FROM cupom_usos WHERE ordem_id = ?').run(osId);
+  db.prepare('DELETE FROM os_cupom_regra WHERE ordem_id = ?').run(osId);
   const total = Math.max(0, r2(num(os.valor_pecas) + num(os.valor_mao_obra) - num(os.desconto)));
   db.prepare('UPDATE ordens_servico SET cupom_id = NULL, valor_cupom = 0, valor_total = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?')
     .run(total, osId);
@@ -263,6 +309,8 @@ function criarPessoal(clienteId, origem, { usuarioId = null, ordemId = null, sob
   const modelo = { ...(cfg[origem] || cfg.pessoal), ...sobrescrever };
   const prefixo = { retorno: 'VOLTA', aniversario: 'NIVER', fidelidade: 'VOLTE', recompensa: 'GANHOU' }[origem] || 'DT';
   const tipo = modelo.tipo === 'fixo' ? 'fixo' : 'percentual';
+  if (!(num(modelo.valor) > 0)) throw Object.assign(new Error('O valor do desconto está vazio. Preencha em Cupons → Automações.'), { regra: true });
+  if (tipo === 'percentual' && num(modelo.valor) > 100) throw Object.assign(new Error('A porcentagem não pode passar de 100%.'), { regra: true });
   return inserir({
     codigo: gerarCodigo(prefixo),
     descricao: { pessoal: 'Cupom pessoal', retorno: 'Cupom de retorno', aniversario: 'Presente de aniversário',
@@ -328,7 +376,12 @@ function aoMudarStatus(osId, anterior, novo, usuarioId) {
   // Cancelou, voltou para orçamento ou terminou sem reparo (nada cobrado) → devolve o uso do cupom
   if (['cancelado', 'orcamento', 'sem_reparo'].includes(novo) && os.cupom_id) removerDaOS(osId);
 
+  if (['cancelado', 'sem_reparo'].includes(novo)) pausarPresentes(osId);
   if (novo !== 'entregue' || !os.cliente_id) return;
+  recalcularOS(osId);
+  pausarPresentes(osId, false);   // entregue de novo: os presentes que já existem voltam a valer
+  // OS de R$ 0,00 (garantia, cortesia) não gera presente (regra do dono em 27/12/2026)
+  if (!(num(db.prepare('SELECT valor_total FROM ordens_servico WHERE id = ?').get(osId)?.valor_total) > 0)) return;
   const cfg = lerConfig();
 
   // Fidelidade: cupom para a próxima visita (um por OS)
@@ -344,7 +397,8 @@ function aoMudarStatus(osId, anterior, novo, usuarioId) {
   if (os.cupom_id && cfg.indicacao.ativo) {
     const uso = db.prepare(`SELECT u.id, u.recompensa_cupom_id, c.indicador_cliente_id, c.origem
                             FROM cupom_usos u JOIN cupons c ON c.id = u.cupom_id WHERE u.ordem_id = ?`).get(osId);
-    if (uso && uso.origem === 'indicacao' && uso.indicador_cliente_id && !uso.recompensa_cupom_id) {
+    if (uso && uso.origem === 'indicacao' && uso.indicador_cliente_id && !uso.recompensa_cupom_id
+        && !db.prepare("SELECT 1 FROM cupons WHERE origem = 'recompensa' AND origem_ordem_id = ?").get(osId)) {
       try {
         const rec = criarPessoal(uso.indicador_cliente_id, 'recompensa', {
           usuarioId, ordemId: osId,
@@ -360,5 +414,6 @@ export default {
   ORIGENS, CONFIG_PADRAO, lerConfig, salvarConfig, hojeISO, somarDias, dataBR, textoDesconto,
   normalizarCodigo, codigoValido, codigoExiste, gerarCodigo, usosDoCupom, situacao,
   calcularDesconto, validarParaOS, recalcularOS, aplicarNaOS, removerDaOS, resumoParaOS,
+  regraDaOS, congelarUsos, trocarClienteDoCupom, pausarPresentes, FECHADOS, FECHADA,
   lerCampos, inserir, criarPessoal, codigoIndicacao, montarMensagem, aoMudarStatus,
 };

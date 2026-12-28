@@ -65,10 +65,14 @@ router.put('/config', apenasAdmin, (req, res) => {
   if (nova.indicacao.tipo === 'percentual') nova.indicacao.valor = Math.min(100, nova.indicacao.valor);
   if (nova.indicacao.recompensa_tipo === 'percentual') nova.indicacao.recompensa_valor = Math.min(100, nova.indicacao.recompensa_valor);
   if (nova.indicacao.ativo && !(nova.indicacao.valor > 0)) return res.status(400).json({ erro: 'Informe o valor do desconto da indicação (maior que zero).' });
+  if (nova.indicacao.ativo && !(nova.indicacao.recompensa_valor > 0)) return res.status(400).json({ erro: 'Informe o valor da recompensa de quem indica (maior que zero).' });
+  const vazio = [['fidelidade', 'fidelidade'], ['retorno', 'cliente sumido'], ['aniversario', 'aniversário'], ['pessoal', 'cupom pessoal']].find(([k]) => !(nova[k].valor > 0) && (k !== 'fidelidade' || nova[k].ativo));
+  if (vazio) return res.status(400).json({ erro: `Informe o valor do desconto: ${vazio[1]}.` });
   for (const k of Object.keys(C.CONFIG_PADRAO.mensagens)) {
     if (typeof b.mensagens?.[k] === 'string' && b.mensagens[k].trim()) nova.mensagens[k] = b.mensagens[k];
   }
   C.salvarConfig(nova);
+  db.prepare("SELECT id FROM cupons WHERE origem = 'indicacao'").all().forEach(c => C.congelarUsos(c.id));
   // Códigos de indicação já criados acompanham o desconto configurado
   db.prepare("UPDATE cupons SET tipo = ?, valor = ? WHERE origem = 'indicacao'").run(nova.indicacao.tipo, nova.indicacao.valor);
   res.json(nova);
@@ -164,9 +168,11 @@ router.post('/cliente/:clienteId/gerar', criar, (req, res) => {
   if (req.body?.tipo) sobrescrever.tipo = req.body.tipo;
   if (parseFloat(req.body?.valor) > 0) sobrescrever.valor = parseFloat(req.body.valor);
   if (parseInt(req.body?.validade_dias, 10) > 0) sobrescrever.validade_dias = parseInt(req.body.validade_dias, 10);
-  const tipoFinal = sobrescrever.tipo || C.lerConfig()?.[origem]?.tipo;
-  if (tipoFinal === 'percentual' && (sobrescrever.valor ?? 0) > 100) return res.status(400).json({ erro: 'A porcentagem não pode passar de 100%.' });
-  const cupom = C.criarPessoal(cli.id, origem, { usuarioId: req.usuario.id, sobrescrever });
+  // Campo de valor apagado na tela: não usa o valor do modelo calado (podia ser R$ 150 virando 150%)
+  if (req.body?.valor !== undefined && !sobrescrever.valor) return res.status(400).json({ erro: 'Informe o valor do desconto.' });
+  let cupom;
+  try { cupom = C.criarPessoal(cli.id, origem, { usuarioId: req.usuario.id, sobrescrever }); }
+  catch (e) { if (e.regra) return res.status(400).json({ erro: e.message }); throw e; }
   res.status(201).json({ cupom: { ...cupom, texto_desconto: C.textoDesconto(cupom) }, mensagem: C.montarMensagem(origem, cupom, cli), telefone: cli.telefone });
 });
 
@@ -196,6 +202,7 @@ router.post('/aplicar/:ordemId', aplicar, (req, res) => {
 });
 
 router.delete('/aplicar/:ordemId', aplicar, (req, res) => {
+  if (C.FECHADOS.includes(db.prepare('SELECT status FROM ordens_servico WHERE id = ?').get(req.params.ordemId)?.status)) return res.status(400).json({ erro: C.FECHADA });
   C.removerDaOS(req.params.ordemId);
   res.json({ mensagem: 'Cupom removido da OS.' });
 });
@@ -267,6 +274,7 @@ router.put('/:id', editar, (req, res) => {
   }
   // Código de indicação mantém dono e regra de "clientes novos"
   if (atual.origem === 'indicacao') { campos.restricao = 'novos'; campos.cliente_id = null; }
+  C.congelarUsos(atual.id);   // quem já usa fica com a regra do dia em que aplicou
   db.prepare(`
     UPDATE cupons SET codigo=?, descricao=?, tipo=?, valor=?, aplica_sobre=?, desconto_maximo=?, valor_minimo=?,
       data_inicio=?, data_fim=?, limite_total=?, limite_por_cliente=?, restricao=?, cliente_id=?, ativo=?
@@ -274,10 +282,7 @@ router.put('/:id', editar, (req, res) => {
   `).run(campos.codigo, campos.descricao, campos.tipo, campos.valor, campos.aplica_sobre, campos.desconto_maximo, campos.valor_minimo,
     campos.data_inicio, campos.data_fim, campos.limite_total, campos.limite_por_cliente, campos.restricao, campos.cliente_id,
     req.body.ativo === false ? 0 : 1, atual.id);
-  // OS em aberto que usam este cupom acompanham a nova regra
-  const abertas = db.prepare(`SELECT id FROM ordens_servico WHERE cupom_id = ? AND status NOT IN ('finalizado','entregue','sem_reparo','cancelado')`).all(atual.id);
-  abertas.forEach(o => C.recalcularOS(o.id));
-  res.json({ mensagem: 'Cupom atualizado.', os_recalculadas: abertas.length });
+  res.json({ mensagem: 'Cupom atualizado. As OS que já usam o cupom ficam com a regra antiga.' });
 });
 
 router.patch('/:id/ativo', editar, (req, res) => {

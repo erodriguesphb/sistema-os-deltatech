@@ -220,6 +220,17 @@ Fluxo do dono: conversa com o cliente, avisa da taxa, o cliente concorda e só e
 - **MEI** conta pela data de saída da OS (`sqDataServico` em `mei.js`). Se passou por "Aguardando pagamento", vale a mais antiga entre a saída e a entrada nesse status, porque nas OS antigas a saída foi trocada pela data do pagamento (caso: OS-2026-0017). Os outros relatórios, pela data do pagamento. Nenhuma das duas aceita dia antes da entrada nem no futuro.
 - **Avisos no topo** (`AvisoGravacao.jsx`): não conseguiu guardar no aparelho, e sistema aberto em duas abas.
 
+## Dinheiro, estoque e cupons (Versão 10.9, 27/12/2026)
+
+- **Total da OS:** o servidor sempre refaz a conta, em centavos. OS fechada não muda valor nem itens pelo `PUT /ordens/:id`; só reabrindo.
+- **Cupom vale pela regra do dia em que foi aplicado** (`os_cupom_regra`, `regraDaOS` em `cupons.js`). Antes de mudar um cupom, chame `congelarUsos`. OS fechada não aceita aplicar nem tirar cupom. Trocar o cliente da OS tira o cupom que não vale para o novo cliente, com aviso.
+- **Presentes** (fidelidade e recompensa): OS de R$ 0,00 não gera. Reabrir a OS pausa os que ainda não foram usados, e entregar de novo os devolve, sem repetir.
+- **Excluir OS:** não pode se tem dinheiro (pago ou a receber) nem se outra OS é retorno dela. O número excluído não volta (`os_ultimo_numero_excluido` em `configuracoes`).
+- **Excluir cliente:** não pode se um cupom dele foi usado. O cadastro também manda `_base`, como a OS.
+- **Reabrir** apaga a análise ou taxa recebida; o valor antigo fica no motivo. Mudar análise já recebida: só Administrador.
+- **Técnico não recebe** custos, faturamento nem lucro: o servidor não envia. Campo escondido não pode ser zerado quando ele salva.
+- **Contas fixas:** os atalhos Hoje e Semana contam só os dias (a tela manda `tipo=`). Sem isso, o dia 22 descontava o mês inteiro.
+
 ## MEI: teto, declaração e documento do contador (Versão 10.1, 27/12/2026)
 
 Relatórios → botão **"MEI e contador"** (`MeiContador.jsx`, rota `src/servidor/rotas/mei.js`, só Administrador). Regras da lei em `src/utils/mei.js`; se o teto mudar, mude só a tabela `TETOS`.

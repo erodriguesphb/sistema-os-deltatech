@@ -54,6 +54,8 @@ function paraInputLocal(d) {
   return `${dt.getFullYear()}-${p(dt.getMonth() + 1)}-${p(dt.getDate())}T${p(dt.getHours())}:${p(dt.getMinutes())}`;
 }
 
+const centavos = v => Math.round((Number(v) || 0) * 100) / 100;
+
 export default function OSDetalhe() {
   const { id } = useParams();
   const selos = useSelosClientes();
@@ -149,7 +151,8 @@ export default function OSDetalhe() {
   // Toda gravação da OS passa por aqui: manda junto a versão aberta, para não gravar por cima de outro aparelho
   async function gravar(extra = {}) {
     try {
-      await api.put(`/ordens/${id}`, { ...os, itens, ...extra, _base: versaoAberta(baseRef.current) });
+      const { data } = await api.put(`/ordens/${id}`, { ...os, itens, ...extra, _base: versaoAberta(baseRef.current) });
+      if (data?.aviso) alert(data.aviso);
     } catch (e) {
       if (e.response?.status === 409) await conferirMudanca();
       throw e;
@@ -282,7 +285,7 @@ export default function OSDetalhe() {
       // Cupom: prévia do desconto (o servidor recalcula ao salvar)
       const cup = calcularDescontoCupom(updated.cupom, { ...updated, itens }).valor;
       updated.valor_cupom = cup;
-      updated.valor_total = Math.max(0, vp + vm - desc - cup);
+      updated.valor_total = centavos(Math.max(0, vp + vm - desc - cup));
       return updated;
     });
   }
@@ -292,13 +295,13 @@ export default function OSDetalhe() {
   // Em orçamento os valores são a proposta ao cliente: editáveis e guardados (só o cupom espera a aprovação).
   const emOrcamento = os?.status === 'orcamento';
   useEffect(() => {
-    if (!os) return;
-    const totalItens = itens.reduce((sum, i) => sum + (parseFloat(i.valor_total) || 0), 0);
+    if (!os || FECHADOS.includes(statusSalvo)) return;   // OS fechada: mostra o que foi cobrado
+    const totalItens = centavos(itens.reduce((sum, i) => sum + (parseFloat(i.valor_total) || 0), 0));
     const vm = parseFloat(os.valor_mao_obra) || 0;
     const desc = parseFloat(os.desconto) || 0;
     // Cupom (prévia — o servidor recalcula ao salvar). Sem cupom, cup = 0 e nada muda.
     const cup = calcularDescontoCupom(os.cupom, { status: os.status, valor_pecas: totalItens, valor_mao_obra: vm, desconto: desc, itens }).valor;
-    const total = Math.max(0, totalItens + vm - desc - cup);
+    const total = centavos(Math.max(0, totalItens + vm - desc - cup));
     const pecasAtuais = parseFloat(os.valor_pecas) || 0;
     const totalAtual  = parseFloat(os.valor_total) || 0;
     const cupAtual    = parseFloat(os.valor_cupom) || 0;
@@ -341,16 +344,16 @@ export default function OSDetalhe() {
         return novo;
       }
       if (field === 'quantidade' || field === 'valor_unitario') {
-        item.valor_total = (parseFloat(item.quantidade)||0) * (parseFloat(item.valor_unitario)||0);
+        item.valor_total = centavos((parseFloat(item.quantidade)||0) * (parseFloat(item.valor_unitario)||0));
         novo[i] = item;
       }
       if (field === 'item_id' && item.tipo === 'servico') {
         const svc = servicos.find(s => String(s.id) === String(val));
-        if (svc) { item.descricao = svc.nome; item.valor_unitario = svc.preco; item.valor_total = svc.preco * (item.quantidade||1); item.valor_custo = svc.preco_custo || 0; novo[i] = item; }
+        if (svc) { item.descricao = svc.nome; item.valor_unitario = svc.preco; item.valor_total = centavos(svc.preco * (item.quantidade||1)); item.valor_custo = svc.preco_custo || 0; novo[i] = item; }
       }
       if (field === 'item_id' && item.tipo === 'produto') {
         const prd = produtos.find(p => String(p.id) === String(val));
-        if (prd) { item.descricao = prd.nome; item.valor_unitario = prd.preco_venda; item.valor_total = prd.preco_venda * (item.quantidade||1); item.valor_custo = prd.preco_custo || 0; novo[i] = item; }
+        if (prd) { item.descricao = prd.nome; item.valor_unitario = prd.preco_venda; item.valor_total = centavos(prd.preco_venda * (item.quantidade||1)); item.valor_custo = prd.preco_custo || 0; novo[i] = item; }
       }
       return novo;
     });
@@ -399,7 +402,8 @@ export default function OSDetalhe() {
 
   async function excluir() {
     if (!confirm(`Excluir a OS ${os.numero}?`)) return;
-    await api.delete(`/ordens/${id}`);
+    try { await api.delete(`/ordens/${id}`); }
+    catch (e) { alert(e.response?.data?.erro || 'Não foi possível excluir.'); return; }
     window.dispatchEvent(new Event('os-atualizada'));
     navigate('/ordens');
   }

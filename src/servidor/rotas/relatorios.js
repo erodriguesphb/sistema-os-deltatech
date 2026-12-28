@@ -76,7 +76,8 @@ function semCampos(linhas, campos) {
 // os outros períodos (hoje, semana, datas livres) contam proporcional aos dias (mês = 30 dias).
 // Só contam a partir de INICIO_LOJA (regra do dono em 27/12/2026): antes de 22/10/2026 a loja não estava no ponto.
 // Período que começa antes disso vale como se começasse em 22/10, ou seja, meses da loja inteiros.
-function despesasFixas(inicio, fim) {
+// parcial = atalho Hoje ou Semana: conta só os dias, mesmo que comece no dia 22 ou no dia 1º
+function despesasFixas(inicio, fim, parcial = false) {
   const contas = lerContas()
     .filter(c => (parseFloat(c.valor) || 0) > 0)
     .map(c => ({ nome: c.nome, valor: parseFloat(c.valor) }));
@@ -87,7 +88,8 @@ function despesasFixas(inicio, fim) {
   const [ai, mi, di] = inicio.split('-').map(Number);
   const [af, mf, df] = fim.split('-').map(Number);
   let meses;
-  if (di === 22) {
+  if (parcial) meses = ((Date.UTC(af, mf - 1, df) - Date.UTC(ai, mi - 1, di)) / 86400000 + 1) / 30;
+  else if (di === 22) {
     const pi = periodoDe(new Date(ai, mi - 1, di), 'ciclo'), pf = periodoDe(new Date(af, mf - 1, df), 'ciclo');
     meses = (pf.ano - pi.ano) * 12 + (pf.mes - pi.mes) + 1;
   } else if (di === 1) meses = (af - ai) * 12 + (mf - mi) + 1;
@@ -97,7 +99,7 @@ function despesasFixas(inicio, fim) {
   return { contas, mensal, meses, periodo: mensal * meses };
 }
 
-function totaisPeriodo(inicio, fim) {
+function totaisPeriodo(inicio, fim, parcial = false) {
   const t = db.prepare(`
     SELECT
       COALESCE(SUM(CASE WHEN ${RECEBEU} AND ${sqRecebido} > 0 THEN 1 ELSE 0 END), 0) as pagas,
@@ -125,11 +127,11 @@ function totaisPeriodo(inicio, fim) {
   const margem = t.faturamento > 0 ? (lucro_bruto / t.faturamento) * 100 : 0;
   const ticket_medio = t.pagas > 0 ? t.faturamento / t.pagas : 0;
 
-  const fixas = despesasFixas(inicio, fim);
+  const fixas = despesasFixas(inicio, fim, parcial);
   const lucro_liquido = lucro_bruto - fixas.periodo;
 
   // Ponto de equilíbrio: só faz sentido quando o período é um único mês (da loja, 22 a 21, ou do calendário)
-  const umMes = !!mesDaLojaDoIntervalo(inicio, fim) || (inicio.endsWith('-01') && inicio.slice(0, 7) === fim.slice(0, 7));
+  const umMes = !parcial && (!!mesDaLojaDoIntervalo(inicio, fim) || (inicio.endsWith('-01') && inicio.slice(0, 7) === fim.slice(0, 7)));
   const equilibrio = umMes && fixas.periodo > 0
     ? { contas_mes: fixas.mensal, coberto: Math.min(fixas.mensal, Math.max(0, lucro_bruto)), falta: Math.max(0, fixas.mensal - lucro_bruto) }
     : null;
@@ -221,7 +223,7 @@ router.get('/dashboard', (req, res) => {
 
   res.json({
     total_os, total_retornos, os_abertas, os_hoje, total_clientes,
-    faturamento_mes, faturamento_hoje, lucro_mes, mes_loja: mesLoja,
+    ...(ehAdmin(req) ? { faturamento_mes, faturamento_hoje, lucro_mes } : {}), mes_loja: mesLoja,
     por_status, ultimas_os, estoque_critico
   });
 });
@@ -346,7 +348,7 @@ router.get('/os-por-mes', (req, res) => {
       finalizadas: row.finalizadas || 0,
       abertas: row.abertas || 0,
       canceladas: row.canceladas || 0,
-      faturamento: row.faturamento || 0,
+      ...(ehAdmin(req) ? { faturamento: row.faturamento || 0 } : {}),
     });
   }
 
@@ -427,13 +429,14 @@ router.get('/periodo', exigirPermissao('relatorios','visualizar'), (req, res) =>
     ...o, valor_total: o.valor_analise, valor_pecas: 0, valor_mao_obra: o.valor_analise, desconto: 0, valor_cupom: 0, custo_mao_obra: 0, custo_itens: 0,
   });
 
-  const totais = totaisPeriodo(inicio, fim);
+  const parcial = ['hoje', 'semana'].includes(req.query.tipo) || (req.query.tipo === 'custom' && inicio === fim);
+  const totais = totaisPeriodo(inicio, fim, parcial);
   // Retornos em garantia (qualidade do reparo): não tem valor em dinheiro, aparece para todos
   const retornos = retornosNoPeriodo(inicio, fim);
 
   if (!ehAdmin(req)) {
     return res.json({
-      ordens: semCampos(ordens, ['valor_pecas','valor_mao_obra','desconto','valor_total','custo_mao_obra','custo_itens','forma_pagamento']),
+      ordens: semCampos(ordens, ['valor_pecas','valor_mao_obra','desconto','valor_total','custo_mao_obra','custo_itens','forma_pagamento','valor_cupom','valor_analise']),
       totais: semCampos([totais], CAMPOS_TOTAIS_VALOR)[0],
       retornos,
     });
@@ -441,7 +444,7 @@ router.get('/periodo', exigirPermissao('relatorios','visualizar'), (req, res) =>
 
   // Período anterior para comparação (calculado pela tela: mês passado, ano passado...)
   const { ant_inicio, ant_fim } = req.query;
-  const anterior = ant_inicio && ant_fim ? { inicio: ant_inicio, fim: ant_fim, ...totaisPeriodo(ant_inicio, ant_fim) } : null;
+  const anterior = ant_inicio && ant_fim ? { inicio: ant_inicio, fim: ant_fim, ...totaisPeriodo(ant_inicio, ant_fim, parcial) } : null;
 
   // Recebido por forma de pagamento — para bater com extrato/caixa
   const formas_pagamento = db.prepare(`
@@ -455,7 +458,7 @@ router.get('/periodo', exigirPermissao('relatorios','visualizar'), (req, res) =>
 
   // Meta do mês: quando o período é um único mês da loja (22 a 21) — ou do calendário (1º ao último dia)
   let meta = null;
-  const valorMeta = lerMeta();
+  const valorMeta = parcial ? 0 : lerMeta();
   const ciclo = mesDaLojaDoIntervalo(inicio, fim);
   if (valorMeta > 0 && ciclo) {
     const mesAtual = ciclo.dias_passados > 0 && ciclo.dias_passados < ciclo.dias_total;

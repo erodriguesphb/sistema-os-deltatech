@@ -609,7 +609,7 @@ export default function Dashboard() {
       </div>
 
       {/* Gráfico anual — OS por mês com mês campeão, reinicia a cada ano */}
-      <GraficoOSPorMes />
+      <GraficoOSPorMes ocultarValores={!isAdmin || !faturamentoVisivel} />
 
       {/* KPIs — números gerais no final */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">

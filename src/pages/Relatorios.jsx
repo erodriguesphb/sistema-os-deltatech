@@ -7,6 +7,7 @@ import {
   Calendar, Star, FileText, Wallet, CreditCard, Home, AlertTriangle,
   LineChart, Activity, Laptop, Target, Download, MessageCircle, Undo2
 } from 'lucide-react';
+import { lerNumeroBR } from '../utils/numeroBR';
 import api, { fmt, STATUS_LABELS, STATUS_COLORS } from '../utils/api';
 import FormaPagamentoFaltando from '../components/FormaPagamentoFaltando';
 import MeiAviso from '../components/MeiAviso';
@@ -129,7 +130,7 @@ function CardMeta({ meta, faturamento, onSalvar }) {
     const atual = meta?.valor ? String(meta.valor).replace('.', ',') : '';
     const txt = window.prompt('Meta de faturamento mensal (R$). Deixe 0 para desativar:', atual);
     if (txt == null) return;
-    const valor = parseFloat(txt.replace(/\./g, '').replace(',', '.')) || 0;
+    const valor = lerNumeroBR(txt);
     try {
       await api.put('/relatorios/meta', { valor });
       onSalvar();
@@ -1326,7 +1327,7 @@ export default function Relatorios() {
       const q = `inicio=${i}&fim=${f}`;
       const [periodo, porDia, servicosUsados, pecasUsadas, tecnicos, topClientes, aReceber,
              evolucao, operacional, equipamentos] = await Promise.all([
-        api.get(`/relatorios/periodo?${q}&ant_inicio=${ant.i}&ant_fim=${ant.f}`),
+        api.get(`/relatorios/periodo?${q}&tipo=${tipoParam ?? periodoAtivo}&ant_inicio=${ant.i}&ant_fim=${ant.f}`),
         api.get(`/relatorios/por-dia?${q}`),
         api.get(`/relatorios/servicos-usados?${q}`),
         api.get(`/relatorios/pecas-usadas?${q}`),

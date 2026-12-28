@@ -11,7 +11,7 @@ import api from '../utils/api';
  * - Ao virar o ano, o sistema reinicia automaticamente (ano atual = default).
  * - Seletor de ano permite navegar entre histórico.
  */
-export default function GraficoOSPorMes() {
+export default function GraficoOSPorMes({ ocultarValores = false }) {
   // modo "ciclo": mês da loja (22 a 21, dia do aluguel) · "calendario": dia 1º ao último dia
   const [modo, setModo] = useState(() => localStorage.getItem('grafico-os-modo') === 'calendario' ? 'calendario' : 'ciclo');
   const [anoSel, setAnoSel] = useState(null); // null = ano atual (o servidor decide qual é)
@@ -606,7 +606,7 @@ export default function GraficoOSPorMes() {
             {hover === mesAtualIdx && ma && (
               <p className="text-emerald-300">deve fechar com ~{projecao}{ma.max > ma.min ? ` (${ma.min} a ${ma.max})` : ''}</p>
             )}
-            {barras[hover].faturamento > 0 && (
+            {!ocultarValores && barras[hover].faturamento > 0 && (
               <p className="text-slate-300 mt-1 pt-1 border-t border-slate-700">
                 R$ {barras[hover].faturamento.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
               </p>

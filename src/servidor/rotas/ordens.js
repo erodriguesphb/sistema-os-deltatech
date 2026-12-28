@@ -18,20 +18,23 @@ import Cupons from '../cupons.js';
 const router = Router();
 router.use(autenticar);
 
+// Número de OS excluída não volta a ser usado: o cliente pode ter o comprovante com ele
+const ultimoExcluido = () => { try { return JSON.parse(db.prepare("SELECT valor FROM configuracoes WHERE chave = 'os_ultimo_numero_excluido'").get()?.valor || '{}'); } catch { return {}; } };
+function guardarNumeroExcluido(numero) {
+  const [, ano, seq] = /^(?:OS|DT)-(\d{4})-(\d+)/.exec(numero || '') || [];
+  const v = ultimoExcluido();
+  if (!ano || (v[ano] || 0) >= Number(seq)) return;
+  db.prepare("INSERT OR REPLACE INTO configuracoes (chave, valor) VALUES ('os_ultimo_numero_excluido', ?)").run(JSON.stringify({ ...v, [ano]: Number(seq) }));
+}
+const r2 = v => Math.round((Number(v) || 0) * 100) / 100;
+const semCusto = ({ valor_custo, ...i }) => i;   // custos não vão para o técnico
+
 // Gera número sequencial da OS: OS-YYYY-NNNN
 function gerarNumeroOS() {
   const ano = new Date().getFullYear();
-  const ultima = db.prepare(`
-    SELECT numero FROM ordens_servico
-    WHERE numero LIKE 'OS-${ano}%' OR numero LIKE 'DT-${ano}%'
-    ORDER BY id DESC LIMIT 1
-  `).get();
-
-  let seq = 1;
-  if (ultima) {
-    const partes = ultima.numero.split('-');
-    seq = parseInt(partes[2] || '0') + 1;
-  }
+  const maior = db.prepare(`SELECT numero FROM ordens_servico WHERE numero LIKE 'OS-${ano}%' OR numero LIKE 'DT-${ano}%'`).all()
+    .reduce((m, o) => Math.max(m, parseInt(o.numero.split('-')[2], 10) || 0), ultimoExcluido()[ano] || 0);
+  const seq = maior + 1;
   return `OS-${ano}-${String(seq).padStart(4, '0')}`;
 }
 
@@ -217,10 +220,11 @@ router.get('/:id', (req, res) => {
 
   if (!os) return res.status(404).json({ erro: 'OS não encontrada.' });
 
-  const itens = db.prepare('SELECT * FROM itens_os WHERE ordem_id = ?').all(req.params.id);
+  let itens = db.prepare('SELECT * FROM itens_os WHERE ordem_id = ?').all(req.params.id);
+  if (req.usuario.perfil !== 'admin') { itens = itens.map(semCusto); delete os.custo_mao_obra; }
 
   // Cupom aplicado (regras para a prévia na tela) e cupom de fidelidade gerado na entrega ("volte e ganhe")
-  const cupom = os.cupom_id ? Cupons.resumoParaOS(db.prepare('SELECT * FROM cupons WHERE id = ?').get(os.cupom_id)) : null;
+  const cupom = os.cupom_id ? Cupons.resumoParaOS(Cupons.regraDaOS(os.id, os.cupom_id)) : null;
   const fid = db.prepare("SELECT * FROM cupons WHERE origem = 'fidelidade' AND origem_ordem_id = ? ORDER BY id DESC LIMIT 1").get(req.params.id);
   const cupom_fidelidade = fid
     ? { codigo: fid.codigo, texto: Cupons.textoDesconto(fid), validade: fid.data_fim, validade_br: Cupons.dataBR(fid.data_fim) }
@@ -335,12 +339,14 @@ router.post('/:id/reabrir', exigirPermissao('ordens','editar'), (req, res) => {
   const manterSaida = destino === 'aguardando_pagamento';
   guardarDatas(os.id, { status: os.status, pago_em: diaDoPagamento(os.id), saida: saidaDeVerdade(os) }, req.usuario.id);
   db.prepare('UPDATE ordens_servico SET status = ?, data_saida = ' + (manterSaida ? 'data_saida' : 'NULL') + ', updated_at = CURRENT_TIMESTAMP WHERE id = ?').run(destino, os.id);
-  // Reabriu: a taxa recebida sai do caixa (se o reparo for feito, ela já está no total; se não, pergunta de novo ao fechar)
-  if (lerTaxa(os.id).taxa_bancada > 0) db.prepare('DELETE FROM os_analise_cobrada WHERE ordem_id = ?').run(os.id);
+  // Reabriu: a análise ou taxa recebida sai do caixa. Se terminar sem reparo de novo, é preciso informar outra vez.
+  const analise = db.prepare('SELECT valor FROM os_analise_cobrada WHERE ordem_id = ?').get(os.id)?.valor || 0;
+  db.prepare('DELETE FROM os_analise_cobrada WHERE ordem_id = ?').run(os.id);
+  if (os.status === 'entregue') Cupons.pausarPresentes(os.id);   // os presentes desta OS voltam quando ela for entregue de novo
   registrarStatus(os.id, os.status, destino, req.usuario.id);
   estoqueAoMudarStatus(os.id, os.status, destino);   // reabriu cancelada/sem reparo: as peças saem do estoque de novo
   db.prepare('INSERT INTO os_motivos (ordem_id, tipo, status_de, status_para, motivo, usuario_id) VALUES (?, ?, ?, ?, ?, ?)')
-    .run(os.id, 'reaberta', os.status, destino, motivo.slice(0, 300), req.usuario.id);
+    .run(os.id, 'reaberta', os.status, destino, motivo.slice(0, 300) + (analise > 0 ? ` (análise recebida antes: R$ ${analise.toFixed(2).replace('.', ',')})` : ''), req.usuario.id);
   res.json({ status: destino });
 });
 
@@ -414,11 +420,18 @@ router.put('/:id/analise', exigirPermissao('ordens','editar'), (req, res) => {
   if (os.status !== 'sem_reparo' && !(os.status === 'cancelado' && taxa > 0)) return res.status(400).json({ erro: 'Só OS "Sem reparo", ou cancelada com taxa de bancada, têm valor de análise.' });
   const valor = Math.round(Math.max(0, lerNumeroBR(req.body?.valor)) * 100) / 100;
   if (taxa > 0 && valor > taxa) return res.status(400).json({ erro: `O cliente concordou com uma taxa de R$ ${taxa.toFixed(2).replace('.', ',')}. Não dá para cobrar mais que isso.` });
+  const antes = db.prepare('SELECT valor FROM os_analise_cobrada WHERE ordem_id = ?').get(os.id)?.valor || 0;
+  if (antes > 0 && antes !== valor && req.usuario.perfil !== 'admin') return res.status(403).json({ erro: 'Só o Administrador pode mudar um valor já recebido.' });
   const forma = textoForma(req.body?.forma_pagamento) || textoForma(os.forma_pagamento);
   if (valor > 0 && !forma) return res.status(400).json({ erro: 'Escolha a forma de pagamento.' });
   if (valor > 0 && forma !== os.forma_pagamento) db.prepare('UPDATE ordens_servico SET forma_pagamento = ? WHERE id = ?').run(forma, os.id);
   db.prepare('DELETE FROM os_analise_cobrada WHERE ordem_id = ?').run(os.id);
   if (valor > 0) db.prepare('INSERT INTO os_analise_cobrada (ordem_id, valor, usuario_id) VALUES (?, ?, ?)').run(os.id, valor, req.usuario.id);
+  if (antes !== valor) {
+    const br = v => `R$ ${v.toFixed(2).replace('.', ',')}`;
+    db.prepare('INSERT INTO os_motivos (ordem_id, tipo, status_de, status_para, motivo, usuario_id) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(os.id, 'analise', os.status, os.status, `${br(antes)} → ${br(valor)}`, req.usuario.id);
+  }
   res.json({ valor_analise: valor });
 });
 
@@ -503,6 +516,12 @@ router.put('/:id', exigirPermissao('ordens','editar'), (req, res) => {
   } = req.body;
   const travarPreco = !temPermissao(req.usuario, 'valores_os', 'editar');
   const travarCusto = req.usuario?.perfil !== 'admin';
+  // OS fechada: valores e itens não mudam por aqui, só reabrindo
+  const jaFechada = FECHADOS.includes(atual.status);
+  if (jaFechada) { ({ valor_pecas, valor_mao_obra, desconto, valor_total, forma_pagamento, custo_mao_obra } = atual); itens = undefined; }
+  const negativo = Array.isArray(itens) && itens.find(i => ['quantidade', 'valor_unitario', 'valor_custo'].some(c => Number(i[c]) < 0));
+  if (negativo) return res.status(400).json({ erro: `"${negativo.descricao || 'Item'}": quantidade e valores não podem ser negativos.` });
+  if (!jaFechada && [valor_mao_obra, desconto, custo_mao_obra].some(v => Number(v) < 0)) return res.status(400).json({ erro: 'Mão de obra, desconto e custo não podem ser negativos.' });
   if (travarCusto) custo_mao_obra = atual.custo_mao_obra;
   if (travarPreco || travarCusto) {
     const itensAntigos = db.prepare('SELECT * FROM itens_os WHERE ordem_id = ?').all(req.params.id);
@@ -512,10 +531,15 @@ router.put('/:id', exigirPermissao('ordens','editar'), (req, res) => {
       desconto        = atual.desconto;
       // Quem fecha a OS informa como o cliente pagou, mesmo sem permissão para mexer nos valores
       if (!(req.body.status === 'entregue' && atual.status !== 'entregue')) forma_pagamento = atual.forma_pagamento;
-      const lista = Array.isArray(itens) ? itens : itensAntigos;
-      valor_pecas = lista.reduce((s, i) => s + (parseFloat(i.valor_total) || 0), 0);
-      valor_total = Math.max(0, valor_pecas + (parseFloat(valor_mao_obra) || 0) - (parseFloat(desconto) || 0));
     }
+  }
+  // O servidor sempre refaz o total, em centavos exatos. O cupom é descontado depois (Cupons.recalcularOS).
+  if (!jaFechada) {
+    if (Array.isArray(itens)) itens = itens.map(i => ({ ...i, valor_total: r2(r2(i.valor_unitario) * (Number(i.quantidade) || 0)), valor_unitario: r2(i.valor_unitario) }));
+    const lista = Array.isArray(itens) ? itens : db.prepare('SELECT valor_total FROM itens_os WHERE ordem_id = ?').all(req.params.id);
+    valor_mao_obra = r2(valor_mao_obra); desconto = r2(desconto); custo_mao_obra = r2(custo_mao_obra);
+    valor_pecas = r2(lista.reduce((s, i) => s + (Number(i.valor_total) || 0), 0));
+    valor_total = Math.max(0, r2(valor_pecas + valor_mao_obra - desconto - (atual.cupom_id ? 0 : Number(atual.valor_cupom) || 0)));
   }
 
   let {
@@ -548,7 +572,9 @@ router.put('/:id', exigirPermissao('ordens','editar'), (req, res) => {
     : null;
   if (req.body._base) {
     const itensAtuais = db.prepare('SELECT * FROM itens_os WHERE ordem_id = ?').all(req.params.id);
-    const mudou = camposDiferentes(req.body._base, { ...atual, ...aparelhoAtual, itens: itensAtuais });
+    // O técnico não recebe os custos, então eles não entram na comparação
+    const lim = o => (travarCusto ? { ...o, custo_mao_obra: undefined, itens: (o.itens || []).map(semCusto) } : o);
+    const mudou = camposDiferentes(lim(req.body._base), lim({ ...atual, ...aparelhoAtual, itens: itensAtuais }));
     if (mudou.length) return res.status(409).json({ erro: `Não foi salvo: esta OS mudou depois que você abriu a tela (${nomesDosCampos(mudou)}). Use o aviso no topo da OS para trazer as mudanças sem perder o que escreveu.` });
   }
   if (aparelhoAtual?.equip_tipo && equip_tipo !== undefined && !String(equip_tipo || '').trim()) {
@@ -564,8 +590,8 @@ router.put('/:id', exigirPermissao('ordens','editar'), (req, res) => {
     return res.status(400).json({ erro: 'Informe se a taxa de bancada foi recebida ou dispensada.' });
   }
   if (taxaDevida > 0 && req.body.taxa_recebida && !textoForma(req.body.taxa_forma)) return res.status(400).json({ erro: FALTA_FORMA });
-  // Entregue = pago. Sem permissão de valores, o total acima ainda não tem o cupom descontado.
-  const aReceber = (Number(valor_total) || 0) - (travarPreco ? Number(atual.valor_cupom) || 0 : 0);
+  // Entregue = pago. O total acima ainda não tem o cupom descontado.
+  const aReceber = (Number(valor_total) || 0) - (atual.cupom_id ? Number(atual.valor_cupom) || 0 : 0);
   if (statusFinal === 'entregue' && statusAnterior !== 'entregue' && aReceber > 0 && !textoForma(forma_pagamento)) return res.status(400).json({ erro: FALTA_FORMA });
 
   // Datas digitadas: não aceita saída nem pagamento antes da entrada ou no futuro
@@ -701,10 +727,12 @@ router.put('/:id', exigirPermissao('ordens','editar'), (req, res) => {
 
   // Cupom: cancelamento/orçamento devolve o uso, entrega dispara as automações;
   // depois recalcula o desconto do cupom com os valores que acabaram de ser salvos.
+  const trocouCliente = cliente_id && String(cliente_id) !== String(atual.cliente_id);
+  const aviso = trocouCliente && atual.cupom_id && !jaFechada ? Cupons.trocarClienteDoCupom(req.params.id, atual.cupom_id, cliente_id) : null;
   Cupons.aoMudarStatus(req.params.id, statusAnterior, statusFinal, req.usuario.id);
-  const cupomCalc = Cupons.recalcularOS(req.params.id);
+  const cupomCalc = jaFechada ? null : Cupons.recalcularOS(req.params.id);   // OS fechada: o valor cobrado não muda mais
 
-  res.json({ mensagem: 'OS atualizada.', cupom: cupomCalc });
+  res.json({ mensagem: 'OS atualizada.', cupom: cupomCalc, aviso });
 });
 
 // PATCH /api/ordens/:id/status - muda apenas o status
@@ -738,7 +766,16 @@ router.patch('/:id/status', exigirPermissao('ordens','editar'), (req, res) => {
 router.delete('/:id', exigirPermissao('ordens','excluir'), (req, res) => {
   // Devolve estoque dos produtos usados na OS antes de excluir
   // (OS cancelada ou sem reparo já devolveu as peças: não devolve de novo)
-  const st = db.prepare('SELECT status FROM ordens_servico WHERE id = ?').get(req.params.id)?.status;
+  const os = db.prepare(`SELECT os.status, os.numero, os.valor_total, COALESCE((SELECT a.valor FROM os_analise_cobrada a WHERE a.ordem_id = os.id), 0) AS analise,
+      (SELECT o.numero FROM os_retornos_garantia r JOIN ordens_servico o ON o.id = r.ordem_id WHERE r.origem_id = os.id LIMIT 1) AS retorno
+    FROM ordens_servico os WHERE os.id = ?`).get(req.params.id);
+  if (!os) return res.status(404).json({ erro: 'OS não encontrada.' });
+  const st = os.status;
+  if ((['entregue', 'aguardando_pagamento'].includes(st) && os.valor_total > 0) || os.analise > 0) {
+    return res.status(409).json({ erro: `A ${os.numero} tem dinheiro no caixa ou a receber e não pode ser excluída. Se foi lançada por engano, ${st === 'aguardando_pagamento' ? 'mude para Cancelado' : 'reabra e cancele'}, com o motivo.` });
+  }
+  if (os.retorno) return res.status(409).json({ erro: `A ${os.retorno} é retorno em garantia desta OS. Desmarque o retorno antes de excluir.` });
+  guardarNumeroExcluido(os.numero);
   if (temBaixa(st)) moverEstoque(db.prepare('SELECT * FROM itens_os WHERE ordem_id = ?').all(req.params.id), +1);
   db.prepare('DELETE FROM os_status_historico WHERE ordem_id = ?').run(req.params.id);
   db.prepare('DELETE FROM ordens_servico WHERE id = ?').run(req.params.id);

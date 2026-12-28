@@ -94,7 +94,23 @@ router.post('/', exigirPermissao('clientes','criar'), (req, res) => {
 });
 
 // PUT /api/clientes/:id
+const NOMES_CAMPOS = { nome: 'Nome', telefone: 'Telefone', email: 'E-mail', cpf_cnpj: 'CPF/CNPJ', cep: 'CEP', logradouro: 'Logradouro', numero: 'Número',
+  complemento: 'Complemento', bairro: 'Bairro', cidade: 'Cidade', estado: 'Estado', observacoes: 'Observações', data_nascimento: 'Aniversário' };
 router.put('/:id', exigirPermissao('clientes','editar'), (req, res) => {
+  // _base = como o cadastro estava ao abrir. O que só outro aparelho mudou fica; o mesmo campo mudado nos dois avisa.
+  const base = req.body._base;
+  if (base) {
+    const banco = db.prepare('SELECT * FROM clientes WHERE id = ?').get(req.params.id);
+    if (!banco) return res.status(404).json({ erro: 'Este cliente foi excluído.' });
+    const t = v => String(v ?? '').trim();
+    const briga = [];
+    for (const c of Object.keys(NOMES_CAMPOS)) {
+      if (!(c in req.body) || t(banco[c]) === t(base[c])) continue;
+      if (t(req.body[c]) === t(base[c])) req.body[c] = banco[c];
+      else if (t(req.body[c]) !== t(banco[c])) briga.push(`${NOMES_CAMPOS[c]} (agora está "${t(banco[c]) || 'vazio'}")`);
+    }
+    if (briga.length) return res.status(409).json({ erro: `Não foi salvo: outro aparelho mudou ${briga.join(', ')}. Feche e abra o cadastro de novo.` });
+  }
   const { nome, telefone, email, cpf_cnpj, cep, logradouro, numero, complemento, bairro, cidade, estado, observacoes } = req.body;
   if (!nome) return res.status(400).json({ erro: 'Nome é obrigatório.' });
 
@@ -115,6 +131,11 @@ router.put('/:id', exigirPermissao('clientes','editar'), (req, res) => {
 router.delete('/:id', exigirPermissao('clientes','excluir'), (req, res) => {
   const osVinculada = db.prepare('SELECT id FROM ordens_servico WHERE cliente_id = ? LIMIT 1').get(req.params.id);
   if (osVinculada) return res.status(409).json({ erro: 'Cliente possui OS vinculadas e não pode ser excluído.' });
+
+  // O código de indicação (ou cupom) dele já deu desconto na OS de outra pessoa: apagar mudaria aquela OS
+  const usado = db.prepare(`SELECT os.numero FROM cupom_usos u JOIN cupons c ON c.id = u.cupom_id JOIN ordens_servico os ON os.id = u.ordem_id
+    WHERE c.cliente_id = ? OR c.indicador_cliente_id = ? LIMIT 1`).get(req.params.id, req.params.id);
+  if (usado) return res.status(409).json({ erro: `Um cupom deste cliente foi usado na ${usado.numero}. O cadastro não pode ser excluído.` });
 
   // Remove foto do disco se existir
   const atual = db.prepare('SELECT foto FROM clientes WHERE id = ?').get(req.params.id);

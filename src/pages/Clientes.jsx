@@ -214,8 +214,9 @@ export default function Clientes() {
 
   useEffect(() => { load(); }, [busca]);
 
+  const [aberto, setAberto] = useState(null);   // cadastro como estava ao abrir (para não gravar por cima de outro aparelho)
   function abrirNovo() { limparFotoPendente(); setForm(EMPTY); setEditando(null); setModal(true); }
-  function abrirEditar(c) { limparFotoPendente(); setForm(c); setEditando(c.id); setModal(true); }
+  function abrirEditar(c) { limparFotoPendente(); setForm(c); setAberto(c); setEditando(c.id); setModal(true); }
   function fecharModal() { limparFotoPendente(); setModal(false); }
 
   async function enviarFoto(clienteId, blob) {
@@ -231,7 +232,7 @@ export default function Clientes() {
     e.preventDefault();
     setSalvando(true);
     try {
-      if (editando) await api.put(`/clientes/${editando}`, form);
+      if (editando) await api.put(`/clientes/${editando}`, { ...form, _base: aberto });
       else {
         const { data } = await api.post('/clientes', form);
         if (fotoPendente) {

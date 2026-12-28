@@ -225,7 +225,7 @@ export default function Produtos() {
 
                     <th className="text-left px-4 py-3 font-semibold text-slate-600 hidden lg:table-cell">Categoria</th>
                     <th className="text-right px-4 py-3 font-semibold text-slate-600">Estoque</th>
-                    <th className="text-right px-4 py-3 font-semibold text-slate-600 hidden sm:table-cell">Vl. Custo</th>
+                    {isAdmin && <th className="text-right px-4 py-3 font-semibold text-slate-600 hidden sm:table-cell">Vl. Custo</th>}
                     <th className="text-right px-4 py-3 font-semibold text-slate-600">Vl. Venda</th>
                     <th className="px-4 py-3"></th>
                   </tr>
@@ -251,7 +251,7 @@ export default function Produtos() {
                         </div>
                         {pode('produtos','editar') && <button onClick={e => { e.stopPropagation(); setAjusteModal(p.id); setAjusteQtd(0); setAjusteOp('add'); }} className="text-xs text-blue-600 hover:underline">ajustar</button>}
                       </td>
-                      <td className="px-4 py-3 text-right text-slate-500 hidden sm:table-cell">{fmt.moeda(p.preco_custo)}</td>
+                      {isAdmin && <td className="px-4 py-3 text-right text-slate-500 hidden sm:table-cell">{fmt.moeda(p.preco_custo)}</td>}
                       <td className="px-4 py-3 text-right font-semibold text-slate-700">{fmt.moeda(p.preco_venda)}</td>
                       <td className="px-4 py-3">
                         <div className="flex gap-1 justify-end">
@@ -292,7 +292,7 @@ export default function Produtos() {
                   <input required className="input-field" value={form.nome||''} onChange={upd('nome')}/>
                 </div>
                 <Field label="Categoria"           value={form.categoria}      onChange={upd('categoria')} />
-                <Field label="Preço de Custo (R$)" value={form.preco_custo}    onChange={upd('preco_custo')} type="number" />
+                {isAdmin && <Field label="Preço de Custo (R$)" value={form.preco_custo}    onChange={upd('preco_custo')} type="number" />}
                 <Field label="Preço de Venda (R$)" value={form.preco_venda}    onChange={upd('preco_venda')} type="number" />
                 <Field label="Estoque atual"        value={form.estoque}        onChange={upd('estoque')} type="number" />
                 <Field label="Estoque mínimo"       value={form.estoque_minimo} onChange={upd('estoque_minimo')} type="number" />

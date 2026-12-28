@@ -37,6 +37,7 @@ export const LIGACOES = {
   os_taxa_bancada:     { ordem_id: 'ordens_servico', usuario_id: 'usuarios' },
   os_analise_cobrada:  { ordem_id: 'ordens_servico', usuario_id: 'usuarios' },
   os_nota_empresa:     { ordem_id: 'ordens_servico', usuario_id: 'usuarios' },
+  os_cupom_regra: { ordem_id: 'ordens_servico', cupom_id: 'cupons' },
   os_datas_fechamento: { ordem_id: 'ordens_servico', usuario_id: 'usuarios' },
   mei_receitas:        { usuario_id: 'usuarios' },
 };
@@ -277,7 +278,7 @@ function corrigirRepetidos(dados, trocas) {
 
   // Tabelas com uma linha por OS (UNIQUE ordem_id): se os dois aparelhos gravaram para a mesma OS,
   // fica só a mais recente. Antes a gravação no banco batia no UNIQUE e a sincronização travava de vez.
-  for (const [t, colData] of [['os_analise_cobrada', 'criado_em'], ['os_taxa_bancada', 'criado_em'], ['os_retornos_garantia', 'criado_em'], ['os_nota_empresa', 'criado_em'], ['os_datas_fechamento', 'criado_em'], ['cupom_usos', 'usado_em']]) {
+  for (const [t, colData] of [['os_analise_cobrada', 'criado_em'], ['os_taxa_bancada', 'criado_em'], ['os_retornos_garantia', 'criado_em'], ['os_nota_empresa', 'criado_em'], ['os_datas_fechamento', 'criado_em'], ['os_cupom_regra', 'criado_em'], ['cupom_usos', 'usado_em']]) {
     const m = dados[t]; if (!m) continue;
     const porOS = new Map();
     for (const [k, txt] of Object.entries(m)) {
@@ -292,10 +293,40 @@ function corrigirRepetidos(dados, trocas) {
   }
 }
 
+// Cupom de um uso usado nos dois aparelhos sem internet, e presente gerado em dobro para a mesma OS
+function conferirCupons(dados) {
+  const cupons = dados.cupons, usos = dados.cupom_usos;
+  if (!cupons || !usos) return;
+  const porCupom = {}, presentes = new Set();
+  for (const u of Object.values(usos).map(ler)) (porCupom[u.cupom_id] ||= []).push(u);
+  for (const [k, txt] of Object.entries(cupons)) {
+    const c = ler(txt);
+    if (!['fidelidade', 'recompensa'].includes(c.origem) || !c.origem_ordem_id || !c.ativo) continue;
+    const chave = `${c.origem}|${c.origem_ordem_id}`;
+    if (!presentes.has(chave)) presentes.add(chave);
+    else if (!porCupom[k]) cupons[k] = comoTexto({ ...c, ativo: 0 });   // o segundo presente fica pausado
+  }
+  if (!dados.os_motivos) return;
+  const motivos = Object.values(dados.os_motivos).map(ler);
+  let id = Math.max(0, ...Object.keys(dados.os_motivos).map(Number));
+  for (const [k, lista] of Object.entries(porCupom)) {
+    const c = cupons[k] && ler(cupons[k]);
+    if (!c?.limite_total || lista.length <= c.limite_total) continue;
+    for (const u of lista.sort((a, b) => String(a.usado_em).localeCompare(String(b.usado_em))).slice(c.limite_total)) {
+      if (!dados.ordens_servico?.[u.ordem_id] || motivos.some(m => m.tipo === 'cupom_repetido' && m.ordem_id === u.ordem_id)) continue;
+      id++;
+      dados.os_motivos[id] = comoTexto({ id, ordem_id: u.ordem_id, tipo: 'cupom_repetido', status_de: null, status_para: null, usuario_id: null,
+        motivo: `O cupom ${c.codigo} já tinha sido usado em outra OS, em outro aparelho. Confira o desconto.`,
+        criado_em: new Date().toISOString().slice(0, 19).replace('T', ' ') });
+    }
+  }
+}
+
 // Tudo de uma vez: renumera, junta e tira os repetidos
 export function juntarTudo(base, local, remoto, chaves) {
   const r = renumerar(base, local, remoto, chaves);
   const juntos = juntar(base, r.local, remoto);
   corrigirRepetidos(juntos, r.trocas);
+  conferirCupons(juntos);
   return juntos;
 }

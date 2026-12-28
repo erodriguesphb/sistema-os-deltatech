@@ -75,6 +75,7 @@ export function aplicar(nota, ordemId, todas, usuarioId, gravarNota) {
       const aparelho = plano.levarTodas ? o.equipamento_id : levarAparelho(o.id, o.equipamento_id, clienteId);
       // Sem data de saída, a garantia conta de updated_at: nesse caso ele não muda
       db.prepare("UPDATE ordens_servico SET cliente_id = ?, equipamento_id = ?, updated_at = CASE WHEN NULLIF(data_saida, '') IS NULL THEN updated_at ELSE CURRENT_TIMESTAMP END WHERE id = ?").run(clienteId, aparelho, o.id);
+      db.prepare('UPDATE cupom_usos SET cliente_id = ? WHERE ordem_id = ?').run(clienteId, o.id);
     }
     // Retorno em garantia só vale entre OS do mesmo cliente
     if (!plano.levarTodas) db.prepare('DELETE FROM os_retornos_garantia WHERE ordem_id = ? OR origem_id = ?').run(os.id, os.id);

@@ -22,7 +22,7 @@ const MOTIVOS_PRONTOS = {
   sem_reparo: ['Peça não encontrada', 'Reparo não compensa (valor alto)', 'Defeito na placa sem conserto', 'Aparelho sem condições de reparo'],
   cancelado:  ['Cliente não aprovou o orçamento', 'Cliente desistiu do reparo', 'Cliente achou caro', 'Cliente não respondeu'],
 };
-const OCORRENCIAS = { item_corrigido: 'Item corrigido', datas_corrigidas: 'Datas corrigidas', dois_aparelhos: 'Mudou em dois aparelhos ao mesmo tempo' };
+const OCORRENCIAS = { item_corrigido: 'Item corrigido', datas_corrigidas: 'Datas corrigidas', cupom_repetido: 'Cupom usado duas vezes', analise: 'Valor da análise', dois_aparelhos: 'Mudou em dois aparelhos ao mesmo tempo' };
 const diaLocal = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const paraInputLocal = v => { const d = new Date(v); return isNaN(d) ? '' : `${diaLocal(d)}T${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
 const TEXTO_CONFIRMA = {
