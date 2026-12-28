@@ -106,6 +106,8 @@ router.get('/relatorio', apenasAdmin, (req, res) => {
   res.json({ linhas, por_origem: Object.values(porOrigem), totais, gerados });
 });
 
+// Um presente por aniversário: vale o gerado até 90 dias antes (a lista mostra até 60), mesmo que o ano tenha virado
+const DIAS_ANIVERSARIO = 90;
 // ─── Aniversariantes ─────────────────────────────────────────────────────────
 router.get('/aniversariantes', ver, (req, res) => {
   const n = parseInt(req.query.dias, 10);
@@ -122,7 +124,7 @@ router.get('/aniversariantes', ver, (req, res) => {
     const faltam = Math.round((prox - hoje) / 86400000);
     if (faltam > dias) continue;
     const cupom = db.prepare(`SELECT codigo, data_fim FROM cupons WHERE origem = 'aniversario' AND cliente_id = ?
-                              AND strftime('%Y', created_at) = ? ORDER BY id DESC LIMIT 1`).get(c.id, String(prox.getFullYear()));
+                              AND date(created_at, 'localtime') >= ? ORDER BY id DESC LIMIT 1`).get(c.id, C.somarDias(-DIAS_ANIVERSARIO, prox));
     lista.push({ ...c, faltam, data_aniversario: C.hojeISO(prox), cupom_codigo: cupom?.codigo || null });
   }
   lista.sort((a, b) => a.faltam - b.faltam || a.nome.localeCompare(b.nome));
@@ -154,6 +156,10 @@ router.post('/cliente/:clienteId/gerar', criar, (req, res) => {
   const cli = db.prepare('SELECT id, nome, telefone FROM clientes WHERE id = ?').get(req.params.clienteId);
   if (!cli) return res.status(404).json({ erro: 'Cliente não encontrado.' });
   const origem = ['pessoal', 'retorno', 'aniversario'].includes(req.body?.origem) ? req.body.origem : 'pessoal';
+  if (origem === 'aniversario') {
+    const ja = db.prepare("SELECT codigo FROM cupons WHERE origem = 'aniversario' AND cliente_id = ? AND date(created_at, 'localtime') >= ? ORDER BY id DESC LIMIT 1").get(cli.id, C.somarDias(-DIAS_ANIVERSARIO));
+    if (ja) return res.status(409).json({ erro: `O presente deste aniversário já foi gerado: cupom ${ja.codigo}.` });
+  }
   const sobrescrever = {};
   if (req.body?.tipo) sobrescrever.tipo = req.body.tipo;
   if (parseFloat(req.body?.valor) > 0) sobrescrever.valor = parseFloat(req.body.valor);

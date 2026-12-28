@@ -5,6 +5,7 @@
 import { useEffect, useState } from 'react';
 import { salvarAgora } from '../servidor/banco';
 import { sincronizar } from '../servidor/sincronizar';
+import { telaOS } from '../utils/edicaoOS';
 
 /* global __VERSAO__ */
 const VERSAO_ATUAL = typeof __VERSAO__ !== 'undefined' ? __VERSAO__ : 'dev';
@@ -54,6 +55,8 @@ export default function AvisoVersaoNova() {
   }, [adiadoAte]);
 
   async function atualizar() {
+    const naNovaOS = /#\/ordens\/nova/.test(location.hash);
+    if ((telaOS.temNaoSalvo?.() || naNovaOS) && !confirm(naNovaOS ? 'Você está abrindo uma OS nova. O que ainda não foi salvo se perde. Atualizar mesmo assim?' : 'Esta OS tem mudanças que ainda não foram salvas. Atualizar mesmo assim?')) return;
     setAtualizando(true);
     try { await salvarAgora(); } catch (_) {}
     // Manda o que estiver pendente para o GitHub (no máximo 15 s de espera)

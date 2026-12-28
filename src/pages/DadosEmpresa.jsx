@@ -53,11 +53,12 @@ export default function DadosEmpresa() {
   const [salvando, setSalvando]       = useState(false);
   const [feedback, setFeedback]       = useState(null); // { tipo: 'ok'|'erro', msg }
   const inputLogoRef = useRef();
+  const carregadoRef = useRef(null);
 
   // Sincroniza form com dados carregados do contexto
   useEffect(() => {
     if (empresa && Object.keys(empresa).length > 0) {
-      setForm({
+      const novo = {
         razao_social:       empresa.razao_social       || '',
         nome_fantasia:      empresa.nome_fantasia       || '',
         nome_sistema:       empresa.nome_sistema        || '',
@@ -68,8 +69,15 @@ export default function DadosEmpresa() {
         email:              empresa.email               || '',
         segmento:           empresa.segmento            || '',
         logo:               empresa.logo               ?? null,
+      };
+      // Chegou mudança de outro aparelho: atualiza, mas mantém o que foi escrito aqui e ainda não foi salvo
+      const antes = carregadoRef.current;
+      carregadoRef.current = novo;
+      setForm(f => {
+        const r = antes ? Object.fromEntries(Object.keys(novo).map(k => [k, f[k] === antes[k] ? novo[k] : f[k]])) : novo;
+        setLogoPreview(r.logo || null);
+        return r;
       });
-      setLogoPreview(empresa.logo || null);
     }
   }, [empresa]);
 

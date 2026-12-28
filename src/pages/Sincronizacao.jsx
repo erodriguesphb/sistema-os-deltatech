@@ -40,7 +40,7 @@ export default function Sincronizacao() {
     } finally { setOcupado(false); }
   }
   async function desligar() {
-    if (!confirm('Desconectar este aparelho do GitHub? Os dados continuam aqui, mas param de sincronizar.')) return;
+    if (!confirm('Desconectar este aparelho do GitHub? Os dados continuam aqui, mas param de sincronizar. Ao conectar de novo, o que ficou pendente é enviado.')) return;
     await desconectar(); setMsg(null);
   }
 
@@ -74,9 +74,10 @@ export default function Sincronizacao() {
         )}
       </div>
 
-      {!ligado && (
+      {(!ligado || (st.situacao === 'erro' && /chave/i.test(st.erro || ''))) && (
         <div className="card p-5 space-y-3">
-          <div className="flex items-center gap-2 font-semibold text-slate-800"><KeyRound size={18} /> Conectar este aparelho</div>
+          <div className="flex items-center gap-2 font-semibold text-slate-800"><KeyRound size={18} /> {ligado ? 'Trocar a chave' : 'Conectar este aparelho'}</div>
+          {ligado && <p className="text-sm text-slate-600">Pode trocar aqui mesmo, sem desconectar. O que foi feito com a chave antiga continua aqui e vai ser enviado.</p>}
           <p className="text-sm text-slate-600">
             Cole aqui a chave do GitHub criada para este aparelho (começa com <code>github_pat_</code>).
             Ela fica guardada só neste aparelho.

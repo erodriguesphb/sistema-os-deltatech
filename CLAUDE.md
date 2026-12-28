@@ -20,7 +20,7 @@
 Sistema de ordens de serviço que roda **no navegador**, sem servidor:
 - React + Vite + Tailwind.
 - As rotas do antigo servidor Node rodam dentro do navegador, em `src/servidor/`, com SQLite via sql.js.
-- Os dados ficam no repositório **privado** `erodriguesphb/sistema-os-dados`, trancados pela senha da loja.
+- Os dados ficam no repositório **privado** `erodriguesphb/sistema-os-dados`. Eles **não** são criptografados lá: quem tiver a chave ou a conta do GitHub lê tudo. Só a página do cliente é trancada.
 - Cada push para a `main` **publica o site na hora** no GitHub Pages (`.github/workflows/publicar.yml`). Peça "pode publicar" ao dono antes de cada push e depois confira com `gh run watch`.
 
 **Versão do sistema (regra do dono em 22/12/2026):** o menu mostra o selo **"Versão X.Y"** ao lado de "Versão Online" (`src/components/SeloVersao.jsx`). O número fica em `src/versaoSistema.js`. **Toda mudança publicada sobe a versão em 0.1** (7.0 → 7.1 → 7.2…). A revisão geral de erros de 22/12/2026 é a Versão 7.0.
@@ -35,6 +35,8 @@ Para testar localmente:
 - Rode `npm run dev` (porta 5174). Fica sem GitHub, com o banco de teste da semente.
 - Entre com o login `admin@local` (as senhas de teste estão em `src/servidor/semente.js`).
 - Os dados reais não abrem aqui. Para conferir números reais, peça ao dono o CSV de Relatórios → Exportar Excel ou um print.
+
+> **Este repositório é público.** Nunca escreva aqui (nem no código, nem em commit) nome, telefone, documento ou situação de cliente, nem valores da loja. Cite só o número da OS. O que for da loja vai em `CLAUDE.local.md`, que fica só neste computador.
 
 ## Mês da loja: do dia 22 ao dia 21
 
@@ -102,9 +104,9 @@ Usa um modelo Gamma-Poisson bayesiano, o padrão para prever contagens com pouco
 
 A rota `/relatorios/os-por-mes` monta tudo a partir das OS por dia, em `previsaoOS()` dentro de `src/servidor/rotas/relatorios.js`.
 
-## Conferência feita em 21/12/2026 (CSV de 01/10 a 21/12)
+## Relatórios: conferência e planilha
 
-
+Os números conferidos da loja ficam em `CLAUDE.local.md`, que não vai para o GitHub.
 
 **Exportar Excel:** desde 21/12/2026 os valores (forma, desconto, total, custo e lucro) aparecem **só nas OS pagas**. As OS não pagas mostram o valor em "Previsto (não pago)", e as canceladas e sem reparo sem análise ficam em branco. Assim, somar as colunas no Excel bate com o relatório.
 
@@ -209,12 +211,21 @@ Fluxo do dono: conversa com o cliente, avisa da taxa, o cliente concorda e só e
 - Senha, carregador e observação do aparelho aparecem na tela da OS, mas **nunca** nas impressões, na etiqueta nem na página do cliente.
 - Trocar Serviço ↔ Peça num item limpa o item escolhido (os códigos são de listas diferentes).
 
+## Dados seguros e datas do fechamento (Versão 10.8, 27/12/2026)
+
+- **"Sincronizado" só aparece depois de enviar.** `sujo` começa ligado ao abrir e volta a ligar em qualquer falha. Trocar a chave ou desconectar não esquece a base (`sincronizar.js`).
+- **Junção de dois aparelhos** em `src/servidor/juntar.js` (só contas, sem banco): campo por campo; o estoque soma as baixas; o mesmo campo mudado nos dois fica com o mais recente, e a OS ganha uma ocorrência (`dois_aparelhos`) dizendo o que conferir. Ao receber, a base passa a ser o que está no GitHub junto com os dados: não separe os dois, senão a baixa do estoque conta em dobro quando o envio falha.
+- **Itens da OS mantêm o `id`** ao salvar. Nunca volte a apagar e recriar todos.
+- **Data do pagamento** é separada da saída: tabela `os_datas_fechamento`, funções em `src/servidor/datasFechamento.js`. Sem linha na tabela, vale o histórico de status. Reabrir guarda as datas originais, e fechar de novo do mesmo jeito as mantém. "Corrigir datas" (Administrador) muda sem reabrir, com motivo.
+- **MEI** conta pela data de saída da OS (`sqDataServico` em `mei.js`). Se passou por "Aguardando pagamento", vale a mais antiga entre a saída e a entrada nesse status, porque nas OS antigas a saída foi trocada pela data do pagamento (caso: OS-2026-0017). Os outros relatórios, pela data do pagamento. Nenhuma das duas aceita dia antes da entrada nem no futuro.
+- **Avisos no topo** (`AvisoGravacao.jsx`): não conseguiu guardar no aparelho, e sistema aberto em duas abas.
+
 ## MEI: teto, declaração e documento do contador (Versão 10.1, 27/12/2026)
 
 Relatórios → botão **"MEI e contador"** (`MeiContador.jsx`, rota `src/servidor/rotas/mei.js`, só Administrador). Regras da lei em `src/utils/mei.js`; se o teto mudar, mude só a tabela `TETOS`.
 - **Teto:** R$ 81 mil em 2026, R$ 110 mil em 2027 e R$ 140 mil a partir de 2028 (LC 238/2026 e Resolução CGSN 198/2026). No ano de abertura é proporcional, e o mês da abertura conta inteiro.
 - **Ano do MEI = janeiro a dezembro.** É a única parte do sistema que não segue o mês da loja.
-- **A receita conta no dia em que o serviço foi entregue**, paga ou não. "Aguardando pagamento" já entra. Por isso o total pode ser diferente dos outros relatórios.
+- **A receita conta no dia em que o serviço foi entregue** (data de saída), paga ou não. "Aguardando pagamento" já entra. Por isso o total pode ser diferente dos outros relatórios.
 - **Datas:** a loja abriu em 22/10/2026 (`INICIO_LOJA`) e o **CNPJ em 24/10/2026** (`ABERTURA_CNPJ` em `src/utils/mei.js`, conferido no Certificado MEI). O teto usa a do CNPJ: em 2026 são 3 meses, R$ 20.250. **O que é de antes de 22/10/2026 não existe para o MEI** (regra do dono em 27/12/2026, versão 10.2). O que entrou em 22 e 23/10 conta, e o documento avisa o contador.
 - **Alertas** (`MeiAviso.jsx`, no Painel e nos Relatórios): atenção com 70% ou previsão acima do teto, quase no teto com 90%, passou, passou mais de 20%. **Declaração anual:** aparece em 1º de janeiro, fica laranja nos últimos 31 dias, vermelha depois de 31 de maio, e some ao marcar "já foi entregue".
 - **Documento do contador** (`src/utils/documentoMei.js`): comércio (itens "Peça") e serviços separados, já com o desconto dividido, mês a mês, formas, clientes com CNPJ, despesas, pontos a conferir e lista das OS. Também sai em planilha.
@@ -232,5 +243,5 @@ Relatórios → botão **"MEI e contador"** (`MeiContador.jsx`, rota `src/servid
 
 ## Pendências
 
-- **OS-2026-0020**: "pago em" 01/10/2026 é **antes** da entrada, que foi em 08/10/2026. O dono corrige a data na própria OS.
+- **OS-2026-0020**: o pagamento está com data de antes da entrada. O dono corrige na própria OS, em "Corrigir datas" (10.8). Detalhes em `CLAUDE.local.md`.
 - Os **feriados municipais de Parnaíba** não estão no modelo. Acrescente-os em `feriadosDoAno` quando o dono informar as datas.

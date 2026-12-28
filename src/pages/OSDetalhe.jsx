@@ -564,6 +564,9 @@ export default function OSDetalhe() {
                     placeholder="Ex: 'paga no PIX dia 15'"
                   />
                 </div>
+                {situacao === 'atrasado' && dataProm.slice(0, 10) !== (baseRef.current?.data_pagamento_prometida || '').slice(0, 10) && (
+                  <p className="mt-2 text-sm font-semibold text-red-700">Essa data já passou. Confira o dia, o mês e o ano antes de salvar.</p>
+                )}
                 <PrazosDaOS ordemId={id} versao={os.updated_at} />
                 {os.cliente_telefone ? (
                   <div className="mt-4 flex flex-wrap gap-2">

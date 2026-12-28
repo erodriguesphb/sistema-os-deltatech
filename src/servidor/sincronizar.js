@@ -12,34 +12,14 @@
 //    Se os dois criaram registros com o mesmo número interno (estavam sem
 //    internet), o daqui ganha um número novo — nada se perde.
 // ============================================================
-import db, { aoGravar, nomesTabelas, chaveDe, lerTabela, substituirTabelas, iniciarBanco, lerBaseSync, gravarBaseSync } from './banco.js';
+import db, { aoGravar, nomesTabelas, chaveDe, lerTabela, substituirTabelas, iniciarBanco, lerBaseSync, gravarBaseSync, guardarCopiaAntes } from './banco.js';
 import { registrarGravacao } from './gravacoes';
+import { comoTexto, juntarTudo } from './juntar.js';
 
 export const REPO = { dono: 'erodriguesphb', nome: 'sistema-os-dados', ramo: 'main' };
 const CHAVE_TOKEN = 'sistema_os_github_token';
 const PASTA_DADOS = 'dados/';
 const PASTA_ARQ = 'arquivos/';
-
-// ── Ligações entre tabelas (para renumerar sem quebrar nada) ──
-const LIGACOES = {
-  equipamentos:        { cliente_id: 'clientes' },
-  itens_os:            { ordem_id: 'ordens_servico', item_id: l => l.tipo === 'produto' ? 'produtos' : 'servicos' },
-  os_fotos:            { ordem_id: 'ordens_servico' },
-  os_notas_fiscais:    { ordem_id: 'ordens_servico' },
-  os_status_historico: { ordem_id: 'ordens_servico', usuario_id: 'usuarios' },
-  cupons:              { cliente_id: 'clientes', indicador_cliente_id: 'clientes', origem_ordem_id: 'ordens_servico', criado_por_id: 'usuarios' },
-  cupom_usos:          { cupom_id: 'cupons', ordem_id: 'ordens_servico', cliente_id: 'clientes', usuario_id: 'usuarios', recompensa_cupom_id: 'cupons' },
-  ordens_servico:      { cliente_id: 'clientes', equipamento_id: 'equipamentos', tecnico_id: 'usuarios', criado_por_id: 'usuarios', cupom_id: 'cupons' },
-  os_prazos_pagamento: { ordem_id: 'ordens_servico', usuario_id: 'usuarios' },
-  cliente_selos:       { cliente_id: 'clientes', usuario_id: 'usuarios' },
-  os_motivos:          { ordem_id: 'ordens_servico', usuario_id: 'usuarios' },
-  os_retornos_garantia: { ordem_id: 'ordens_servico', origem_id: 'ordens_servico', usuario_id: 'usuarios' },
-  os_espera_cliente:   { ordem_id: 'ordens_servico', usuario_id: 'usuarios' },
-  os_taxa_bancada:     { ordem_id: 'ordens_servico', usuario_id: 'usuarios' },
-  os_analise_cobrada:  { ordem_id: 'ordens_servico', usuario_id: 'usuarios' },
-  os_nota_empresa:     { ordem_id: 'ordens_servico', usuario_id: 'usuarios' },
-  mei_receitas:        { usuario_id: 'usuarios' },
-};
 
 // ── Estado (a tela de Sincronização e o aviso no topo leem daqui) ──
 export const estado = {
@@ -88,10 +68,6 @@ function juntarArquivos(texto, arquivos) {
     return b64 ? `data:${MIME[ext] || MIME.bin};base64,${b64}` : ref;
   });
 }
-
-// Registro → texto estável (colunas em ordem alfabética)
-const ordenar = o => Object.fromEntries(Object.keys(o).sort().map(k => [k, o[k]]));
-const comoTexto = o => JSON.stringify(ordenar(o));
 
 // Banco do aparelho → { tabela: { chave: textoDoRegistro } }, sem imagens dentro
 function lerLocal(arquivos) {
@@ -171,128 +147,39 @@ function arquivoDaTabela(m) {
   return '[\n' + linhas.join(',\n') + '\n]\n';
 }
 
-// ── Renumerar registros novos que bateram com registros novos do outro aparelho ──
-function renumerar(base, local, remoto, chaves) {
-  const trocas = {};   // tabela → { idVelho: idNovo }
-  for (const t of Object.keys(local)) {
-    const L = local[t], R = remoto[t] || {}, B = base[t] || {};
-    if (chaves[t] !== 'id') continue;
-    let maior = Math.max(0, ...[L, R, B].flatMap(m => Object.keys(m).map(Number)).filter(n => !isNaN(n)));
-    for (const k of Object.keys(L)) {
-      if (B[k] === undefined && R[k] !== undefined && R[k] !== L[k]) (trocas[t] ||= {})[k] = String(++maior);
-    }
-  }
-  if (!Object.keys(trocas).length) return { local, trocas };
-  const novo = {};
-  for (const [t, m] of Object.entries(local)) {
-    const lig = LIGACOES[t] || {};
-    novo[t] = {};
-    for (const [k, txt] of Object.entries(m)) {
-      let o = null;
-      const pegar = () => (o ||= JSON.parse(txt));
-      for (const [col, alvo] of Object.entries(lig)) {
-        const ob = pegar(); const tab = typeof alvo === 'function' ? alvo(ob) : alvo;
-        const v = ob[col]; if (v != null && trocas[tab]?.[String(v)]) ob[col] = Number(trocas[tab][String(v)]);
-      }
-      const nk = trocas[t]?.[k] ?? k;
-      if (nk !== k) pegar().id = Number(nk);
-      novo[t][nk] = o ? comoTexto(o) : txt;
-    }
-  }
-  return { local: novo, trocas };
-}
-
-// ── Juntar base + aparelho + GitHub, registro por registro ──
-function juntar(base, local, remoto) {
-  const res = {};
-  const tabelas = new Set([...Object.keys(local), ...Object.keys(remoto)]);
-  for (const t of tabelas) {
-    // Tabela que este aparelho ainda não tem (versão antiga): não mexe, fica como está no GitHub.
-    // Antes, a falta da tabela aqui parecia "apagado aqui" e as linhas sumiam em todos os aparelhos.
-    if (local[t] === undefined) { if (remoto[t] !== undefined) res[t] = remoto[t]; continue; }
-    const B = base[t] || {}, L = local[t] || {}, R = remoto[t] || {};
-    const m = {};
-    for (const k of new Set([...Object.keys(L), ...Object.keys(R), ...Object.keys(B)])) {
-      const b = B[k], l = L[k], r = R[k];
-      let v;
-      if (l === r) v = l;
-      else if (l === b) v = r;           // só mudou no GitHub
-      else if (r === b) v = l;           // só mudou aqui
-      else if (l === undefined) v = r;   // apagado aqui, editado lá: mantém a edição
-      else if (r === undefined) v = l;   // apagado lá, editado aqui: mantém a edição
-      else v = maisNovo(l, r);           // editado nos dois: fica o mais recente
-      if (v !== undefined) m[k] = v;
-    }
-    res[t] = m;
-  }
-  return res;
-}
-function maisNovo(l, r) {
-  const ul = JSON.parse(l).updated_at, ur = JSON.parse(r).updated_at;
-  return ul && ur && ur > ul ? r : l;
-}
-
-// Campos que não podem repetir: número da OS e código de cupom
-function corrigirRepetidos(dados, trocas) {
-  const ajustar = (t, col, novoValor) => {
-    const m = dados[t]; if (!m) return;
-    const usados = new Map();
-    for (const [k, txt] of Object.entries(m)) {
-      const o = JSON.parse(txt); const v = String(o[col] ?? '').toLowerCase();
-      if (!v) continue;
-      if (!usados.has(v)) { usados.set(v, k); continue; }
-      // repetido: troca o do registro que foi renumerado (o criado aqui)
-      const alvo = trocas[t] && Object.values(trocas[t]).includes(k) ? k : usados.get(v);
-      const oa = JSON.parse(m[alvo]); oa[col] = novoValor(oa, m, col); m[alvo] = comoTexto(oa);
-      usados.set(v, alvo === k ? usados.get(v) : k);
-    }
-  };
-  ajustar('ordens_servico', 'numero', (o, m) => {
-    const ano = (/OS-(\d{4})/.exec(o.numero) || [])[1] || new Date().getFullYear();
-    const seqs = Object.values(m).map(t => (new RegExp(`(?:OS|DT)-${ano}-(\\d+)`).exec(JSON.parse(t).numero) || [])[1]).filter(Boolean).map(Number);
-    return `OS-${ano}-${String(Math.max(0, ...seqs) + 1).padStart(4, '0')}`;
-  });
-  ajustar('cupons', 'codigo', o => `${o.codigo}-2`);
-
-  // Tabelas com uma linha por OS (UNIQUE ordem_id): se os dois aparelhos gravaram para a mesma OS,
-  // fica só a mais recente. Antes a gravação no banco batia no UNIQUE e a sincronização travava de vez.
-  for (const [t, colData] of [['os_analise_cobrada', 'criado_em'], ['os_taxa_bancada', 'criado_em'], ['os_retornos_garantia', 'criado_em'], ['os_nota_empresa', 'criado_em'], ['cupom_usos', 'usado_em']]) {
-    const m = dados[t]; if (!m) continue;
-    const porOS = new Map();
-    for (const [k, txt] of Object.entries(m)) {
-      const o = JSON.parse(txt); const os = o.ordem_id; if (os == null) continue;
-      const ja = porOS.get(os);
-      if (!ja) { porOS.set(os, { k, d: String(o[colData] || ''), n: Number(k) }); continue; }
-      const novo = { k, d: String(o[colData] || ''), n: Number(k) };
-      const ganha = (novo.d > ja.d || (novo.d === ja.d && novo.n > ja.n)) ? novo : ja;
-      delete m[ganha === novo ? ja.k : k];
-      porOS.set(os, ganha);
-    }
-  }
-}
-
 // ── Sincronizar ─────────────────────────────────────────────
-let sujo = false, rodando = null, timer = null, intervalo = null;
+// sujo = pode haver mudança daqui que ainda não foi enviada. Começa ligado: o que foi salvo e não deu tempo de enviar
+// antes de fechar o sistema é conferido e enviado ao abrir.
+let sujo = true, rodando = null, timer = null, intervalo = null;
+let falhas = 0, esperarAte = 0;   // depois de um erro, a conferência automática espera um pouco mais a cada vez
+let talvezEnviado = null;         // envio cuja resposta se perdeu: se o GitHub gravou, ele vira a base
 
 export function sincronizar(motivo = '') {
   if (!conectado()) { mudar({ situacao: 'desligado' }); return Promise.resolve(); }
-  if (rodando) { sujo = sujo || motivo === 'gravou'; return rodando; }
+  if (rodando) return rodando;
+  if (motivo === 'relogio' && Date.now() < esperarAte) return Promise.resolve();
   rodando = (async () => {
     // A conferência do relógio é silenciosa, para o aviso do topo não ficar piscando a cada 10 s
     if (motivo !== 'relogio' || estado.situacao !== 'ok') mudar({ situacao: 'sincronizando', erro: null });
     try {
       await iniciarBanco();
       for (let tentativa = 0; tentativa < 4; tentativa++) {
-        if (await umaRodada()) { mudar({ situacao: 'ok', ultima: new Date().toISOString() }); return; }
+        if (await umaRodada()) {
+          falhas = 0; esperarAte = 0;
+          mudar({ situacao: sujo ? 'sincronizando' : 'ok', ultima: new Date().toISOString() });
+          return;
+        }
       }
       throw new Error('Outro aparelho está gravando ao mesmo tempo. Tentando de novo daqui a pouco.');
     } catch (e) {
       console.error('[sincronizar]', e);
+      sujo = true;   // o envio pode ter parado no meio: tenta de novo, em vez de dizer que está tudo certo
+      esperarAte = Date.now() + Math.min(60, 5 * 2 ** falhas++) * 1000;
       const offline = !navigator.onLine || (e instanceof TypeError && /fetch|network|load failed/i.test(e.message));
       mudar({ situacao: offline ? 'sem_internet' : 'erro', erro: offline ? null : e.message });
     } finally {
       rodando = null;
-      if (sujo && estado.situacao === 'ok') agendar(1500);
+      if (sujo && estado.situacao === 'sincronizando') agendar(1500);
     }
   })();
   return rodando;
@@ -314,8 +201,10 @@ function corrigirFormaPagamento() {
 async function umaRodada() {
   corrigirFormaPagamento();
   const gh = fabricaApi(lerToken());
-  const base = lerBaseSync();
   const cabeca = await gh.lerRef();
+  if (talvezEnviado?.commit === cabeca) await gravarBase(talvezEnviado);   // o envio anterior deu certo
+  talvezEnviado = null;
+  const base = lerBaseSync();
   if (base && base.commit === cabeca && !sujo) return true;   // nada mudou em lugar nenhum
 
   const remoto = await lerRemoto(gh, cabeca, base);
@@ -337,10 +226,9 @@ async function umaRodada() {
   if (!base) {
     // Primeira vez neste aparelho: se o GitHub já tem dados, eles valem (este aparelho recebe tudo)
     juntos = temDadosNoGitHub ? remoto.dados : localAgora;
+    if (temDadosNoGitHub) await guardarCopiaAntes();   // o que estava aqui fica guardado, por segurança
   } else {
-    const { local, trocas } = renumerar(base.dados, localAgora, remoto.dados, chaves);
-    juntos = juntar(base.dados, local, remoto.dados);
-    corrigirRepetidos(juntos, trocas);
+    juntos = juntarTudo(base.dados, localAgora, remoto.dados, chaves);
   }
 
   // Aplica no banco do aparelho o que mudou
@@ -350,7 +238,9 @@ async function umaRodada() {
     if (!igual(juntos[t], localAgora[t])) mudouAqui[t] = Object.values(juntos[t]).map(txt => JSON.parse(juntarArquivos(txt, arquivos)));
   }
   if (Object.keys(mudouAqui).length) {
-    await substituirTabelas(mudouAqui);
+    // A base passa a ser o que está no GitHub, junto com os dados já juntados. Se o envio falhar, a próxima
+    // rodada só manda a diferença, sem juntar de novo (a baixa do estoque contaria duas vezes).
+    await substituirTabelas(mudouAqui, { commit: cabeca, dados: remoto.dados, shas: remoto.shas });
     estado.recebidos++;
     window.dispatchEvent(new Event('dados-sincronizados'));
     window.dispatchEvent(new Event('os-atualizada'));
@@ -373,9 +263,11 @@ async function umaRodada() {
     }
     const arvore = await gh.criarArvore(remoto.arvore, itens);
     const commit = await gh.criarCommit(`Dados atualizados (${nomeAparelho()})`, arvore, cabeca);
-    if (!(await gh.moverRef(commit))) return false;   // outro aparelho gravou antes: junta de novo
+    talvezEnviado = { commit, dados: juntos, shas: novosShas };
+    if (!(await gh.moverRef(commit))) { talvezEnviado = null; sujo = true; return false; }   // outro aparelho gravou antes: junta de novo
     estado.enviados++;
-    await gravarBase({ commit, dados: juntos, shas: novosShas });
+    await gravarBase(talvezEnviado);
+    talvezEnviado = null;
   } else {
     await gravarBase({ commit: cabeca, dados: juntos, shas: remoto.shas });
   }
@@ -399,7 +291,12 @@ let ouvindo = false;
 export function iniciarSincronizacao() {
   if (!ouvindo) {
     ouvindo = true;
-    aoGravar(() => { sujo = true; if (conectado()) agendar(1000); });
+    aoGravar(() => {
+      sujo = true;
+      if (!conectado()) return;
+      if (estado.situacao === 'ok') mudar({ situacao: 'sincronizando' });   // só volta a "Sincronizado" depois de enviar
+      agendar(1000);
+    });
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') sincronizar('voltou'); });
     window.addEventListener('online', () => sincronizar('internet'));
   }
@@ -416,7 +313,9 @@ export async function conectar(token) {
   const gh = fabricaApi(token);
   await gh.lerRef();   // testa a chave antes de guardar
   localStorage.setItem(CHAVE_TOKEN, token);
-  await esquecerBase();
+  // Trocar a chave não esquece a base: o que foi feito com a chave vencida é juntado e enviado.
+  // Aparelho novo não tem base e recebe tudo do GitHub.
+  sujo = true; esperarAte = 0;
   iniciarSincronizacao();
   await sincronizar('conectou');
   if (estado.situacao === 'erro') throw new Error(estado.erro);
@@ -432,8 +331,7 @@ export async function receberTudo() {
   if (estado.situacao === 'erro') throw new Error(estado.erro);
 }
 export async function desconectar() {
-  localStorage.removeItem(CHAVE_TOKEN);
-  await esquecerBase();
+  localStorage.removeItem(CHAVE_TOKEN);   // a base fica: ao conectar de novo, o que não foi enviado não se perde
   clearInterval(intervalo);
   mudar({ situacao: 'desligado', erro: null });
 }

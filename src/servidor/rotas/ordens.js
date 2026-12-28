@@ -1,3 +1,6 @@
+import { sqDataRecebimento } from './relatorios.js';
+import { sqDataServico } from './mei.js';
+import { lerDatas, guardarDatas, aoFechar, erroNaSaida, erroNoPagamento } from '../datasFechamento.js';
 import { levarAparelho } from '../trocarCliente.js';
 import db from '../banco.js';
 import { prazosDaOS } from '../selosClientes.js';
@@ -46,6 +49,8 @@ const STATUS_TERMINAIS = ['entregue', 'sem_reparo', 'cancelado'];
 function normalizarItens(itens, itensAntigos, { travarPreco, travarCusto }) {
   const usados = new Set();
   const acharAntigo = item => {
+    const porId = item.id ? itensAntigos.findIndex((a, i) => !usados.has(i) && String(a.id) === String(item.id) && a.tipo === item.tipo && String(a.item_id || '') === String(item.item_id || '')) : -1;
+    if (porId !== -1) { usados.add(porId); return itensAntigos[porId]; }   // o mesmo item, mesmo que a descrição tenha sido corrigida
     const idx = itensAntigos.findIndex((a, i) => !usados.has(i) && a.tipo === item.tipo && (
       item.item_id ? String(a.item_id) === String(item.item_id) : (!a.item_id && a.descricao === item.descricao)
     ));
@@ -221,7 +226,9 @@ router.get('/:id', (req, res) => {
     ? { codigo: fid.codigo, texto: Cupons.textoDesconto(fid), validade: fid.data_fim, validade_br: Cupons.dataBR(fid.data_fim) }
     : null;
   const valor_analise = db.prepare('SELECT valor FROM os_analise_cobrada WHERE ordem_id = ?').get(os.id)?.valor || 0;
-  res.json({ ...os, itens, cupom, cupom_codigo: cupom?.codigo || null, cupom_fidelidade, ...garantiaDaOS(os.id), valor_analise, ...lerTaxa(os.id) });
+  // Data do pagamento (OS fechada) e as datas originais de uma OS reaberta, para já virem preenchidas ao fechar de novo
+  const pago_em = FECHADOS.includes(os.status) ? diaDoPagamento(os.id) : null;
+  res.json({ ...os, pago_em, fechamento_anterior: FECHADOS.includes(os.status) ? null : lerDatas(os.id), itens, cupom, cupom_codigo: cupom?.codigo || null, cupom_fidelidade, ...garantiaDaOS(os.id), valor_analise, ...lerTaxa(os.id) });
 });
 
 // GET /api/ordens/:id/historico-status - linha do tempo com quanto tempo ficou em cada status
@@ -276,6 +283,14 @@ function registrarPrazoPagamento(ordemId, anterior, nova, atualizadoEm, usuarioI
   db.prepare('INSERT INTO os_prazos_pagamento (ordem_id, data_prometida, usuario_id) VALUES (?, ?, ?)').run(ordemId, d(nova), usuarioId || null);
 }
 
+// Nas OS antigas a data de saída foi trocada pela do pagamento: ao reabrir, guarda o dia em que o aparelho saiu mesmo
+function saidaDeVerdade(os) {
+  const v = db.prepare(`SELECT ${sqDataServico} AS d FROM ordens_servico os WHERE os.id = ?`).get(os.id)?.d;
+  if (!v || !os.data_saida) return os.data_saida || null;
+  const real = new Date(v.replace(' ', 'T')), gravada = new Date(os.data_saida);
+  return real.toDateString() === gravada.toDateString() ? os.data_saida : real.toISOString();
+}
+const diaDoPagamento = id => db.prepare(`SELECT date(${sqDataRecebimento}) AS d FROM ordens_servico os WHERE os.id = ?`).get(id)?.d || null;
 // Status em que o aparelho já saiu da loja: OS fechada, só muda pelo Reabrir
 const FECHADOS = ['entregue', 'sem_reparo', 'cancelado'];
 // Dinheiro recebido precisa da forma de pagamento (regra do dono em 27/12/2026)
@@ -306,7 +321,7 @@ router.get('/:id/motivos', (req, res) => {
 // POST /api/ordens/:id/reabrir — volta a OS para o status anterior (com motivo)
 // Finalizada / aguardando pagamento: quem pode editar OS. Entregue / sem reparo / cancelada: só o Administrador.
 router.post('/:id/reabrir', exigirPermissao('ordens','editar'), (req, res) => {
-  const os = db.prepare('SELECT id, status FROM ordens_servico WHERE id = ?').get(req.params.id);
+  const os = db.prepare('SELECT id, status, data_saida FROM ordens_servico WHERE id = ?').get(req.params.id);
   if (!os) return res.status(404).json({ erro: 'OS não encontrada.' });
   if (!['finalizado', ...FECHADOS].includes(os.status)) return res.status(400).json({ erro: os.status === 'aguardando_pagamento' ? 'Aguardando pagamento não se reabre: quando o cliente pagar, clique em "Cliente pagou".' : 'Esta OS já está aberta.' });
   if (FECHADOS.includes(os.status) && req.usuario.perfil !== 'admin') return res.status(403).json({ erro: 'Só o Administrador pode reabrir uma OS fechada.' });
@@ -318,6 +333,7 @@ router.post('/:id/reabrir', exigirPermissao('ordens','editar'), (req, res) => {
   if (!destino || destino === 'orcamento') destino = 'em_andamento';
   if (os.status === 'finalizado' && destino === 'aguardando_pagamento') destino = 'em_andamento';
   const manterSaida = destino === 'aguardando_pagamento';
+  guardarDatas(os.id, { status: os.status, pago_em: diaDoPagamento(os.id), saida: saidaDeVerdade(os) }, req.usuario.id);
   db.prepare('UPDATE ordens_servico SET status = ?, data_saida = ' + (manterSaida ? 'data_saida' : 'NULL') + ', updated_at = CURRENT_TIMESTAMP WHERE id = ?').run(destino, os.id);
   // Reabriu: a taxa recebida sai do caixa (se o reparo for feito, ela já está no total; se não, pergunta de novo ao fechar)
   if (lerTaxa(os.id).taxa_bancada > 0) db.prepare('DELETE FROM os_analise_cobrada WHERE ordem_id = ?').run(os.id);
@@ -417,6 +433,34 @@ router.put('/:id/forma-pagamento', exigirPermissao('ordens','editar'), (req, res
   if (textoForma(os.forma_pagamento)) return res.status(400).json({ erro: `Esta OS já tem forma de pagamento: ${os.forma_pagamento}.` });
   db.prepare("UPDATE ordens_servico SET forma_pagamento = ?, updated_at = CASE WHEN NULLIF(data_saida, '') IS NULL THEN updated_at ELSE CURRENT_TIMESTAMP END WHERE id = ?").run(forma, os.id);
   res.json({ forma_pagamento: forma });
+});
+
+// PUT /api/ordens/:id/datas { pago_em, data_saida, motivo } — corrige as datas de uma OS fechada sem reabrir (só Administrador)
+router.put('/:id/datas', exigirPermissao('ordens','editar'), (req, res) => {
+  if (req.usuario.perfil !== 'admin') return res.status(403).json({ erro: 'Só o Administrador pode corrigir as datas de uma OS fechada.' });
+  const os = db.prepare('SELECT id, status, data_entrada, data_saida FROM ordens_servico WHERE id = ?').get(req.params.id);
+  if (!os) return res.status(404).json({ erro: 'OS não encontrada.' });
+  if (!FECHADOS.includes(os.status)) return res.status(400).json({ erro: 'Esta correção é só para OS fechada.' });
+  const motivo = String(req.body?.motivo || '').trim().slice(0, 200);
+  if (motivo.length < 5) return res.status(400).json({ erro: 'Escreva o motivo da correção.' });
+  const antes = diaDoPagamento(os.id), pago = req.body?.pago_em || antes, saida = req.body?.data_saida || os.data_saida;
+  const erro = (pago !== antes && erroNoPagamento(pago, os.data_entrada)) || (saida && saida !== os.data_saida && erroNaSaida(saida, os.data_entrada));
+  if (erro) return res.status(400).json({ erro });
+  if (pago === antes && saida === os.data_saida) return res.status(400).json({ erro: 'As datas são as mesmas.' });
+  const br = d => (d ? String(d).split('-').reverse().join('/') : 'vazia');
+  const brSaida = v => (v ? new Date(v).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : 'vazia');
+  const mudou = [pago !== antes && `Pagamento: ${br(antes)} → ${br(pago)}`, saida !== os.data_saida && `Saída: ${brSaida(os.data_saida)} → ${brSaida(saida)}`].filter(Boolean).join('; ');
+  db.exec('BEGIN');
+  try {
+    // 'saida' na tabela = saída confirmada à mão (o MEI usa); corrigir só o pagamento não confirma a saída
+    const confirmada = saida !== os.data_saida || lerDatas(os.id)?.saida === saida ? saida : null;
+    guardarDatas(os.id, { status: os.status, pago_em: pago, saida: confirmada }, req.usuario.id);
+    db.prepare('UPDATE ordens_servico SET data_saida = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?').run(saida || null, os.id);
+    db.prepare('INSERT INTO os_motivos (ordem_id, tipo, status_de, status_para, motivo, usuario_id) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(os.id, 'datas_corrigidas', os.status, os.status, `${mudou}. ${motivo}`, req.usuario.id);
+    db.exec('COMMIT');
+  } catch (e) { db.exec('ROLLBACK'); throw e; }
+  res.json({ pago_em: pago, data_saida: saida });
 });
 
 // PUT /api/ordens/:id/itens/:itemId/servico { descricao, motivo } — item de OS entregue lançado como peça por engano vira serviço.
@@ -524,6 +568,12 @@ router.put('/:id', exigirPermissao('ordens','editar'), (req, res) => {
   const aReceber = (Number(valor_total) || 0) - (travarPreco ? Number(atual.valor_cupom) || 0 : 0);
   if (statusFinal === 'entregue' && statusAnterior !== 'entregue' && aReceber > 0 && !textoForma(forma_pagamento)) return res.status(400).json({ erro: FALTA_FORMA });
 
+  // Datas digitadas: não aceita saída nem pagamento antes da entrada ou no futuro
+  const saidaMudou = COM_SAIDA.includes(statusFinal) && data_saida && data_saida !== atual.data_saida;
+  const erroData = (saidaMudou && erroNaSaida(data_saida, atual.data_entrada))
+    || (statusFinal === 'entregue' && statusAnterior !== 'entregue' && req.body.pago_em && erroNoPagamento(req.body.pago_em, atual.data_entrada));
+  if (erroData) return res.status(400).json({ erro: erroData });
+
   // Orçamento guarda os valores propostos ao cliente (regra desde 26/12/2026). Só entra no caixa quando a OS é paga.
   // Voltar para orçamento tira o cupom (Cupons.aoMudarStatus), por isso o desconto manual não conflita.
   if (atual.cupom_id && statusFinal !== 'orcamento' && statusFinal !== 'cancelado' && (parseFloat(desconto) || 0) > 0
@@ -568,9 +618,10 @@ router.put('/:id', exigirPermissao('ordens','editar'), (req, res) => {
     data_pagamento_prometida || null, obs_pagamento_cliente || null, nf_pj ? 1 : 0,
     req.params.id
   );
-  // Versão GitHub: "Aberta por" pode ser trocado na tela (Eduardo ou Mariana)
+  // Versão GitHub: "Aberta por" pode ser trocado na tela
   if (criado_por_id) db.prepare('UPDATE ordens_servico SET criado_por_id=? WHERE id=?').run(criado_por_id, req.params.id);
   registrarStatus(req.params.id, statusAnterior, statusFinal, req.usuario.id);
+  if (statusFinal !== statusAnterior) aoFechar(req.params.id, statusFinal, statusFinal === 'entregue' ? req.body.pago_em : null, req.usuario.id);
   if (statusFinal !== statusAnterior && req.body.motivo_status) {
     db.prepare('INSERT INTO os_motivos (ordem_id, tipo, status_de, status_para, motivo, usuario_id) VALUES (?, ?, ?, ?, ?, ?)')
       .run(req.params.id, statusFinal, statusAnterior, statusFinal, String(req.body.motivo_status).trim().slice(0, 300), req.usuario.id);
@@ -621,15 +672,21 @@ router.put('/:id', exigirPermissao('ordens','editar'), (req, res) => {
       const itensAntigos = db.prepare('SELECT * FROM itens_os WHERE ordem_id = ?').all(req.params.id);
       if (temBaixa(statusAnterior)) moverEstoque(itensAntigos, +1);
 
-      // 2. Remove itens antigos e insere os novos, debitando estoque
-      db.prepare('DELETE FROM itens_os WHERE ordem_id = ?').run(req.params.id);
+      // 2. Cada item mantém o número interno dele: atualiza os que continuam, inclui os novos e tira os removidos.
+      // Antes todos eram apagados e criados de novo, e a OS salva em dois aparelhos ficava com os itens em dobro.
+      const ids = new Set(itensAntigos.map(i => i.id)), ficam = new Set();
       const insItem = db.prepare(`
         INSERT INTO itens_os (ordem_id, tipo, item_id, descricao, quantidade, valor_unitario, valor_total, valor_custo)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
       `);
+      const updItem = db.prepare('UPDATE itens_os SET tipo=?, item_id=?, descricao=?, quantidade=?, valor_unitario=?, valor_total=?, valor_custo=? WHERE id=?');
       for (const item of itens) {
-        insItem.run(req.params.id, item.tipo, item.item_id || null, item.descricao, item.quantidade, item.valor_unitario, item.valor_total, item.valor_custo || 0);
+        const dados = [item.tipo, item.item_id || null, item.descricao, item.quantidade, item.valor_unitario, item.valor_total, item.valor_custo || 0];
+        const idItem = Number(item.id);
+        if (ids.has(idItem) && !ficam.has(idItem)) { updItem.run(...dados, idItem); ficam.add(idItem); }
+        else ficam.add(Number(insItem.run(req.params.id, ...dados).lastInsertRowid));
       }
+      for (const i of ids) if (!ficam.has(i)) db.prepare('DELETE FROM itens_os WHERE id = ?').run(i);
       // Tira do estoque exatamente o que devolveu acima (sem "piso" em zero, que criava peça que não existe)
       if (temBaixa(statusFinal)) moverEstoque(itens, -1);
       db.exec('COMMIT');
@@ -670,6 +727,7 @@ router.patch('/:id/status', exigirPermissao('ordens','editar'), (req, res) => {
     .run(status, updates.data_saida || null, req.params.id);
   if (!COM_SAIDA.includes(status)) db.prepare('UPDATE ordens_servico SET data_saida=NULL WHERE id=?').run(req.params.id);
   registrarStatus(req.params.id, statusAnterior, status, req.usuario.id);
+  if (status !== statusAnterior) aoFechar(req.params.id, status, null, req.usuario.id);
   Cupons.aoMudarStatus(req.params.id, statusAnterior, status, req.usuario.id);
   estoqueAoMudarStatus(req.params.id, statusAnterior, status);
 

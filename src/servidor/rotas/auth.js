@@ -62,7 +62,7 @@ router.get('/me', autenticar, (req, res) => {
 // Acessível a qualquer usuário autenticado (para popular dropdowns de técnico)
 router.get('/tecnicos', autenticar, (req, res) => {
   const tecnicos = db.prepare(
-    // Versão GitHub: só os técnicos (Eduardo e Mariana) aparecem nas listas de técnico / "Aberta por"
+    // Versão GitHub: só os técnicos aparecem nas listas de técnico / "Aberta por"
     "SELECT id, nome, perfil, foto FROM usuarios WHERE ativo = 1 AND perfil = 'tecnico' ORDER BY nome"
   ).all();
   res.json(tecnicos);

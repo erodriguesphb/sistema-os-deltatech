@@ -1,3 +1,4 @@
+import { sqPagoGuardado } from '../datasFechamento.js';
 import db from '../banco.js';
 import { Router, multer, path, fs, __dirname } from '../roteador.js';
 import { autenticar, apenasAdmin } from '../middleware.js';
@@ -19,7 +20,7 @@ const sqCustoItens = `(SELECT COALESCE(SUM(io.valor_custo * io.quantidade),0) FR
 // Usa a data de saída da OS; se vazia, cai na data de entrada.
 // data_saida vem em dois formatos: ISO com "Z" (UTC, gerado automaticamente)
 // ou "YYYY-MM-DDTHH:MM" (hora local, digitado no campo). data_entrada é UTC.
-// Data do pagamento: quando a OS entrou em "Entregue" (ou "Sem reparo"), pelo histórico de status.
+// Data do pagamento: a informada ao fechar ou corrigida depois (datasFechamento.js); senão, quando a OS entrou em "Entregue" (ou "Sem reparo"), pelo histórico de status.
 // Sem histórico, usa a data de saída; sem ela, a data de entrada.
 const sqEntrouNoStatus = `(SELECT MAX(h.inicio) FROM os_status_historico h WHERE h.ordem_id = os.id AND h.status = os.status)`;
 // OS cancelada (orçamento não aprovado) em que o cliente pagou a taxa de bancada da Análise Técnica:
@@ -27,6 +28,7 @@ const sqEntrouNoStatus = `(SELECT MAX(h.inicio) FROM os_status_historico h WHERE
 const TAXA_CANCELADA = `(os.status = 'cancelado' AND EXISTS (SELECT 1 FROM os_taxa_bancada tb JOIN os_analise_cobrada ac ON ac.ordem_id = tb.ordem_id
   WHERE tb.ordem_id = os.id AND ac.valor > 0))`;
 const sqDataRecebimento = `(CASE
+  WHEN os.status IN ('entregue','sem_reparo','cancelado') AND ${sqPagoGuardado()} IS NOT NULL THEN datetime(${sqPagoGuardado()})
   WHEN os.status IN ('entregue','sem_reparo','cancelado') AND ${sqEntrouNoStatus} IS NOT NULL THEN datetime(${sqEntrouNoStatus}, 'localtime')
   WHEN os.data_saida IS NULL OR os.data_saida = '' THEN datetime(os.data_entrada, 'localtime')
   WHEN os.data_saida LIKE '%Z' THEN datetime(os.data_saida, 'localtime')

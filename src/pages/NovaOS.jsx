@@ -194,7 +194,7 @@ export default function NovaOS() {
     setCarrosselIdx(i => (i + 1) % fotosSelecionadas.length);
   }
 
-  // "Aberta por": técnicos ativos (Eduardo e Mariana). Começa em quem fez login (admin → Eduardo).
+  // "Aberta por": técnicos ativos. Começa em quem fez login.
   const [tecnicos, setTecnicos] = useState([]);
   useEffect(() => {
     api.get('/auth/tecnicos').then(r => {

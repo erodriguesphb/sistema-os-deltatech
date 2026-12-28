@@ -35,7 +35,7 @@ export function EmpresaProvider({ children }) {
     try {
       const r = await api.get('/configuracoes/empresa');
       const dados = r.data || {};
-      setEmpresa(dados);
+      setEmpresa(e => (JSON.stringify(e) === JSON.stringify(dados) ? e : dados));
       // Salva no cache para a próxima abertura já ter o logo correto
       try { localStorage.setItem(CACHE_KEY, JSON.stringify(dados)); } catch (_) {}
     } catch (_) {
@@ -45,7 +45,12 @@ export function EmpresaProvider({ children }) {
     }
   }, []);
 
-  useEffect(() => { recarregar(); }, [recarregar]);
+  // Outro aparelho mudou os dados da empresa: atualiza aqui também (antes mostrava e imprimia o antigo)
+  useEffect(() => {
+    recarregar();
+    window.addEventListener('dados-sincronizados', recarregar);
+    return () => window.removeEventListener('dados-sincronizados', recarregar);
+  }, [recarregar]);
 
   // Atualiza favicon e título da aba quando os dados da empresa mudam
   useEffect(() => {

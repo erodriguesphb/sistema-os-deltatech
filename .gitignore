@@ -10,3 +10,6 @@ dados/
 
 # Conferência da migração (dados reais, nunca enviar)
 .migracao/
+
+# Anotações com nomes e valores da loja (este repositório é público)
+CLAUDE.local.md

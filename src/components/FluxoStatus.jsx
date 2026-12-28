@@ -22,10 +22,13 @@ const MOTIVOS_PRONTOS = {
   sem_reparo: ['Peça não encontrada', 'Reparo não compensa (valor alto)', 'Defeito na placa sem conserto', 'Aparelho sem condições de reparo'],
   cancelado:  ['Cliente não aprovou o orçamento', 'Cliente desistiu do reparo', 'Cliente achou caro', 'Cliente não respondeu'],
 };
+const OCORRENCIAS = { item_corrigido: 'Item corrigido', datas_corrigidas: 'Datas corrigidas', dois_aparelhos: 'Mudou em dois aparelhos ao mesmo tempo' };
+const diaLocal = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const paraInputLocal = v => { const d = new Date(v); return isNaN(d) ? '' : `${diaLocal(d)}T${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
 const TEXTO_CONFIRMA = {
   finalizado: 'O reparo está concluído e o aparelho fica pronto para retirada. O valor só entra no caixa e a garantia só começa quando o cliente retirar.',
   aguardando_pagamento: 'O cliente leva o aparelho e paga depois. A garantia de 90 dias começa agora; o valor entra no caixa quando ele pagar. Combine a data de pagamento na OS.',
-  entregue: 'O cliente pagou e levou o aparelho. O valor entra no caixa de hoje e a garantia de 90 dias começa agora. A OS fica fechada e protegida.',
+  entregue: 'O cliente pagou e levou o aparelho. O valor entra no caixa no dia do pagamento, e a garantia de 90 dias conta da saída. A OS fica fechada e protegida.',
   sem_reparo: 'O aparelho será devolvido sem conserto. A OS fica fechada.',
   cancelado: 'O cliente desistiu. A OS fica fechada.',
 };
@@ -40,6 +43,8 @@ export default function FluxoStatus({ os, statusSalvo, podeEditar, ehAdmin, onMu
   const [taxaRecebida, setTaxaRecebida] = useState(null);   // null = ainda não respondeu
   const [forma, setForma] = useState('');   // como foi pago (OS entregue ou taxa de bancada)
   const [saida, setSaida] = useState('');   // data de saída digitada; vazia = agora
+  const [pagoEm, setPagoEm] = useState('');   // data do pagamento
+  const [mexeuPago, setMexeuPago] = useState(false);
   const [ocupado, setOcupado] = useState(false);
   const [erro, setErro] = useState('');
   const [motivos, setMotivos] = useState([]);
@@ -58,7 +63,13 @@ export default function FluxoStatus({ os, statusSalvo, podeEditar, ehAdmin, onMu
   const perguntaForma = s => s === 'entregue' && (Number(os.valor_total) || 0) > 0;
   // Pergunta a data só quando o aparelho sai agora. Vindo de "Aguardando pagamento" ele já saiu.
   const perguntaSaida = s => COM_SAIDA.includes(s) && !COM_SAIDA.includes(statusSalvo);
-  useEffect(() => { setSaida(''); setTaxaRecebida(null); setForma(os.forma_pagamento || ''); }, [destino]);
+  // OS reaberta: ao fechar de novo do mesmo jeito, as datas originais já vêm preenchidas
+  const antes = os.fechamento_anterior?.status === destino ? os.fechamento_anterior : null;
+  useEffect(() => {
+    setSaida(antes?.saida && perguntaSaida(destino) ? paraInputLocal(antes.saida) : '');
+    setPagoEm(antes?.pago_em || diaLocal(new Date())); setMexeuPago(!!antes?.pago_em);
+    setTaxaRecebida(null); setForma(os.forma_pagamento || '');
+  }, [destino]);
 
   const escolher = s => {
     setErro(''); setMotivo('');
@@ -69,12 +80,13 @@ export default function FluxoStatus({ os, statusSalvo, podeEditar, ehAdmin, onMu
     if (PEDE_MOTIVO.includes(s) && !m.trim()) { setErro('Escolha ou escreva o motivo.'); return; }
     if (perguntaTaxa(s) && taxaRecebida === null) { setErro('Diga se a taxa de bancada foi recebida ou dispensada.'); return; }
     if (perguntaTaxa(s) && taxaRecebida && !forma) { setErro('Escolha como a taxa foi paga.'); return; }
+    if (perguntaForma(s) && !pagoEm) { setErro('Informe a data do pagamento.'); return; }
     if (perguntaForma(s) && !forma.trim()) { setErro('Escolha a forma de pagamento.'); return; }
     setOcupado(true);
     try {
       await onMudar(s, m.trim(), {
         ...(perguntaTaxa(s) ? { taxa_recebida: taxaRecebida, taxa_forma: taxaRecebida ? forma : undefined } : {}),
-        ...(perguntaForma(s) ? { forma_pagamento: forma } : {}),
+        ...(perguntaForma(s) ? { forma_pagamento: forma, pago_em: pagoEm || undefined } : {}),
         ...(perguntaSaida(s) && saida ? { data_saida: new Date(saida).toISOString() } : {}),
       });
       setDestino(null);
@@ -99,6 +111,7 @@ export default function FluxoStatus({ os, statusSalvo, podeEditar, ehAdmin, onMu
           <span>OS fechada ({STATUS_LABELS[statusSalvo]}). Os dados ficam protegidos. {ehAdmin ? 'Para alterar, clique em "Reabrir OS".' : 'Só o Administrador pode reabrir.'}</span>
         </div>
       )}
+      {fechada && ehAdmin && podeEditar && <CorrigirDatas os={os} status={statusSalvo} onPronto={onReaberta} />}
 
       {podeEditar && (passos.length > 0 || podeReabrir) && (
         <div>
@@ -128,7 +141,7 @@ export default function FluxoStatus({ os, statusSalvo, podeEditar, ehAdmin, onMu
             <p key={m.id} className="text-xs text-slate-600">
               <span className="text-slate-400">{fmt.dataHora(m.criado_em)}</span> · {m.tipo === 'reaberta'
                 ? <>Reaberta ({STATUS_LABELS[m.status_de]} → {STATUS_LABELS[m.status_para]})</>
-                : <>{m.tipo === 'item_corrigido' ? 'Item corrigido' : STATUS_LABELS[m.tipo] || m.tipo}</>}
+                : <>{OCORRENCIAS[m.tipo] || STATUS_LABELS[m.tipo] || m.tipo}</>}
               {m.motivo ? <>: <strong className="font-medium">{m.motivo}</strong></> : ''}
               {m.usuario_nome ? <span className="text-slate-400"> · {m.usuario_nome}</span> : ''}
             </p>
@@ -147,7 +160,7 @@ export default function FluxoStatus({ os, statusSalvo, podeEditar, ehAdmin, onMu
               <button type="button" onClick={() => { setDestino(null); setReabrindo(false); }} className="text-slate-400 hover:text-slate-600"><X size={18} /></button>
             </div>
             {reabrindo
-              ? <p className="text-sm text-slate-600">A OS volta para o status anterior{['entregue', 'sem_reparo', 'cancelado'].includes(statusSalvo) ? ', a data de saída e a garantia são apagadas, o valor sai do caixa' : ''} e a reabertura fica registrada com o motivo.</p>
+              ? <p className="text-sm text-slate-600">A OS volta para o status anterior{['entregue', 'sem_reparo', 'cancelado'].includes(statusSalvo) ? ', o valor sai do caixa até fechar de novo (as datas originais ficam guardadas)' : ''} e a reabertura fica registrada com o motivo.</p>
               : <p className="text-sm text-slate-600">{TEXTO_CONFIRMA[destino]}</p>}
             {!reabrindo && (
               <div className="text-sm bg-slate-50 rounded-lg px-3 py-2 space-y-0.5">
@@ -195,10 +208,18 @@ export default function FluxoStatus({ os, statusSalvo, podeEditar, ehAdmin, onMu
                 </select>
               </label>
             )}
+            {!reabrindo && perguntaForma(destino) && (
+              <label className="block">
+                <span className="text-xs font-semibold text-slate-600">Data do pagamento *</span>
+                <input type="date" className="input-field text-sm mt-1" value={pagoEm} max={diaLocal(new Date())} onChange={e => { setPagoEm(e.target.value); setMexeuPago(true); setErro(''); }} />
+                <span className="text-xs text-slate-500">O dia em que o dinheiro entrou.</span>
+              </label>
+            )}
+            {!reabrindo && antes && <p className="text-xs text-blue-700">Esta OS foi reaberta. As datas originais foram mantidas.</p>}
             {!reabrindo && perguntaSaida(destino) && (
               <label className="block">
                 <span className="text-xs font-semibold text-slate-600">Data de saída</span>
-                <input type="datetime-local" className="input-field text-sm mt-1" value={saida} onChange={e => setSaida(e.target.value)} />
+                <input type="datetime-local" className="input-field text-sm mt-1" value={saida} max={`${diaLocal(new Date())}T23:59`} onChange={e => { setSaida(e.target.value); setErro(''); if (!mexeuPago) setPagoEm(e.target.value.slice(0, 10) || diaLocal(new Date())); }} />
                 <span className="text-xs text-slate-500">Saiu agora? Deixe em branco. Preencha só se saiu em outro dia.</span>
               </label>
             )}
@@ -212,6 +233,50 @@ export default function FluxoStatus({ os, statusSalvo, podeEditar, ehAdmin, onMu
                 {ocupado ? 'Salvando...' : reabrindo ? 'Reabrir' : 'Confirmar'}
               </button>
             </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// Corrige a data do pagamento ou da saída de uma OS fechada, sem reabrir (só Administrador)
+function CorrigirDatas({ os, status, onPronto }) {
+  const [aberto, setAberto] = useState(false);
+  const [pago, setPago] = useState('');
+  const [saida, setSaida] = useState('');
+  const [motivo, setMotivo] = useState('');
+  const [erro, setErro] = useState('');
+  const [ocupado, setOcupado] = useState(false);
+  const temDinheiro = status === 'entregue' ? Number(os.valor_total) > 0 : Number(os.valor_analise) > 0;
+  function abrir() { setPago(os.pago_em || ''); setSaida(os.data_saida ? paraInputLocal(os.data_saida) : ''); setMotivo(''); setErro(''); setAberto(true); }
+  async function salvar() {
+    setOcupado(true); setErro('');
+    try {
+      const mudouSaida = saida && saida !== (os.data_saida ? paraInputLocal(os.data_saida) : '');
+      await api.put(`/ordens/${os.id}/datas`, { pago_em: temDinheiro ? pago : undefined, data_saida: mudouSaida ? new Date(saida).toISOString() : undefined, motivo });
+      setAberto(false); onPronto();
+    } catch (e) { setErro(e.response?.data?.erro || 'Não foi possível salvar.'); }
+    setOcupado(false);
+  }
+  return (
+    <div className="text-sm text-slate-600">
+      <p>
+        {temDinheiro && os.pago_em && <>Pago em <strong>{os.pago_em.split('-').reverse().join('/')}</strong> · </>}
+        <button type="button" onClick={() => (aberto ? setAberto(false) : abrir())} className="text-blue-700 underline">Corrigir datas</button>
+      </p>
+      {aberto && (
+        <div className="mt-2 rounded-lg border border-slate-200 p-3 grid sm:grid-cols-2 gap-3">
+          {temDinheiro && <label className="block"><span className="text-xs font-semibold">Data do pagamento</span>
+            <input type="date" className="input-field text-sm mt-1" value={pago} max={diaLocal(new Date())} onChange={e => setPago(e.target.value)} /></label>}
+          <label className="block"><span className="text-xs font-semibold">Data de saída</span>
+            <input type="datetime-local" className="input-field text-sm mt-1" value={saida} onChange={e => setSaida(e.target.value)} /></label>
+          <label className="block sm:col-span-2"><span className="text-xs font-semibold">Motivo *</span>
+            <input className="input-field text-sm mt-1" value={motivo} maxLength={200} placeholder="Ex.: lancei no dia errado" onChange={e => setMotivo(e.target.value)} /></label>
+          {erro && <p className="text-red-600 sm:col-span-2">{erro}</p>}
+          <div className="sm:col-span-2 flex justify-end gap-2">
+            <button type="button" className="btn-secondary" onClick={() => setAberto(false)} disabled={ocupado}>Cancelar</button>
+            <button type="button" className="btn-primary" onClick={salvar} disabled={ocupado}>{ocupado ? 'Salvando...' : 'Salvar datas'}</button>
           </div>
         </div>
       )}

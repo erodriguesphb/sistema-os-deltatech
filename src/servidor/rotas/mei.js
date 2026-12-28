@@ -31,11 +31,17 @@ function lerConfig() {
   return { conta_pix: c.conta_pix || '', empregado: c.empregado || {}, entregues: c.entregues || {} };
 }
 
-// Dia em que o serviço foi entregue: quando entrou em "Aguardando pagamento" (se depois só foi paga); senão, o dia do pagamento
-const sqDataServico = `COALESCE((SELECT datetime(MIN(julianday(h.inicio)), 'localtime') FROM os_status_historico h
+// Dia em que o serviço foi entregue: a data de saída da OS (10.8). Sem ela: quando entrou em "Aguardando pagamento" (se depois só foi paga); senão, o dia do pagamento
+// Passou por "Aguardando pagamento": o aparelho saiu quando entrou nesse status. Nas OS antigas, a data de saída foi
+// trocada pela do pagamento; por isso vale a mais antiga das duas, a não ser que a saída tenha sido corrigida à mão.
+const sqSaida = `(CASE WHEN COALESCE(os.data_saida, '') = '' THEN NULL WHEN os.data_saida LIKE '%Z' THEN datetime(os.data_saida, 'localtime') ELSE datetime(os.data_saida) END)`;
+const sqSaiuDevendo = `(SELECT datetime(MIN(julianday(h.inicio)), 'localtime') FROM os_status_historico h
   WHERE h.ordem_id = os.id AND h.status = 'aguardando_pagamento' AND os.status IN ('entregue','aguardando_pagamento')
     AND julianday(h.inicio) > COALESCE((SELECT MAX(julianday(x.inicio)) FROM os_status_historico x
-      WHERE x.ordem_id = os.id AND x.status NOT IN ('aguardando_pagamento','entregue')), 0)), ${sqDataRecebimento})`;
+      WHERE x.ordem_id = os.id AND x.status NOT IN ('aguardando_pagamento','entregue')), 0))`;
+const sqSaidaCorrigida = `EXISTS (SELECT 1 FROM os_datas_fechamento df WHERE df.ordem_id = os.id AND df.status = os.status AND df.saida = os.data_saida)`;
+const sqDataServico = `(CASE WHEN ${sqSaida} IS NOT NULL AND ${sqSaidaCorrigida} THEN ${sqSaida}
+  ELSE COALESCE(MIN(${sqSaida}, ${sqSaiuDevendo}), ${sqSaida}, ${sqSaiuDevendo}, ${sqDataRecebimento}) END)`;
 
 const A_RECEBER = `os.status = 'aguardando_pagamento'`;
 const COM_ITENS = `(${PAGA} OR ${A_RECEBER})`;
@@ -194,3 +200,4 @@ router.delete('/receitas/:id', (req, res) => {
 });
 
 export default router;
+export { sqDataServico };

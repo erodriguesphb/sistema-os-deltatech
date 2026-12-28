@@ -110,6 +110,7 @@ export async function gravarIDB(chave, valor) {
     t.objectStore(IDB_LOJA).put(valor, chave);
     t.oncomplete = () => ok();
     t.onerror = () => erro(t.error);
+    t.onabort = () => erro(t.error || new Error('O navegador não deixou gravar.'));   // memória cheia: antes ficava esperando para sempre
   });
 }
 
@@ -119,7 +120,7 @@ export function aoGravar(fn) { ouvintes.add(fn); return () => ouvintes.delete(fn
 
 function agendarSalvar() {
   clearTimeout(salvarTimer);
-  salvarTimer = setTimeout(salvarAgora, 400);
+  salvarTimer = setTimeout(() => salvarAgora().catch(() => {}), 400);   // a falha aparece no aviso (AvisoGravacao.jsx)
   ouvintes.forEach(fn => { try { fn(); } catch (_) {} });
 }
 
@@ -140,7 +141,8 @@ export function lerTabela(tabela) {
   return linhas;
 }
 // Troca o conteúdo das tabelas indicadas (tudo ou nada). Não dispara "aoGravar".
-export async function substituirTabelas(mapa) {
+// novaBase: base da sincronização gravada junto (vale o que está no GitHub)
+export async function substituirTabelas(mapa, novaBase) {
   banco.exec('PRAGMA foreign_keys = OFF');
   banco.exec('BEGIN');
   try {
@@ -159,6 +161,7 @@ export async function substituirTabelas(mapa) {
   } finally {
     banco.exec('PRAGMA foreign_keys = ON');
   }
+  if (novaBase) baseSync = novaBase;
   await salvarAgora();
 }
 // O banco e a base da sincronização são gravados SEMPRE juntos, num registro só (CHAVE_COPIA).
@@ -179,10 +182,30 @@ export async function salvarAgora() {
   if (!banco) return;
   const bytes = banco.export();   // o export reabre a conexão: registra norm/PRAGMA de novo
   prepararConexao();
-  await gravarIDB(CHAVE_COPIA, { sqlite: bytes, base: baseSync });
+  try {
+    await gravarIDB(CHAVE_COPIA, { sqlite: bytes, base: baseSync });
+    avisarGravacao(null);
+  } catch (e) {
+    avisarGravacao(e);
+    clearTimeout(salvarTimer);
+    salvarTimer = setTimeout(() => salvarAgora().catch(() => {}), 10000);   // tenta de novo sozinho
+    throw e;
+  }
+}
+// Aviso de "não consegui guardar neste aparelho" (AvisoGravacao.jsx)
+export let falhaAoGravar = null;
+function avisarGravacao(erro) {
+  if (!erro && !falhaAoGravar) return;
+  falhaAoGravar = erro;
+  window.dispatchEvent(new Event('gravacao-no-aparelho'));
+}
+// Antes de trocar tudo pelo que está no GitHub, guarda uma cópia do que havia aqui (chave 'antes_de_receber')
+export async function guardarCopiaAntes() {
+  try { await gravarIDB('antes_de_receber', { em: new Date().toISOString(), sqlite: banco.export() }); prepararConexao(); }
+  catch (e) { prepararConexao(); console.warn('[banco] sem cópia de segurança antes de receber', e); }
 }
 // Garante que nada se perde se a página for fechada logo depois de salvar
-window.addEventListener('pagehide', () => { if (salvarTimer) salvarAgora(); });
+window.addEventListener('pagehide', () => { if (salvarTimer) salvarAgora().catch(() => {}); });
 
 // Correções de tabelas de versões antigas (rodam ao abrir o banco; não mexem nos dados)
 // - cliente_selos só aceitava 'mau', 'bom' e 'nenhum': o Administrador não conseguia marcar "Excelente pagador".
@@ -204,16 +227,26 @@ export function corrigirTabelasAntigas(b = banco) {
 
 // ── Abrir o banco ───────────────────────────────────────────
 let pronto = null;
+async function lerComInsistencia(chave) {
+  for (let i = 0; ; i++) {
+    try { return await lerIDB(chave); }
+    catch (e) {
+      if (i >= 3) throw Object.assign(new Error('Não consegui abrir os dados guardados neste aparelho. Feche o sistema e abra de novo. Não limpe os dados do navegador.'), { banco: true });
+      await new Promise(r => setTimeout(r, 300 * (i + 1)));
+    }
+  }
+}
 export function iniciarBanco() {
   if (!pronto) pronto = (async () => {
     SQL = await initSqlJs({ locateFile: () => wasmUrl });
-    const copia = await lerIDB(CHAVE_COPIA).catch(() => null);
+    // Erro ao ler não é "não existe": antes, uma falha passageira trocava os dados pelos de teste
+    const copia = await lerComInsistencia(CHAVE_COPIA);
     let salvo = copia?.sqlite;
     baseSync = copia?.base || null;
     if (!copia) {
       // Vindo de versão até a 10.6: o banco e a base podem não combinar. Sem base, o GitHub vale e o aparelho recebe tudo.
       // O banco antigo continua guardado na chave 'sqlite'. Tirar 'sync_base' faz as abas antigas abertas também receberem tudo.
-      salvo = await lerIDB('sqlite').catch(() => null);
+      salvo = await lerComInsistencia('sqlite');
       if (salvo) await gravarIDB('sync_base', null).catch(() => {});
     }
     if (salvo) {
@@ -231,6 +264,7 @@ export function iniciarBanco() {
       await salvarAgora();
     }
   })();
+  pronto.catch(e => { console.error('[banco]', e); falhaAoGravar = e; window.dispatchEvent(new Event('gravacao-no-aparelho')); });
   return pronto;
 }
 

@@ -14,6 +14,7 @@
 //   → 10 dias de atraso do 1º prazo → "Mau pagador".
 // - Adiar o prazo ANTES de vencer, ou corrigir a data no mesmo dia, não é promessa quebrada:
 //   aí vale o prazo novo.
+import { sqPagoGuardado } from './datasFechamento.js';
 import db from './banco.js';
 
 export const DIAS_TOLERANCIA = 5;
@@ -47,7 +48,8 @@ function situacoesDasOS(clienteId) {
   const filtro = clienteId ? 'AND o.cliente_id = ?' : '';
   const ordens = db.prepare(`
     SELECT o.id, o.numero, o.cliente_id, o.status, o.valor_total, o.data_pagamento_prometida,
-           COALESCE((SELECT a.valor FROM os_analise_cobrada a WHERE a.ordem_id = o.id), 0) AS analise
+           COALESCE((SELECT a.valor FROM os_analise_cobrada a WHERE a.ordem_id = o.id), 0) AS analise,
+           ${sqPagoGuardado('o')} AS pago_guardado
       FROM ordens_servico o
      WHERE COALESCE(o.data_pagamento_prometida, '') <> '' AND o.status <> 'cancelado' ${filtro}
   `).all(...(clienteId ? [clienteId] : []));
@@ -76,6 +78,7 @@ function situacoesDasOS(clienteId) {
     const proxPaga = prox && (prox.status === 'entregue' || (prox.status === 'sem_reparo' && o.analise > 0));
     if (o.status !== 'aguardando_pagamento') {
       if (proxPaga) { pagoEm = diaLocalDeSQLite(prox.inicio); pagoEmTs = String(prox.inicio); }
+      if (proxPaga && o.pago_guardado) { pagoEm = o.pago_guardado; pagoEmTs = `${o.pago_guardado} 15:00:00`; }   // data do pagamento informada
       else if (['entregue', 'finalizado'].includes(o.status) && ultAguard < 0) pagoEm = null; // sem registro: não dá para saber
     }
     let lista = prazos[o.id] || [];
@@ -85,6 +88,7 @@ function situacoesDasOS(clienteId) {
     let referencia = prometida, prazoQuebrado = null;
     for (let i = 0; i < lista.length - 1; i++) {
       const novoPrazoEm = diaLocalDeSQLite(lista[i + 1].em);
+      if (novoPrazoEm && diaLocalDeSQLite(lista[i].em) === novoPrazoEm) continue;   // corrigida no mesmo dia (ex.: ano errado): nunca foi promessa
       if (novoPrazoEm && novoPrazoEm > lista[i].data) { referencia = lista[i].data; prazoQuebrado = i; break; }
     }
     const limite = somarDias(referencia, DIAS_TOLERANCIA);
@@ -117,7 +121,7 @@ function pagamentosNaHora(clienteId) {
   const filtro = clienteId ? 'AND o.cliente_id = ?' : '';
   return db.prepare(`
     SELECT o.id, o.numero, o.cliente_id,
-           COALESCE((SELECT MAX(h.inicio) FROM os_status_historico h WHERE h.ordem_id = o.id AND h.status = o.status),
+           COALESCE(${sqPagoGuardado('o')} || ' 15:00:00', (SELECT MAX(h.inicio) FROM os_status_historico h WHERE h.ordem_id = o.id AND h.status = o.status),
                     o.data_saida, o.data_entrada) AS pago_em
       FROM ordens_servico o
      WHERE ((o.status = 'entregue' AND COALESCE(o.valor_total, 0) > 0)   -- "Sem reparo" só é pagamento se cobrou a análise

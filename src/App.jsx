@@ -22,6 +22,7 @@ import Cupons from './pages/Cupons';
 import Sincronizacao from './pages/Sincronizacao';
 import UsoGithub from './pages/UsoGithub';
 import { conectado } from './servidor/sincronizar';
+import AvisoGravacao from './components/AvisoGravacao';
 import AvisoVersaoNova from './components/AvisoVersaoNova';
 
 function RotaProtegida({ children }) {
@@ -65,6 +66,7 @@ export default function App() {
         <PermissoesProvider>
           <HashRouter>
             <AvisoVersaoNova />
+            <AvisoGravacao />
             <Routes>
               <Route path="/login" element={<Login />} />
               {/* Aparelho novo (sem dados ainda): conecta ao GitHub antes do login */}
