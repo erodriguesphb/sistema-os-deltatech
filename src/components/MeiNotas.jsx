@@ -3,6 +3,7 @@
 // o cliente da OS não muda, e o documento do contador mostra a empresa.
 import { useState } from 'react';
 import { Trash2, Pencil } from 'lucide-react';
+import MeiNotaPdf from './MeiNotaPdf';
 import api, { fmt } from '../utils/api';
 import { cnpjValido, formatarCNPJ, ehCNPJ } from '../utils/mei';
 
@@ -38,8 +39,9 @@ export default function MeiNotas({ dados, onMudou }) {
     <div className="card space-y-3">
       <div>
         <h3 className="font-semibold text-slate-700 text-sm">Emitiu nota fiscal para uma empresa?</h3>
-        <p className="text-xs text-slate-500">Escolha a OS e informe os dados da nota. O cliente da OS continua o mesmo; no documento sai o nome da empresa.</p>
+        <p className="text-xs text-slate-500">Escolha o PDF da nota e o sistema preenche tudo. Sem o PDF, informe os dados abaixo.</p>
       </div>
+      <MeiNotaPdf dados={dados} onMudou={onMudou} />
       <form onSubmit={salvar} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2 items-end">
         <div className="sm:col-span-2"><label className="label" htmlFor="nf-os">OS</label>
           <select id="nf-os" required className="input-field" value={f.ordem_id} onChange={e => escolher(e.target.value)}>

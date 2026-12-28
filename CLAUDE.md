@@ -218,6 +218,10 @@ Relatórios → botão **"MEI e contador"** (`MeiContador.jsx`, rota `src/servid
 - **Documento do contador** (`src/utils/documentoMei.js`): comércio (itens "Peça") e serviços separados, já com o desconto dividido, mês a mês, formas, clientes com CNPJ, despesas, pontos a conferir e lista das OS. Também sai em planilha.
 - **Outras receitas** (venda sem OS): tabela `mei_receitas`. Entram só no MEI, não no caixa.
 - **Nota para empresa** (10.3, `MeiNotas.jsx`, tabela `os_nota_empresa`): empresa, CNPJ, número e data da nota, uma por OS. O cliente da OS não muda. Caso que originou: OS-2026-0017, no nome da pessoa e com nota para a empresa. No documento sai "Empresa (OS em nome de Fulano)", e as OS de cliente com CNPJ sem nota aparecem nos pontos a conferir.
+- **PDF da nota** (10.4, `MeiNotaPdf.jsx`, `src/utils/lerNotaPdf.js`, `src/servidor/notaPdf.js`): o botão "Preencher com o PDF da nota" lê a NFS-e nacional (DANFSe v2.0) no próprio aparelho, mostra o que vai mudar e grava o cadastro da empresa, o cliente da OS, a nota e o que falta em Dados da Empresa.
+  - A OS paga não é reaberta, então a data do pagamento não muda.
+  - Empresa já cadastrada (pelo CNPJ ou nome): só completa os campos vazios. Se não existe, o cadastro da pessoa de contato vira o da empresa quando ela só trouxe aparelhos da empresa e não tem CPF nem aniversário; senão, cria um novo.
+  - O leitor de PDF (`pdfjs-dist`) só é baixado ao escolher uma nota. O repositório do sistema é **público**: nunca coloque nota nem dados de cliente no código.
 - **Pix:** não existe limite para MEI. R$ 2 mil (CPF) e R$ 6 mil (CNPJ) por mês são os valores a partir dos quais o banco informa à Receita (IN RFB 1.571/2015, art. 7º; a norma dos R$ 5 mil e R$ 15 mil foi revogada).
 - **Nota fiscal em 2027:** cliente com CNPJ exige nota. Para pessoa física, a DASN-SIMEI pode servir como documento fiscal (Resolução CGSN 195/2026, art. 106-C).
 - No router do sistema, `router.use()` aceita **uma função por vez**.

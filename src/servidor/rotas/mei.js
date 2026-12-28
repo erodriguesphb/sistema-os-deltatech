@@ -9,6 +9,7 @@
 // ============================================================
 import db from '../banco.js';
 import { Router } from '../roteador.js';
+import { planejar, aplicar } from '../notaPdf.js';
 import { autenticar, apenasAdmin } from '../middleware.js';
 import { INICIO_LOJA } from '../previsao.js';
 import { lerContas } from './lembretes-contas.js';
@@ -136,7 +137,26 @@ router.put('/config', (req, res) => {
   res.json(c);
 });
 
-// Nota fiscal emitida para empresa. O cliente da OS não muda (caso da OS-2026-0017: OS no nome da pessoa, nota para a empresa).
+function gravarNota(ordemId, n, usuarioId) {
+  db.prepare(`INSERT INTO os_nota_empresa (ordem_id, empresa, cnpj, numero, emitida_em, usuario_id, criado_em) VALUES (?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(ordem_id) DO UPDATE SET empresa = excluded.empresa, cnpj = excluded.cnpj, numero = excluded.numero,
+      emitida_em = excluded.emitida_em, usuario_id = excluded.usuario_id, criado_em = excluded.criado_em`)
+    .run(ordemId, n.empresa, n.cnpj ? formatarCNPJ(n.cnpj) : null, n.numero || null, n.emitida_em || null, usuarioId ?? null, new Date().toISOString());
+}
+
+// Nota lida do PDF { nota, ordem_id, todas }: a prévia mostra o que vai mudar, e a outra grava (src/servidor/notaPdf.js)
+router.post('/nota-pdf/previa', (req, res) => {
+  const r = planejar(req.body?.nota, req.body?.ordem_id, req.body?.todas);
+  if (r.erro) return res.status(400).json(r);
+  res.json(r);
+});
+router.post('/nota-pdf', (req, res) => {
+  const r = aplicar(req.body?.nota, req.body?.ordem_id, req.body?.todas, req.usuario?.id, gravarNota);
+  if (r.erro) return res.status(400).json(r);
+  res.json(r);
+});
+
+// Nota fiscal emitida para empresa. Preenchida à mão, não muda o cliente da OS (caso da OS-2026-0017: OS no nome da pessoa, nota para a empresa).
 router.put('/notas/:ordemId', (req, res) => {
   const b = req.body || {}, texto = (v, n) => String(v || '').trim().slice(0, n);
   const empresa = texto(b.empresa, 150), numero = texto(b.numero, 60);
@@ -144,10 +164,7 @@ router.put('/notas/:ordemId', (req, res) => {
   if (!empresa) return res.status(400).json({ erro: 'Informe o nome da empresa.' });
   if (b.cnpj && !cnpjValido(b.cnpj)) return res.status(400).json({ erro: 'Esse CNPJ não confere. Veja os números na nota.' });
   if (b.emitida_em && !dataValida(b.emitida_em)) return res.status(400).json({ erro: 'Confira a data da nota.' });
-  db.prepare(`INSERT INTO os_nota_empresa (ordem_id, empresa, cnpj, numero, emitida_em, usuario_id, criado_em) VALUES (?, ?, ?, ?, ?, ?, ?)
-    ON CONFLICT(ordem_id) DO UPDATE SET empresa = excluded.empresa, cnpj = excluded.cnpj, numero = excluded.numero,
-      emitida_em = excluded.emitida_em, usuario_id = excluded.usuario_id, criado_em = excluded.criado_em`)
-    .run(req.params.ordemId, empresa, b.cnpj ? formatarCNPJ(b.cnpj) : null, numero || null, b.emitida_em || null, req.usuario?.id ?? null, new Date().toISOString());
+  gravarNota(req.params.ordemId, { empresa, cnpj: b.cnpj, numero, emitida_em: b.emitida_em }, req.usuario?.id);
   res.json({ ok: true });
 });
 router.delete('/notas/:ordemId', (req, res) => {

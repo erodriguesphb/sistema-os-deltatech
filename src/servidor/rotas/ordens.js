@@ -1,3 +1,4 @@
+import { levarAparelho } from '../trocarCliente.js';
 import db from '../banco.js';
 import { prazosDaOS } from '../selosClientes.js';
 import { osEmGarantia, garantiaDaOS, definirRetorno } from '../garantia.js';
@@ -522,20 +523,7 @@ router.put('/:id', exigirPermissao('ordens','editar'), (req, res) => {
   // OS passou para outro cliente: o aparelho vai junto (era do cliente anterior) e a ligação de garantia sai,
   // porque retorno em garantia só vale entre OS do mesmo cliente.
   if (cliente_id && String(cliente_id) !== String(atual.cliente_id)) {
-    if (equipamento_id) {
-      const usadoEmOutras = db.prepare('SELECT COUNT(*) AS n FROM ordens_servico WHERE equipamento_id = ? AND id <> ?').get(equipamento_id, req.params.id).n;
-      if (usadoEmOutras > 0) {
-        // O aparelho tem outras OS do cliente anterior: faz uma cópia para o novo cliente
-        const e = db.prepare('SELECT * FROM equipamentos WHERE id = ?').get(equipamento_id);
-        if (e) {
-          const r = db.prepare(`INSERT INTO equipamentos (cliente_id, tipo, marca, modelo, numero_serie, imei, cor, senha_aparelho, acessorios, condicao_tela, condicao_carcaca, condicao_bateria, condicao_carregador, observacoes)
-            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(cliente_id, e.tipo, e.marca, e.modelo, e.numero_serie, e.imei, e.cor, e.senha_aparelho, e.acessorios, e.condicao_tela, e.condicao_carcaca, e.condicao_bateria, e.condicao_carregador, e.observacoes);
-          equipamento_id = r.lastInsertRowid;
-        }
-      } else {
-        db.prepare('UPDATE equipamentos SET cliente_id = ? WHERE id = ?').run(cliente_id, equipamento_id);
-      }
-    }
+    equipamento_id = levarAparelho(req.params.id, equipamento_id, cliente_id);
     definirRetorno(Number(req.params.id), null);
   }
 
