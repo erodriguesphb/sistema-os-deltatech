@@ -19,6 +19,23 @@ router.get('/', (req, res) => {
   res.json(db.prepare(sql).all(...params).map(semCusto(req)));
 });
 
+// Fotos das peças: { id da peça: imagem }. Separadas da lista, que várias telas pedem o tempo todo.
+// Se dois aparelhos gravaram a foto da mesma peça, vale a mais recente.
+router.get('/fotos', (req, res) => {
+  res.json(Object.fromEntries(db.prepare('SELECT produto_id, foto FROM produto_fotos ORDER BY criado_em, id').all().map(f => [f.produto_id, f.foto])));
+});
+
+// PUT /api/produtos/:id/foto { foto } — imagem já reduzida pela tela; null tira a foto
+router.put('/:id/foto', exigirPermissao('produtos', 'editar', 'criar'), (req, res) => {
+  const foto = req.body?.foto || null;
+  if (!db.prepare('SELECT 1 FROM produtos WHERE id = ?').get(req.params.id)) return res.status(404).json({ erro: 'Produto não encontrado.' });
+  if (foto && !/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(foto)) return res.status(400).json({ erro: 'Imagem inválida.' });
+  if (foto && foto.length > 500 * 1024) return res.status(400).json({ erro: 'Imagem grande demais.' });
+  db.prepare('DELETE FROM produto_fotos WHERE produto_id = ?').run(req.params.id);
+  if (foto) db.prepare('INSERT INTO produto_fotos (produto_id, foto, usuario_id) VALUES (?, ?, ?)').run(req.params.id, foto, req.usuario.id);
+  res.json({ foto });
+});
+
 router.get('/:id', (req, res) => {
   const p = db.prepare('SELECT * FROM produtos WHERE id = ?').get(req.params.id);
   if (!p) return res.status(404).json({ erro: 'Produto não encontrado.' });
@@ -70,6 +87,7 @@ router.patch('/:id/estoque', exigirPermissao('produtos','editar'), (req, res) =>
 });
 
 router.delete('/:id', exigirPermissao('produtos','excluir'), (req, res) => {
+  db.prepare('DELETE FROM produto_fotos WHERE produto_id = ?').run(req.params.id);
   db.prepare('DELETE FROM produtos WHERE id = ?').run(req.params.id);
   res.json({ mensagem: 'Produto excluído.' });
 });

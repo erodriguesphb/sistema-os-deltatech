@@ -43,6 +43,7 @@ export const LIGACOES = {
   os_cupom_regra: { ordem_id: 'ordens_servico', cupom_id: 'cupons' },
   os_datas_fechamento: { ordem_id: 'ordens_servico', usuario_id: 'usuarios' },
   mei_receitas:        { usuario_id: 'usuarios' },
+  produto_fotos:       { produto_id: 'produtos', usuario_id: 'usuarios' },
 };
 
 // ── O mesmo registro, criado aqui, já está no GitHub? ──
@@ -52,7 +53,7 @@ function mesmoRegistro(t, a, b) {
   if (t === 'itens_os') return ['ordem_id', 'tipo', 'item_id', 'descricao'].every(c => eq(a[c], b[c]));
   const relogio = RELOGIOS.find(c => a[c]);
   if (!relogio || a[relogio] !== b[relogio]) return false;
-  const fixos = { ordens_servico: ['numero', 'data_entrada', 'criado_por_id', 'problema_descrito'], cupons: ['codigo'], os_status_historico: ['status', 'ordem_id'] }[t] || ['ordem_id'];
+  const fixos = { ordens_servico: ['numero', 'data_entrada', 'criado_por_id', 'problema_descrito'], cupons: ['codigo'], produto_fotos: ['produto_id', 'foto'], os_status_historico: ['status', 'ordem_id'] }[t] || ['ordem_id'];
   return fixos.every(c => eq(a[c], b[c]));
 }
 

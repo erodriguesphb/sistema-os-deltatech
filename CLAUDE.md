@@ -285,6 +285,13 @@ Relatórios → botão **"MEI e contador"** (`MeiContador.jsx`, rota `src/servid
 - Não toca no banco nem na sincronização. Busca a cada 30 min, mais ou menos (respeita o `Expires` do serviço, mínimo de 10 min), só com a aba visível. Se falhar, usa a cópia deste aparelho por até 24 h; sem cópia, o botão não aparece.
 - É previsão, não medição. O serviço não informa chance de chuva em % para cá, só os milímetros: não invente porcentagem.
 
+## Foto e ilustração das peças (Versão 12.0, 28/12/2026)
+
+- **Sem foto**, o card mostra um desenho adivinhado pelo título (`REGRAS` em `src/utils/iconePeca.jsx`; a ordem importa). Para um nome novo cair no desenho certo, acrescente a palavra lá.
+- **Com foto:** `EditarFotoPeca.jsx`, na janela da peça (grava na hora) e no formulário (grava ao Salvar). "Buscar foto" só abre o Google Imagens com o título; a pessoa copia a imagem e cola. No celular dá para tirar a foto.
+- O sistema **não escolhe foto sozinho** e não usa busca paga: foto errada faz pegar a peça errada (decisão do dono).
+- Tabela nova `produto_fotos`, JPEG de até 480 px. Rotas `GET /produtos/fotos` e `PUT /produtos/:id/foto`. A lista de produtos **não** leva as fotos, porque o menu a pede o tempo todo.
+
 ## Pendências
 
 - **OS-2026-0020**: o pagamento está com data de antes da entrada. O dono corrige na própria OS, em "Corrigir datas" (10.8). Detalhes em `CLAUDE.local.md`.

@@ -4,16 +4,18 @@ import api, { fmt } from '../utils/api';
 import { Field, SelectField } from '../components/FormField';
 import { usePermissoes } from '../context/PermissoesContext';
 import { useAuth } from '../context/AuthContext';
+import EditarFotoPeca from '../components/EditarFotoPeca';
+import { FotoPeca } from '../utils/iconePeca';
 import ViewToggle, { useViewMode } from '../components/ViewToggle';
 
 const EMPTY = { nome:'', descricao:'', categoria:'', preco_custo:0, preco_venda:0, estoque:0, estoque_minimo:0, unidade:'un' };
 
-function ModalVisualizacao({ produto, onFechar, onEditar, podeEditar }) {
+function ModalVisualizacao({ produto, foto, onFoto, onFechar, onEditar, podeEditar }) {
   const critico = produto.estoque <= produto.estoque_minimo;
 
   return (
     <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4" onClick={onFechar}>
-      <div className="bg-white rounded-2xl w-full max-w-md shadow-2xl overflow-hidden" onClick={e => e.stopPropagation()}>
+      <div className="bg-white rounded-2xl w-full max-w-md shadow-2xl overflow-y-auto max-h-[92vh]" onClick={e => e.stopPropagation()}>
         {/* Cabeçalho */}
         <div className={`px-6 py-5 flex items-start justify-between ${critico ? 'bg-gradient-to-r from-orange-500 to-orange-600' : 'bg-gradient-to-r from-blue-600 to-blue-700'}`}>
           <div className="flex items-center gap-3">
@@ -34,6 +36,9 @@ function ModalVisualizacao({ produto, onFechar, onEditar, podeEditar }) {
 
         {/* Corpo */}
         <div className="p-6 space-y-4">
+          {foto && <FotoPeca produto={produto} foto={foto} className="w-full h-52 rounded-xl border border-slate-200" />}
+          {onFoto && <EditarFotoPeca produto={produto} foto={foto} onFoto={onFoto} semMiniatura={!!foto} />}
+
           {/* Estoque em destaque */}
           <div className={`flex items-center justify-between rounded-xl px-5 py-4 ${critico ? 'bg-orange-50 border border-orange-200' : 'bg-blue-50'}`}>
             <div className={`flex items-center gap-2 ${critico ? 'text-orange-700' : 'text-blue-700'}`}>
@@ -102,6 +107,15 @@ export default function Produtos() {
   const [ajusteQtd, setAjusteQtd] = useState(0);
   const [ajusteOp, setAjusteOp] = useState('add');
   const [visualizando, setVisualizando] = useState(null);
+  const [fotos, setFotos] = useState({});                  // { id da peça: imagem }
+  const [fotoForm, setFotoForm] = useState(null);          // foto no formulário: só grava ao clicar em Salvar
+
+  const lerFotos = () => api.get('/produtos/fotos').then(r => setFotos(r.data)).catch(() => {});
+  useEffect(() => { lerFotos(); }, []);
+  async function gravarFoto(id, foto) {
+    await api.put(`/produtos/${id}/foto`, { foto });
+    setFotos(f => ({ ...f, [id]: foto }));
+  }
 
   function load() {
     const params = new URLSearchParams();
@@ -112,8 +126,8 @@ export default function Produtos() {
 
   useEffect(() => { load(); }, [busca, apenasEsgotados]);
 
-  function abrirNovo() { setForm(EMPTY); setEditando(null); setModal(true); }
-  function abrirEditar(p) { setForm({ ...p, estoque_lido: p.estoque }); setEditando(p.id); setModal(true); }
+  function abrirNovo() { setForm(EMPTY); setFotoForm(null); setEditando(null); setModal(true); }
+  function abrirEditar(p) { setForm({ ...p, estoque_lido: p.estoque }); setFotoForm(fotos[p.id] || null); setEditando(p.id); setModal(true); }
 
   // Clicar na linha sempre abre o modal de informações (admin e técnico)
   function handleRowClick(p) {
@@ -123,9 +137,12 @@ export default function Produtos() {
   async function salvar(e) {
     e.preventDefault();
     try {
+      let id = editando;
       if (editando) await api.put(`/produtos/${editando}`, form);
-      else await api.post('/produtos', form);
+      else id = (await api.post('/produtos', form)).data.id;
       setModal(false); load();
+      // A peça já foi salva: se só a foto falhar, avisa sem deixar o formulário aberto (criaria a peça de novo)
+      if ((fotos[id] || null) !== fotoForm) await gravarFoto(id, fotoForm).catch(() => alert('A peça foi salva, mas a foto não. Abra a peça e coloque a foto de novo.'));
     } catch (err) { alert(err.response?.data?.erro || 'Erro ao salvar o produto.'); }
   }
 
@@ -175,10 +192,8 @@ export default function Produtos() {
                 className={`card flex flex-col gap-3 overflow-hidden min-w-0 cursor-pointer hover:shadow-md transition-all ${critico ? 'border-orange-300 bg-orange-50/40 hover:border-orange-400' : 'hover:border-blue-300'}`}
                 title="Clique para ver detalhes"
               >
+                <FotoPeca produto={p} foto={fotos[p.id]} icone={52} className="h-36 w-full rounded-xl border border-slate-200" />
                 <div className="flex items-start gap-3 min-w-0">
-                  <div className={`p-2 rounded-xl flex-shrink-0 ${critico ? 'bg-orange-100' : 'bg-blue-50'}`}>
-                    <Package size={18} className={critico ? 'text-orange-600' : 'text-blue-600'}/>
-                  </div>
                   <div className="min-w-0 flex-1">
                     <p className="font-semibold text-slate-700 break-words">{p.nome}</p>
                     {p.categoria && <p className="text-xs text-slate-400 truncate">{p.categoria}</p>}
@@ -239,8 +254,13 @@ export default function Produtos() {
                       title="Clique para ver detalhes"
                     >
                       <td className="px-4 py-3">
-                        <p className="font-medium text-slate-700">{p.nome}</p>
-                        {p.descricao && <p className="text-xs text-slate-400">{p.descricao}</p>}
+                        <div className="flex items-center gap-3">
+                          <FotoPeca produto={p} foto={fotos[p.id]} icone={20} className="w-11 h-11 rounded-lg border border-slate-200 flex-shrink-0" />
+                          <div className="min-w-0">
+                            <p className="font-medium text-slate-700">{p.nome}</p>
+                            {p.descricao && <p className="text-xs text-slate-400">{p.descricao}</p>}
+                          </div>
+                        </div>
                       </td>
 
                       <td className="px-4 py-3 text-slate-500 hidden lg:table-cell">{p.categoria || '—'}</td>
@@ -271,6 +291,8 @@ export default function Produtos() {
       {visualizando && (
         <ModalVisualizacao
           produto={visualizando}
+          foto={fotos[visualizando.id]}
+          onFoto={pode('produtos','editar') ? f => gravarFoto(visualizando.id, f) : null}
           onFechar={() => setVisualizando(null)}
           podeEditar={isAdmin && pode('produtos','editar')}
           onEditar={() => { const p = visualizando; setVisualizando(null); abrirEditar(p); }}
@@ -287,6 +309,9 @@ export default function Produtos() {
             </div>
             <form onSubmit={salvar} className="p-6">
               <div className="grid sm:grid-cols-2 gap-4">
+                <div className="sm:col-span-2">
+                  <EditarFotoPeca produto={form} foto={fotoForm} onFoto={setFotoForm} />
+                </div>
                 <div className="sm:col-span-2">
                   <label className="label">Nome *</label>
                   <input required className="input-field" value={form.nome||''} onChange={upd('nome')}/>
