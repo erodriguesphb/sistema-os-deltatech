@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import { Cloud, CloudOff, RefreshCw, KeyRound, LogOut, ExternalLink, Download } from 'lucide-react';
 import { copiaDoBanco } from '../servidor/banco';
-import { aoMudarEstado, conectar, desconectar, sincronizar, receberTudo, conectado, REPO } from '../servidor/sincronizar';
+import { aoMudarEstado, estado, conectar, desconectar, sincronizar, receberTudo, conectado, REPO } from '../servidor/sincronizar';
 
 const TEXTO = {
   desligado: 'Este aparelho ainda não está ligado ao GitHub. Os dados ficam só aqui.',
@@ -13,7 +13,7 @@ const TEXTO = {
 };
 
 export default function Sincronizacao() {
-  const [st, setSt] = useState({ situacao: 'desligado' });
+  const [st, setSt] = useState(() => ({ ...estado }));
   const [chave, setChave] = useState('');
   const [msg, setMsg] = useState(null);
   const [ocupado, setOcupado] = useState(false);

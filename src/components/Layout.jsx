@@ -494,8 +494,10 @@ export default function Layout() {
     </NavLink>
   );
 
-  /* ─── Conteúdo da sidebar ────────────────────────────── */
-  const Sidebar = () => (
+  /* ─── Conteúdo da sidebar ──────────────────────────────
+     Chamado como função, e não como <Componente/>: criado aqui dentro, o React refazia o menu
+     inteiro a cada troca de tela (o selo da versão piscava e a rolagem voltava ao topo). */
+  const menuLateral = () => (
     <div className="flex flex-col h-full">
       {/* Logo */}
       <div className="px-5 py-6" style={{ borderBottom: '1px solid rgba(255,255,255,0.1)' }}>
@@ -638,7 +640,7 @@ export default function Layout() {
         className="hidden lg:flex lg:w-60 flex-col flex-shrink-0 overflow-hidden overscroll-contain"
         style={{ backgroundColor: 'var(--sidebar-bg)', touchAction: 'pan-y' }}
       >
-        <Sidebar />
+        {menuLateral()}
       </aside>
 
       {/* Sidebar Mobile Overlay */}
@@ -655,7 +657,7 @@ export default function Layout() {
             >
               <X size={20} />
             </button>
-            <Sidebar />
+            {menuLateral()}
           </aside>
         </div>
       )}

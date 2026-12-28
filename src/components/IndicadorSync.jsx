@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Cloud, CloudOff, RefreshCw, AlertTriangle } from 'lucide-react';
-import { aoMudarEstado } from '../servidor/sincronizar';
+import { aoMudarEstado, estado } from '../servidor/sincronizar';
 
 const VISUAL = {
   desligado:     { icone: CloudOff,      texto: 'Não conectado',   cor: 'bg-amber-100 text-amber-800 border-amber-300' },
@@ -13,7 +13,7 @@ const VISUAL = {
 };
 
 export default function IndicadorSync({ compacto = false }) {
-  const [st, setSt] = useState({ situacao: 'desligado' });
+  const [st, setSt] = useState(() => ({ ...estado }));
   useEffect(() => aoMudarEstado(setSt), []);
 
   const v = VISUAL[st.situacao] || VISUAL.desligado;

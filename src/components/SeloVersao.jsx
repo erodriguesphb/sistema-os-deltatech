@@ -1,7 +1,7 @@
 // Selo no canto da tela: "Versão Online" pulsando quando está tudo certo com o GitHub.
 // Muda de cor e texto se estiver sem internet, com erro ou sem conexão com o GitHub.
 import { useEffect, useState } from 'react';
-import { aoMudarEstado } from '../servidor/sincronizar';
+import { aoMudarEstado, estado } from '../servidor/sincronizar';
 import { VERSAO_SISTEMA } from '../versaoSistema';
 
 const ESTADOS = {
@@ -13,7 +13,8 @@ const ESTADOS = {
 };
 
 export default function SeloVersao() {
-  const [situacao, setSituacao] = useState('desligado');
+  // Já nasce com a situação de agora: começar em 'desligado' fazia o selo piscar em laranja
+  const [situacao, setSituacao] = useState(() => estado.situacao);
   useEffect(() => aoMudarEstado(s => setSituacao(s.situacao)), []);
   const e = ESTADOS[situacao] || ESTADOS.desligado;
 
