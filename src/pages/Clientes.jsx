@@ -2,7 +2,7 @@ import { useEffect, useState, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { Plus, Search, ChevronRight, Trash2, Camera, Phone, MapPin, CreditCard } from 'lucide-react';
 import api, { fmt, urlUpload } from '../utils/api';
-import { Field } from '../components/FormField';
+import { Field, SelectField } from '../components/FormField';
 import { usePermissoes } from '../context/PermissoesContext';
 import ViewToggle, { useViewMode } from '../components/ViewToggle';
 import SeloPagador, { SELOS, useSelosClientes } from '../components/SeloPagador';
@@ -472,6 +472,8 @@ export default function Clientes() {
                 </div>
                 <Field label="Telefone"    value={form.telefone}    onChange={upd('telefone')} />
                 <Field label="E-mail"      value={form.email}       onChange={upd('email')} type="email" />
+                <SelectField label="Aceita receber promoções?" value={form.aceita_promocoes ?? ''} onChange={upd('aceita_promocoes')}
+                  options={[{ value: '', label: 'Não informado' }, { value: 1, label: 'Sim' }, { value: 0, label: 'Não' }]} />
                 <Field label="CPF / CNPJ"  value={form.cpf_cnpj}    onChange={upd('cpf_cnpj')} />
                 <Field label="CEP"         value={form.cep}         onChange={upd('cep')} />
                 <Field label="Logradouro"  value={form.logradouro}  onChange={upd('logradouro')} span={2} />

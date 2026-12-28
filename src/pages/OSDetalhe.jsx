@@ -10,6 +10,8 @@ import { imprimirRecibo } from '../components/OSRecibo';
 import OSCupomTermico from '../components/OSCupomTermico';
 import OSEtiqueta from '../components/OSEtiqueta';
 import RetornoGarantia from '../components/RetornoGarantia';
+import AprovacaoOrcamento from '../components/AprovacaoOrcamento';
+import { CONDICOES_PECA } from '../utils/textosLei';
 import CorrigirItem from '../components/CorrigirItem';
 import AnaliseTecnicaOS from '../components/AnaliseTecnica';
 import { ehOrcamento, taxaDaOS, textosTaxa, textoOrcamentoWhatsApp } from '../utils/taxaBancada';
@@ -706,6 +708,14 @@ export default function OSDetalhe() {
                     </div>
                   </div>
 
+                  {item.tipo === 'produto' && (
+                    <label className="flex items-center gap-2 text-xs text-slate-500">Condição da peça
+                      <select className="input-field text-xs py-1 w-auto" value={item.condicao || ''} onChange={e => updateItem(i,'condicao',e.target.value)}>
+                        {CONDICOES_PECA.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
+                      </select>
+                    </label>
+                  )}
+
                   {/* Alerta de estoque insuficiente */}
                   {estoqueInsuficiente && (
                     <p className="text-xs text-red-600 bg-red-50 border border-red-200 rounded px-2 py-1">
@@ -978,6 +988,9 @@ export default function OSDetalhe() {
                 </button>
               )}
             </div>
+
+            <AprovacaoOrcamento os={os} itens={itens} podeEditar={pode('ordens','editar')} fechada={fechada}
+              gravar={() => gravar({ status: statusSalvo })} onMudou={() => { window.dispatchEvent(new Event('os-atualizada')); recarregarMantendo(); }}/>
 
             {/* Bloco de Lucro — APENAS ADMIN, nunca imprime */}
             {isAdmin && (() => {

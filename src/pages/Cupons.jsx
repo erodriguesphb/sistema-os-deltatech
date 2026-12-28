@@ -8,6 +8,7 @@ import api, { fmt, STATUS_LABELS, STATUS_COLORS } from '../utils/api';
 import { usePermissoes } from '../context/PermissoesContext';
 import { useAuth } from '../context/AuthContext';
 import { useEmpresa } from '../context/EmpresaContext';
+import { esc } from '../utils/escaparHtml';
 import { normalizar } from '../utils/texto';
 import { periodoDe, limitesPeriodo } from '../servidor/previsao.js';
 import { baixarCSV } from '../utils/csv';
@@ -198,17 +199,17 @@ function ModalCodigo({ cupom, empresa, onFechar }) {
   function imprimir() {
     const w = window.open('', '_blank', 'width=420,height=520');
     if (!w) return alert('O navegador bloqueou a janela de impressão. Libere pop-ups para este endereço.');
-    w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Cupom ${cupom.codigo}</title>
+    w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Cupom ${esc(cupom.codigo)}</title>
       <style>body{font-family:Arial,sans-serif;text-align:center;padding:16px;color:#000}
       .c{border:2px dashed #000;border-radius:10px;padding:14px;max-width:320px;margin:0 auto}
       .e{font-size:12px;letter-spacing:2px;font-weight:700}.v{font-family:Impact,'Arial Black',sans-serif;font-size:44px;margin:6px 0}
       .k{font-family:Consolas,monospace;font-size:18px;font-weight:700;letter-spacing:2px;margin-top:4px}.p{font-size:11px;margin-top:6px}
       @page{margin:8mm}</style></head><body><div class="c">
-      <div class="e">${empresa.toUpperCase()} · CUPOM DE DESCONTO</div>
+      <div class="e">${esc(empresa.toUpperCase())} · CUPOM DE DESCONTO</div>
       <div class="v">${desconto} OFF</div>
       ${svgCodigoBarras(cupom.codigo, { altura: 60, modulo: 2 })}
-      <div class="k">${cupom.codigo}</div>
-      <div class="p">${cupom.descricao ? cupom.descricao + ' · ' : ''}${validade}</div>
+      <div class="k">${esc(cupom.codigo)}</div>
+      <div class="p">${cupom.descricao ? esc(cupom.descricao) + ' · ' : ''}${validade}</div>
       </div><script>window.onload=function(){window.print();setTimeout(function(){window.close()},300)}<\/script></body></html>`);
     w.document.close();
   }

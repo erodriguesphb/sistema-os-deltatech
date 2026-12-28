@@ -14,7 +14,6 @@ import { gerarCodigo, nomeArquivo, trancar, REPO_STATUS, URL_PAGINA_STATUS } fro
 
 export const DIAS_GARANTIA = 90;
 export const DIAS_SEM_REPARO = 7;
-const DIA = 86400000;
 
 export const estadoLink = { ultima: null, erro: null, arquivos: 0 };
 
@@ -37,11 +36,15 @@ const segredo = () => {
 // Quando o link expira (null = não expira enquanto a OS estiver aberta). Devolve undefined se não tem link.
 export function validadeDaOS(os, historico = []) {
   if (!os || os.status === 'cancelado') return undefined;
-  if (os.status !== 'entregue' && os.status !== 'sem_reparo') return { expiraEm: null, garantiaAte: null };
+  if (os.status !== 'entregue' && os.status !== 'sem_reparo') {
+    // Aguardando pagamento: o aparelho já saiu e está na garantia. O link não expira enquanto não pagar.
+    const saiu = os.status === 'aguardando_pagamento' && lerData(os.data_saida);
+    return { expiraEm: null, garantiaAte: saiu ? new Date(saiu.getFullYear(), saiu.getMonth(), saiu.getDate() + DIAS_GARANTIA, 23, 59, 59).toISOString() : null };
+  }
   const ultimo = [...historico].reverse().find(h => h.status === os.status);
   const base = lerData(os.data_saida) || lerData(ultimo?.inicio) || lerData(os.updated_at) || new Date();
   const dias = os.status === 'entregue' ? DIAS_GARANTIA : DIAS_SEM_REPARO;
-  const expira = new Date(base.getTime() + dias * DIA);
+  const expira = new Date(base.getFullYear(), base.getMonth(), base.getDate() + dias, 23, 59, 59);   // o último dia vale inteiro
   return { expiraEm: expira.toISOString(), garantiaAte: os.status === 'entregue' ? expira.toISOString() : null };
 }
 
@@ -98,6 +101,7 @@ function montarConteudo() {
         problema: String(o.problema_descrito || '').trim() || null,
         diagnostico: String(o.diagnostico || '').trim() || null,
         taxa: db.prepare('SELECT valor FROM os_taxa_bancada WHERE ordem_id = ?').get(o.id)?.valor || null,
+        analise: db.prepare('SELECT valor FROM os_analise_cobrada WHERE ordem_id = ?').get(o.id)?.valor || 0,
         solucao: String(o.solucao || '').trim() || null,
         motivo: o.status === 'sem_reparo' ? (db.prepare("SELECT motivo FROM os_motivos WHERE ordem_id = ? AND tipo = 'sem_reparo' ORDER BY criado_em DESC, id DESC LIMIT 1").get(o.id)?.motivo || null) : null,
         saida: lerData(o.data_saida)?.toISOString() || null,

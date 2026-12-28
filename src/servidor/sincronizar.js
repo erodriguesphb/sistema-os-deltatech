@@ -12,6 +12,7 @@
 //    Se os dois criaram registros com o mesmo número interno (estavam sem
 //    internet), o daqui ganha um número novo — nada se perde.
 // ============================================================
+import { apagarSenhas } from './senhas.js';
 import db, { aoGravar, nomesTabelas, chaveDe, lerTabela, substituirTabelas, iniciarBanco, lerBaseSync, gravarBaseSync, guardarCopiaAntes } from './banco.js';
 import { registrarGravacao } from './gravacoes';
 import { comoTexto, juntarTudo } from './juntar.js';
@@ -200,6 +201,7 @@ function corrigirFormaPagamento() {
 // Uma tentativa completa. Devolve false se outro aparelho gravou no meio (tenta de novo).
 async function umaRodada() {
   corrigirFormaPagamento();
+  if (apagarSenhas()) { sujo = true; window.dispatchEvent(new Event('dados-sincronizados')); }
   const gh = fabricaApi(lerToken());
   const cabeca = await gh.lerRef();
   if (talvezEnviado?.commit === cabeca) await gravarBase(talvezEnviado);   // o envio anterior deu certo

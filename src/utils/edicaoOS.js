@@ -15,7 +15,7 @@ const NUMEROS = ['valor_mao_obra', 'desconto', 'custo_mao_obra'];
 const igual = (campo, a, b) => (NUMEROS.includes(campo) ? (Number(a) || 0) === (Number(b) || 0) : String(a ?? '') === String(b ?? ''));
 
 const textoItens = itens => JSON.stringify((itens || []).map(i => [
-  i.tipo, String(i.item_id || ''), i.descricao || '', Number(i.quantidade) || 0, Number(i.valor_unitario) || 0, Number(i.valor_custo) || 0]));
+  i.tipo, String(i.item_id || ''), i.descricao || '', Number(i.quantidade) || 0, Number(i.valor_unitario) || 0, Number(i.valor_custo) || 0, i.tipo === 'produto' ? i.condicao || '' : '']));
 
 // Campos (e "itens") que são diferentes entre duas versões da OS. Campo que não veio em "a" não é comparado.
 export function camposDiferentes(a, b) {

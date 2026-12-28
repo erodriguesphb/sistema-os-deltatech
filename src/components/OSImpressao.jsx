@@ -2,6 +2,7 @@ import { escaparTextos } from '../utils/escaparHtml';
 import { fmt, STATUS_LABELS } from '../utils/api';
 import { svgQR } from '../utils/qrcode';
 import { taxaDaOS, textosTaxa, ehOrcamento, terminouSemReparo, VALIDADE_ORCAMENTO_DIAS } from '../utils/taxaBancada';
+import { GARANTIA, RETIRADA, ehUsada, nomeItem, textoAprovacao } from '../utils/textosLei';
 import { linkDaOS } from '../servidor/linkStatus';
 
 /**
@@ -20,13 +21,14 @@ export async function imprimirOS(os, itens, empresa = {}) {
   const taxa = taxaDaOS(os), tx = textosTaxa(taxa);
   const orcamento = ehOrcamento(os);
   const semValor = orcamento && !(Number(os.valor_total) > 0);   // orçamento ainda não montado
-  const soTaxa = taxa > 0 && terminouSemReparo(os);   // não aprovou, cancelou ou sem reparo: o reparo não é cobrado
+  const soTaxa = terminouSemReparo(os);   // não aprovou, cancelou ou sem reparo: o reparo não é cobrado
   const recebida = Number(os.valor_analise) || 0;
-  const linhaTotal = soTaxa ? ['TAXA DE BANCADA', recebida > 0 ? `${fmt.moeda(recebida)} (paga)` : 'Dispensada']
+  const linhaTotal = soTaxa ? (recebida > 0 ? [taxa > 0 ? 'TAXA DE BANCADA' : 'ANÁLISE TÉCNICA', `${fmt.moeda(recebida)} (paga)`] : ['TOTAL', 'Nada foi cobrado'])
     : [orcamento ? 'TOTAL DO ORÇAMENTO' : 'TOTAL', semValor ? 'A definir' : fmt.moeda(os.valor_total)];
   const autorizacao = taxa > 0 && (os.status === 'aberto' || semValor)
     ? `Autorizo a análise técnica e estou de acordo com a taxa de bancada de ${tx.valor}.`
-    : 'Autorizo o serviço conforme o orçamento e as condições acima.';
+    : `Autorizo o serviço conforme o orçamento e as condições acima${(itens || []).some(ehUsada) ? ', inclusive o uso da peça usada indicada' : ''}.`;
+  const naLoja = !['entregue', 'aguardando_pagamento', 'sem_reparo', 'cancelado'].includes(os.status);
   const caixa = (titulo, linhas) => `
   <div style="border:1px solid #e2e8f0;border-radius:6px;padding:10px 16px;margin-bottom:12px;background:#f8fafc;page-break-inside:avoid">
     <p style="font-size:11px;font-weight:bold;color:#1e293b;margin-bottom:4px">${titulo}</p>
@@ -50,7 +52,7 @@ export async function imprimirOS(os, itens, empresa = {}) {
 
   const linhaItens = (itens || []).map(item => `
     <tr>
-      <td style="padding:5px 8px;border:1px solid #ccc">${item.descricao || ''}</td>
+      <td style="padding:5px 8px;border:1px solid #ccc">${nomeItem(item)}</td>
       <td style="padding:5px 8px;border:1px solid #ccc;text-align:center">${item.quantidade}</td>
       <td style="padding:5px 8px;border:1px solid #ccc;text-align:right">${fmt.moeda(item.valor_unitario)}</td>
       <td style="padding:5px 8px;border:1px solid #ccc;text-align:right">${fmt.moeda(item.valor_total)}</td>
@@ -203,14 +205,17 @@ export async function imprimirOS(os, itens, empresa = {}) {
 
   <br style="clear:both"/>
 
-  ${os.forma_pagamento && !orcamento ? `<p style="font-size:12px;color:#475569;margin-bottom:20px">Forma de Pagamento: <strong>${os.forma_pagamento}</strong></p>` : ''}
+  ${os.forma_pagamento && !orcamento && (!soTaxa || recebida > 0) ? `<p style="font-size:12px;color:#475569;margin-bottom:20px">Forma de Pagamento: <strong>${os.forma_pagamento}</strong></p>` : ''}
 
   ${taxa > 0 ? caixa(tx.titulo, soTaxa
     ? [recebida > 0 ? 'Reparo não realizado: foi cobrada somente a taxa.' : 'Reparo não realizado e taxa dispensada: nada foi cobrado.']
     : [tx.quandoInclui, tx.quandoPaga]) : ''}
   ${orcamento && !semValor ? `<p style="font-size:12px;color:#334155;margin-bottom:12px">
-    Orçamento válido por ${VALIDADE_ORCAMENTO_DIAS} dias · Início após a aprovação · Término: ${os.data_previsao ? fmt.data(os.data_previsao) : 'a combinar'} · Pagamento: ${os.forma_pagamento || 'a combinar'}
+    Orçamento emitido em ${new Date().toLocaleDateString('pt-BR')}, válido por ${VALIDADE_ORCAMENTO_DIAS} dias · Início após a aprovação · Término: ${os.data_previsao ? fmt.data(os.data_previsao) : 'a combinar'} · Pagamento: ${os.forma_pagamento || 'a combinar'}
   </p>` : ''}
+
+  ${os.aprovacao && !soTaxa ? `<p style="font-size:12px;color:#334155;margin-bottom:12px">${textoAprovacao(escaparTextos(os.aprovacao))}</p>` : ''}
+  ${naLoja ? `<p style="font-size:11px;color:#475569;margin-bottom:12px">${RETIRADA}</p>` : ''}
 
   ${soTaxa ? '' : `<!-- Autorização -->
   <div style="border:1px solid #e2e8f0;border-radius:6px;padding:12px 16px;margin-top:12px;margin-bottom:10px;background:#f8fafc">
@@ -223,8 +228,7 @@ export async function imprimirOS(os, itens, empresa = {}) {
   <div style="border:1px solid #dbeafe;border-radius:6px;padding:10px 16px;margin-bottom:20px;background:#eff6ff">
     <p style="font-size:9px;font-weight:bold;text-transform:uppercase;color:#1d4ed8;letter-spacing:.06em;margin-bottom:4px">GARANTIA</p>
     <p style="font-size:10.5px;color:#475569;line-height:1.55">
-      Garantia de 90 dias conforme o Código de Defesa do Consumidor (Art. 26, II), válida para o serviço realizado e peças substituídas.
-      Não cobre danos decorrentes de mau uso, quedas, líquidos, surtos elétricos ou intervenção de terceiros, conforme Art. 14, §3º.
+      ${GARANTIA}
     </p>
   </div>
 

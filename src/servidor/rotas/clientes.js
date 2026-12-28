@@ -29,6 +29,15 @@ const upload = multer({
 // Data de nascimento: só aceita YYYY-MM-DD (vazio = sem data)
 const dataNasc = v => /^\d{4}-\d{2}-\d{2}$/.test(v || '') ? v : null;
 
+// Aceita receber promoções? 1 = sim, 0 = não, null = não informado (vale a última resposta)
+const PROMO = '(SELECT p.aceita FROM cliente_promocoes p WHERE p.cliente_id = clientes.id ORDER BY p.criado_em DESC, p.id DESC LIMIT 1) AS aceita_promocoes';
+function gravarPromocoes(id, v, usuarioId) {
+  if (v === undefined || v === null || v === '') return;
+  const nova = Number(v) ? 1 : 0;
+  if (db.prepare('SELECT aceita FROM cliente_promocoes WHERE cliente_id = ? ORDER BY criado_em DESC, id DESC LIMIT 1').get(id)?.aceita === nova) return;
+  db.prepare('INSERT INTO cliente_promocoes (cliente_id, aceita, usuario_id) VALUES (?, ?, ?)').run(id, nova, usuarioId ?? null);
+}
+
 // GET /api/clientes?busca=texto
 router.get('/', (req, res) => {
   const { busca } = req.query;
@@ -36,12 +45,12 @@ router.get('/', (req, res) => {
   if (busca) {
     const like = `%${busca}%`;
     clientes = db.prepare(`
-      SELECT * FROM clientes
+      SELECT clientes.*, ${PROMO} FROM clientes
       WHERE norm(nome) LIKE norm(?) OR telefone LIKE ? OR cpf_cnpj LIKE ? OR norm(email) LIKE norm(?)
       ORDER BY nome
     `).all(like, like, like, like);
   } else {
-    clientes = db.prepare('SELECT * FROM clientes ORDER BY nome').all();
+    clientes = db.prepare(`SELECT clientes.*, ${PROMO} FROM clientes ORDER BY nome`).all();
   }
   res.json(clientes);
 });
@@ -63,7 +72,7 @@ router.post('/:id/selo', apenasAdmin, (req, res) => {
 });
 
 router.get('/:id', (req, res) => {
-  const cliente = db.prepare('SELECT * FROM clientes WHERE id = ?').get(req.params.id);
+  const cliente = db.prepare(`SELECT clientes.*, ${PROMO} FROM clientes WHERE id = ?`).get(req.params.id);
   if (!cliente) return res.status(404).json({ erro: 'Cliente não encontrado.' });
 
   // Histórico de OS do cliente
@@ -90,6 +99,7 @@ router.post('/', exigirPermissao('clientes','criar'), (req, res) => {
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `).run(nome, telefone, email, cpf_cnpj, cep, logradouro, numero, complemento, bairro, cidade, estado, observacoes, dataNasc(req.body.data_nascimento));
 
+  gravarPromocoes(result.lastInsertRowid, req.body.aceita_promocoes, req.usuario.id);
   res.status(201).json({ id: result.lastInsertRowid, mensagem: 'Cliente criado com sucesso.' });
 });
 
@@ -124,6 +134,7 @@ router.put('/:id', exigirPermissao('clientes','editar'), (req, res) => {
     db.prepare('UPDATE clientes SET data_nascimento = ? WHERE id = ?').run(dataNasc(req.body.data_nascimento), req.params.id);
   }
 
+  gravarPromocoes(req.params.id, req.body.aceita_promocoes, req.usuario.id);
   res.json({ mensagem: 'Cliente atualizado.' });
 });
 

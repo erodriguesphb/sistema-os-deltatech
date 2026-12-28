@@ -65,7 +65,7 @@ export default function PagamentosCliente({ clienteId }) {
         <div className="bg-slate-50 border rounded-lg p-3 space-y-2">
           <input className="input-field text-sm" placeholder="Motivo (opcional)" value={motivo} maxLength={200} onChange={e => setMotivo(e.target.value)} />
           <div className="flex flex-wrap gap-2">
-            <button type="button" disabled={salvando} onClick={() => definir('mau')} className="text-xs font-semibold px-3 py-1.5 rounded-lg bg-red-600 text-white hover:bg-red-700">Mau pagador</button>
+            <button type="button" disabled={salvando} onClick={() => definir('mau')} className="text-xs font-semibold px-3 py-1.5 rounded-lg bg-red-600 text-white hover:bg-red-700">Pagou com atraso</button>
             <button type="button" disabled={salvando} onClick={() => definir('excelente')} className="text-xs font-semibold px-3 py-1.5 rounded-lg bg-green-700 text-white hover:bg-green-800">Excelente pagador</button>
             <button type="button" disabled={salvando} onClick={() => definir('bom')} className="text-xs font-semibold px-3 py-1.5 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700">Cumpre o que promete</button>
             <button type="button" disabled={salvando} onClick={() => definir('nenhum')} className="text-xs font-semibold px-3 py-1.5 rounded-lg border border-slate-300 text-slate-600 hover:bg-white">Tirar selo</button>
@@ -99,7 +99,7 @@ export default function PagamentosCliente({ clienteId }) {
                 </div>
                 <div className="text-xs text-slate-400 mt-0.5">
                   {fmt.moeda(p.valor)}{p.pagoEm ? ` · pago em ${dataBR(p.pagoEm)}` : ''}
-                  {p.resultado === 'vencido' && p.diasParaSelo != null ? ` · vira "mau pagador" em ${p.diasParaSelo} dia${p.diasParaSelo > 1 ? 's' : ''}` : ''}
+                  {p.resultado === 'vencido' && p.diasParaSelo != null ? ` · recebe o selo "Pagou com atraso" em ${p.diasParaSelo} dia${p.diasParaSelo > 1 ? 's' : ''}` : ''}
                 </div>
               </div>
             );
@@ -112,7 +112,7 @@ export default function PagamentosCliente({ clienteId }) {
           <p className="text-[11px] font-semibold text-slate-400 uppercase">Alterações do Administrador</p>
           {dados.manuais.slice().reverse().map(m => (
             <p key={m.id} className="text-xs text-slate-500">
-              {fmt.data(m.criado_em)} · {m.selo === 'mau' ? 'Mau pagador' : m.selo === 'bom' ? 'Cumpre o que promete' : m.selo === 'excelente' ? 'Excelente pagador' : 'Selo retirado'}
+              {fmt.data(m.criado_em)} · {m.selo === 'mau' ? 'Pagou com atraso' : m.selo === 'bom' ? 'Cumpre o que promete' : m.selo === 'excelente' ? 'Excelente pagador' : 'Selo retirado'}
               {m.motivo ? ` — ${m.motivo}` : ''}
             </p>
           ))}

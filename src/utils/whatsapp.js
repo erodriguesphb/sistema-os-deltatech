@@ -66,13 +66,24 @@ export function montarMensagem(template, dados) {
   return template.replace(/\{(\w+)\}/g, (m, k) => mapa[k] != null ? mapa[k] : m);
 }
 
+// Pagamento com data mais adiante ou sem data combinada: não pode dizer "é hoje"
+const NEUTRO = {
+  futuro: 'Olá {cliente}, tudo bem?\n\nLembrete do pagamento da {numero_os} ({equipamento}), no valor de {valor_total}, combinado para {data_pagamento}.\n\nQualquer dúvida, estou à disposição.\n{nome_empresa}',
+  sem_data: 'Olá {cliente}, tudo bem?\n\nA {numero_os} ({equipamento}), no valor de {valor_total}, está com o pagamento em aberto. Podemos combinar uma data?\n\nQualquer dúvida, estou à disposição.\n{nome_empresa}',
+};
+
 // Monta a mensagem e o link wa.me do lembrete. Retorna { msg, url } ou null se não houver telefone.
 export async function montarLembrete(os, tipoTemplate, nomeEmpresa) {
   const tel = normalizarTelefone(os.cliente_telefone);
   if (!tel) return null;
   const tpls = await carregarTemplates();
-  const tpl = tpls[tipoTemplate] || tpls.no_dia || '';
-  const msg = montarMensagem(tpl, { ...os, nome_empresa: nomeEmpresa });
+  const tpl = NEUTRO[tipoTemplate] || tpls[tipoTemplate] || NEUTRO.sem_data;
+  let msg = montarMensagem(tpl, { ...os, nome_empresa: nomeEmpresa });
+  // Cobrança precisa ter nome, endereço e CNPJ da loja (CDC, art. 42-A)
+  const e = await api.get('/configuracoes/empresa').then(r => r.data || {}).catch(() => ({}));
+  const so = t => String(t || '').replace(/\D/g, '');
+  const quem = [e.razao_social || nomeEmpresa, e.cnpj && `CNPJ ${e.cnpj}`, e.endereco].filter(Boolean).join(' · ');
+  if (e.cnpj && !so(msg).includes(so(e.cnpj))) msg += `\n\n${quem}`;
   return { msg, url: `https://wa.me/${tel}?text=${encodeURIComponent(msg)}` };
 }
 
@@ -91,5 +102,5 @@ export function tipoTemplatePorSituacao(situacao) {
   if (situacao === 'amanha')   return 'um_dia_antes';
   if (situacao === 'hoje')     return 'no_dia';
   if (situacao === 'atrasado') return 'atrasado';
-  return 'no_dia'; // fallback
+  return situacao === 'futuro' ? 'futuro' : 'sem_data';
 }

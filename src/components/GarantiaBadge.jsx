@@ -1,4 +1,5 @@
 import { ShieldCheck, ShieldOff } from 'lucide-react';
+import { parseSQLiteDate } from '../utils/api';
 
 /**
  * Badge de garantia CDC — 90 dias a partir da data de saída.
@@ -18,12 +19,13 @@ export default function GarantiaBadge({ status, dataSaida, updatedAt, mini = fal
   if (!dataRef) return null;
 
   const DIAS_GARANTIA = 90;
-  const saida = new Date(dataRef);
+  // Conta por dia, no horário local: o 90º dia ainda está na garantia
+  const saida = parseSQLiteDate(dataRef);
   const agora = new Date();
-  const diasPassados = Math.floor((agora - saida) / (1000 * 60 * 60 * 24));
-  const diasRestantes = DIAS_GARANTIA - diasPassados;
+  const dia = d => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000;
+  const diasRestantes = DIAS_GARANTIA - (dia(agora) - dia(saida));
 
-  if (diasRestantes <= 0) {
+  if (diasRestantes < 0) {
     // Garantia expirada — mostra discretamente
     if (mini) {
       return (
@@ -52,8 +54,8 @@ export default function GarantiaBadge({ status, dataSaida, updatedAt, mini = fal
     colorClass = 'bg-red-50 text-red-600 border-red-200';
   }
 
-  const label = diasRestantes === 1 ? '1 dia' : `${diasRestantes} dias`;
-  const title = `Garantia CDC: ${label} restante${diasRestantes === 1 ? '' : 's'} (vence em ${new Date(saida.getTime() + DIAS_GARANTIA * 86400000).toLocaleDateString('pt-BR')})`;
+  const label = diasRestantes === 0 ? 'último dia' : diasRestantes === 1 ? '1 dia' : `${diasRestantes} dias`;
+  const title = `Garantia CDC: ${label}${diasRestantes === 0 ? '' : diasRestantes === 1 ? ' restante' : ' restantes'} (vence em ${new Date(saida.getTime() + DIAS_GARANTIA * 86400000).toLocaleDateString('pt-BR')})`;
 
   if (mini) {
     return (
@@ -69,7 +71,7 @@ export default function GarantiaBadge({ status, dataSaida, updatedAt, mini = fal
     <span title={title}
       className={`inline-flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-full border font-semibold ${colorClass}`}>
       <ShieldCheck size={13} />
-      Garantia: {label} restante{diasRestantes === 1 ? '' : 's'}
+      Garantia: {label}{diasRestantes === 0 ? '' : diasRestantes === 1 ? ' restante' : ' restantes'}
     </span>
   );
 }

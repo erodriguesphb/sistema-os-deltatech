@@ -82,7 +82,7 @@ Caso que originou: OS-2026-0032 (o cliente nunca trouxe a tela). O tempo em **Ag
 
 - **Excelente pagador:** pagou na hora da entrega.
 - **Cumpre o que promete:** pagou até a data que prometeu.
-- **Mau pagador:** 5 dias ou mais de atraso (pago ou ainda devendo). Só sai depois de 3 pagamentos seguidos em dia.
+- **Pagou com atraso** (chamava "Mau pagador" até a 10.9; no código continua `mau`): 5 dias ou mais de atraso (pago ou ainda devendo). Só sai depois de 3 pagamentos seguidos em dia.
 - Pagou de 1 a 4 dias atrasado: perde o selo bom e fica sem selo.
 
 **O atraso conta do 1º prazo que venceu sem pagamento** (regra pedida pelo dono em 21/12/2026).
@@ -230,6 +230,18 @@ Fluxo do dono: conversa com o cliente, avisa da taxa, o cliente concorda e só e
 - **Reabrir** apaga a análise ou taxa recebida; o valor antigo fica no motivo. Mudar análise já recebida: só Administrador.
 - **Técnico não recebe** custos, faturamento nem lucro: o servidor não envia. Campo escondido não pode ser zerado quando ele salva.
 - **Contas fixas:** os atalhos Hoje e Semana contam só os dias (a tela manda `tipo=`). Sem isso, o dia 22 descontava o mês inteiro.
+
+## Documentos e o que a lei pede (Versão 11.0, 27/12/2026)
+
+- **Textos da lei só em `src/utils/textosLei.js`** (garantia, retirada, condição da peça, aprovação). A retirada não fala em perda do aparelho nem em cobrar guarda: isso precisa de um advogado.
+- **Recibo** só de OS Entregue (ou de análise/taxa recebida), com a data do **pagamento** (`pago_em`); a entrega sai separada.
+- **Folha A4** de Sem reparo ou Cancelado: sem itens, garantia nem autorização. Mostra o que foi pago ou "Nada foi cobrado".
+- **Peça compatível ou usada** (CDC, arts. 21 e 70): tabela `itens_condicao`. Nos documentos use `nomeItem(item)`, nunca só a descrição.
+- **Aprovação do orçamento** (arts. 39, VI e 40): `os_aprovacao`, rota `PUT /ordens/:id/aprovacao`, cartão `AprovacaoOrcamento.jsx`. Avisa se o total mudou depois ou se há peça usada sem autorização; não trava a OS.
+- **Lembrete de pagamento** leva razão social, CNPJ e endereço (art. 42-A). Data mais adiante ou sem data usa mensagem própria, nunca "é hoje".
+- **Senha do aparelho** some quando todas as OS dele fecham (`src/servidor/senhas.js`), inclusive as antigas. O histórico do repositório de dados ainda guarda as velhas.
+- **Promoções:** `cliente_promocoes`; quem disse "Não" não recebe cupom promocional.
+- **Garantia** conta por dia local, e o 90º dia ainda vale.
 
 ## MEI: teto, declaração e documento do contador (Versão 10.1, 27/12/2026)
 

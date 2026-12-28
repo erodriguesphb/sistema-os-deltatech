@@ -1,6 +1,7 @@
 import { escaparTextos } from '../utils/escaparHtml';
 import { fmt, parseSQLiteDate } from '../utils/api';
 import { taxaDaOS, textosTaxa } from '../utils/taxaBancada';
+import { GARANTIA, nomeItem } from '../utils/textosLei';
 import { valorPorExtenso } from '../utils/extenso';
 
 /**
@@ -18,8 +19,9 @@ export function imprimirRecibo(os, itens, empresa = {}) {
   const soAnalise = os.status === 'sem_reparo' || (os.status === 'cancelado' && taxa > 0);
   const total = soAnalise ? (Number(os.valor_analise) || 0) : (Number(os.valor_total) || 0);
 
-  if (os.status === 'orcamento' || (os.status === 'cancelado' && !soAnalise)) {
-    alert('Não há recibo para OS em orçamento ou cancelada.');
+  // O recibo declara que o valor FOI RECEBIDO: só sai de OS paga
+  if (os.status !== 'entregue' && !soAnalise) {
+    alert(os.status === 'cancelado' ? 'Não há recibo para OS cancelada.' : 'Esta OS ainda não foi paga. O recibo sai depois que ela virar Entregue.');
     return;
   }
   if (total <= 0) {
@@ -28,11 +30,6 @@ export function imprimirRecibo(os, itens, empresa = {}) {
       : 'Esta OS está com valor total R$ 0,00 — não há valor a dar recibo.');
     return;
   }
-  if (os.status === 'aguardando_pagamento' &&
-      !confirm('Esta OS ainda está "Aguardando pagamento".\nO recibo declara que o valor FOI RECEBIDO. Emitir mesmo assim?')) {
-    return;
-  }
-
   const logoSrc = empresa?.logo || new URL('logo.png', document.baseURI).href;
   const nomeEmpresa = empresa?.nome_fantasia || empresa?.razao_social || 'DELTATECHPHB';
   const razaoSocial = empresa?.razao_social || nomeEmpresa;
@@ -45,8 +42,9 @@ export function imprimirRecibo(os, itens, empresa = {}) {
     empresa?.email             ? empresa.email                         : null,
   ].filter(Boolean);
 
-  // Data do pagamento: saída da OS (quando foi encerrada) ou hoje
-  const dataPagto = parseSQLiteDate(os.data_saida) || new Date();
+  // Data do pagamento (pode ser diferente do dia em que o aparelho saiu)
+  const saiu = parseSQLiteDate(os.data_saida);
+  const dataPagto = parseSQLiteDate(os.pago_em) || saiu || new Date();
   const dataExtenso = dataPagto.toLocaleDateString('pt-BR', { day: 'numeric', month: 'long', year: 'numeric' });
 
   const equipamento = [os.equip_tipo, os.equip_marca, os.equip_modelo].map(v => (v || '').trim()).filter(Boolean).join(' ');
@@ -59,7 +57,7 @@ export function imprimirRecibo(os, itens, empresa = {}) {
 
   const linhaItens = (soAnalise ? [] : (itens || [])).map(item => `
     <tr>
-      <td style="padding:5px 8px;border:1px solid #ccc">${item.descricao || ''}</td>
+      <td style="padding:5px 8px;border:1px solid #ccc">${nomeItem(item)}</td>
       <td style="padding:5px 8px;border:1px solid #ccc;text-align:center">${item.quantidade}</td>
       <td style="padding:5px 8px;border:1px solid #ccc;text-align:right">${fmt.moeda(item.valor_total)}</td>
     </tr>`).join('');
@@ -139,9 +137,9 @@ export function imprimirRecibo(os, itens, empresa = {}) {
   <div style="border:1px solid #e2e8f0;border-radius:6px;padding:16px 18px;background:#f8fafc;font-size:14px;line-height:1.8;text-align:justify">
     Recebi(emos) de <strong>${os.cliente_nome || '________________________________'}</strong>${docCliente},
     a importância de <strong>${fmt.moeda(total)}</strong> (<em>${valorPorExtenso(total)}</em>),
-    referente à ${referente}, conforme Ordem de Serviço nº <strong>${os.numero}</strong>${equipamento ? `, no equipamento <strong>${equipamento}</strong>` : ''}${os.numero_serie ? ` (S/N ${os.numero_serie})` : ''}${os.imei ? ` (IMEI ${os.imei})` : ''}${os.forma_pagamento ? `, pago por meio de <strong>${os.forma_pagamento}</strong>` : ''}.
+    referente à ${referente}, conforme Ordem de Serviço nº <strong>${os.numero}</strong>${equipamento ? `, no equipamento <strong>${equipamento}</strong>` : ''}${os.numero_serie ? ` (S/N ${os.numero_serie})` : ''}${os.imei ? ` (IMEI ${os.imei})` : ''}${os.forma_pagamento ? `, pago por meio de <strong>${os.forma_pagamento}</strong>` : ''}, em <strong>${dataPagto.toLocaleDateString('pt-BR')}</strong>.${saiu ? ` Aparelho entregue em ${saiu.toLocaleDateString('pt-BR')}.` : ''}
     <br/><br/>
-    Pelo que damos plena, geral e irrevogável quitação do valor acima, para nada mais reclamar a esse título,
+    Damos quitação do valor acima,
     nos termos dos arts. 319 e 320 do Código Civil (Lei nº 10.406/2002).
   </div>
 
@@ -184,9 +182,7 @@ export function imprimirRecibo(os, itens, empresa = {}) {
   <div style="border:1px solid #dbeafe;border-radius:6px;padding:10px 16px;margin:6px 0 20px;background:#eff6ff">
     <p style="font-size:9px;font-weight:bold;text-transform:uppercase;color:#1d4ed8;letter-spacing:.06em;margin-bottom:4px">GARANTIA</p>
     <p style="font-size:10.5px;color:#475569;line-height:1.55">
-      Garantia de 90 dias, contados da entrega do equipamento, conforme o Código de Defesa do Consumidor (Lei nº 8.078/1990, art. 26, II),
-      válida para o serviço realizado e peças substituídas. Não cobre danos decorrentes de mau uso, quedas, líquidos,
-      surtos elétricos ou intervenção de terceiros (art. 14, §3º). Guarde este recibo: ele comprova o pagamento e a data do serviço.
+      ${GARANTIA} Guarde este recibo: ele comprova o pagamento e a data do serviço.
     </p>
   </div>`}
 

@@ -1,6 +1,8 @@
+import { apagarSenhas } from '../senhas.js';
+import { CANAIS, ehUsada, textoAprovacao } from '../../utils/textosLei.js';
 import { sqDataRecebimento } from './relatorios.js';
 import { sqDataServico } from './mei.js';
-import { lerDatas, guardarDatas, aoFechar, erroNaSaida, erroNoPagamento } from '../datasFechamento.js';
+import { diaLocal, lerDatas, guardarDatas, aoFechar, erroNaSaida, erroNoPagamento } from '../datasFechamento.js';
 import { levarAparelho } from '../trocarCliente.js';
 import db from '../banco.js';
 import { prazosDaOS } from '../selosClientes.js';
@@ -27,6 +29,17 @@ function guardarNumeroExcluido(numero) {
   db.prepare("INSERT OR REPLACE INTO configuracoes (chave, valor) VALUES ('os_ultimo_numero_excluido', ?)").run(JSON.stringify({ ...v, [ano]: Number(seq) }));
 }
 const r2 = v => Math.round((Number(v) || 0) * 100) / 100;
+// Itens com a condição da peça (nova, compatível ou usada), que fica em tabela própria
+const itensDaOS = id => db.prepare(`SELECT i.*, (SELECT c.condicao FROM itens_condicao c WHERE c.item_os_id = i.id ORDER BY c.id DESC LIMIT 1) AS condicao
+  FROM itens_os i WHERE i.ordem_id = ?`).all(id);
+function gravarCondicao(ordemId, itemId, item) {
+  const nova = item.tipo === 'produto' && ['compativel', 'usada'].includes(item.condicao) ? item.condicao : '';
+  const atual = db.prepare('SELECT condicao FROM itens_condicao WHERE item_os_id = ? ORDER BY id DESC LIMIT 1').get(itemId)?.condicao || '';
+  if (nova === atual) return;
+  db.prepare('DELETE FROM itens_condicao WHERE item_os_id = ?').run(itemId);
+  if (nova) db.prepare('INSERT INTO itens_condicao (ordem_id, item_os_id, condicao) VALUES (?, ?, ?)').run(ordemId, itemId, nova);
+}
+const lerAprovacao = id => db.prepare('SELECT nome, dia, canal, valor, pecas_usadas FROM os_aprovacao WHERE ordem_id = ?').get(id) || null;
 const semCusto = ({ valor_custo, ...i }) => i;   // custos não vão para o técnico
 
 // Gera número sequencial da OS: OS-YYYY-NNNN
@@ -220,7 +233,7 @@ router.get('/:id', (req, res) => {
 
   if (!os) return res.status(404).json({ erro: 'OS não encontrada.' });
 
-  let itens = db.prepare('SELECT * FROM itens_os WHERE ordem_id = ?').all(req.params.id);
+  let itens = itensDaOS(req.params.id);
   if (req.usuario.perfil !== 'admin') { itens = itens.map(semCusto); delete os.custo_mao_obra; }
 
   // Cupom aplicado (regras para a prévia na tela) e cupom de fidelidade gerado na entrega ("volte e ganhe")
@@ -232,7 +245,7 @@ router.get('/:id', (req, res) => {
   const valor_analise = db.prepare('SELECT valor FROM os_analise_cobrada WHERE ordem_id = ?').get(os.id)?.valor || 0;
   // Data do pagamento (OS fechada) e as datas originais de uma OS reaberta, para já virem preenchidas ao fechar de novo
   const pago_em = FECHADOS.includes(os.status) ? diaDoPagamento(os.id) : null;
-  res.json({ ...os, pago_em, fechamento_anterior: FECHADOS.includes(os.status) ? null : lerDatas(os.id), itens, cupom, cupom_codigo: cupom?.codigo || null, cupom_fidelidade, ...garantiaDaOS(os.id), valor_analise, ...lerTaxa(os.id) });
+  res.json({ ...os, pago_em, fechamento_anterior: FECHADOS.includes(os.status) ? null : lerDatas(os.id), itens, cupom, cupom_codigo: cupom?.codigo || null, cupom_fidelidade, aprovacao: lerAprovacao(os.id), ...garantiaDaOS(os.id), valor_analise, ...lerTaxa(os.id) });
 });
 
 // GET /api/ordens/:id/historico-status - linha do tempo com quanto tempo ficou em cada status
@@ -506,6 +519,24 @@ router.put('/:id/retorno-garantia', exigirPermissao('ordens','editar'), (req, re
   res.json(garantiaDaOS(Number(req.params.id)));
 });
 
+// PUT /api/ordens/:id/aprovacao { nome, dia, canal } — o cliente aprovou o orçamento, no valor que está gravado
+router.put('/:id/aprovacao', exigirPermissao('ordens','editar'), (req, res) => {
+  const os = db.prepare('SELECT id, status, valor_total FROM ordens_servico WHERE id = ?').get(req.params.id);
+  if (!os) return res.status(404).json({ erro: 'OS não encontrada.' });
+  if (FECHADOS.includes(os.status)) return res.status(400).json({ erro: 'Esta OS está fechada.' });
+  const nome = String(req.body?.nome || '').trim().slice(0, 100), { dia, canal } = req.body || {};
+  if (!nome) return res.status(400).json({ erro: 'Informe quem aprovou.' });
+  if (!CANAIS.includes(canal)) return res.status(400).json({ erro: 'Informe como o cliente aprovou.' });
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dia || '') || dia > diaLocal(new Date())) return res.status(400).json({ erro: 'Confira o dia da aprovação.' });
+  if (!(os.valor_total > 0)) return res.status(400).json({ erro: 'O orçamento ainda está sem valor.' });
+  const usadas = itensDaOS(os.id).some(ehUsada) ? 1 : 0;
+  db.prepare('DELETE FROM os_aprovacao WHERE ordem_id = ?').run(os.id);
+  db.prepare('INSERT INTO os_aprovacao (ordem_id, nome, dia, canal, valor, pecas_usadas, usuario_id) VALUES (?, ?, ?, ?, ?, ?, ?)').run(os.id, nome, dia, canal, os.valor_total, usadas, req.usuario.id);
+  const aprovacao = lerAprovacao(os.id);
+  db.prepare('INSERT INTO os_motivos (ordem_id, tipo, status_de, status_para, motivo, usuario_id) VALUES (?, ?, ?, ?, ?, ?)').run(os.id, 'aprovacao', os.status, os.status, textoAprovacao(aprovacao), req.usuario.id);
+  res.json(aprovacao);
+});
+
 // PUT /api/ordens/:id - atualiza OS
 router.put('/:id', exigirPermissao('ordens','editar'), (req, res) => {
   const atual = db.prepare('SELECT * FROM ordens_servico WHERE id=?').get(req.params.id);
@@ -524,7 +555,7 @@ router.put('/:id', exigirPermissao('ordens','editar'), (req, res) => {
   if (!jaFechada && [valor_mao_obra, desconto, custo_mao_obra].some(v => Number(v) < 0)) return res.status(400).json({ erro: 'Mão de obra, desconto e custo não podem ser negativos.' });
   if (travarCusto) custo_mao_obra = atual.custo_mao_obra;
   if (travarPreco || travarCusto) {
-    const itensAntigos = db.prepare('SELECT * FROM itens_os WHERE ordem_id = ?').all(req.params.id);
+    const itensAntigos = itensDaOS(req.params.id);
     if (Array.isArray(itens)) itens = normalizarItens(itens, itensAntigos, { travarPreco, travarCusto });
     if (travarPreco) {
       valor_mao_obra  = atual.valor_mao_obra;
@@ -571,7 +602,7 @@ router.put('/:id', exigirPermissao('ordens','editar'), (req, res) => {
         condicao_tela, condicao_carcaca, condicao_bateria, condicao_carregador, observacoes AS equip_obs FROM equipamentos WHERE id = ?`).get(atual.equipamento_id)
     : null;
   if (req.body._base) {
-    const itensAtuais = db.prepare('SELECT * FROM itens_os WHERE ordem_id = ?').all(req.params.id);
+    const itensAtuais = itensDaOS(req.params.id);
     // O técnico não recebe os custos, então eles não entram na comparação
     const lim = o => (travarCusto ? { ...o, custo_mao_obra: undefined, itens: (o.itens || []).map(semCusto) } : o);
     const mudou = camposDiferentes(lim(req.body._base), lim({ ...atual, ...aparelhoAtual, itens: itensAtuais }));
@@ -695,7 +726,7 @@ router.put('/:id', exigirPermissao('ordens','editar'), (req, res) => {
     db.exec('BEGIN');
     try {
       // 1. Devolve estoque dos itens antigos (produto)
-      const itensAntigos = db.prepare('SELECT * FROM itens_os WHERE ordem_id = ?').all(req.params.id);
+      const itensAntigos = itensDaOS(req.params.id);
       if (temBaixa(statusAnterior)) moverEstoque(itensAntigos, +1);
 
       // 2. Cada item mantém o número interno dele: atualiza os que continuam, inclui os novos e tira os removidos.
@@ -709,8 +740,8 @@ router.put('/:id', exigirPermissao('ordens','editar'), (req, res) => {
       for (const item of itens) {
         const dados = [item.tipo, item.item_id || null, item.descricao, item.quantidade, item.valor_unitario, item.valor_total, item.valor_custo || 0];
         const idItem = Number(item.id);
-        if (ids.has(idItem) && !ficam.has(idItem)) { updItem.run(...dados, idItem); ficam.add(idItem); }
-        else ficam.add(Number(insItem.run(req.params.id, ...dados).lastInsertRowid));
+        if (ids.has(idItem) && !ficam.has(idItem)) { updItem.run(...dados, idItem); ficam.add(idItem); gravarCondicao(req.params.id, idItem, item); }
+        else { const novoId = Number(insItem.run(req.params.id, ...dados).lastInsertRowid); ficam.add(novoId); gravarCondicao(req.params.id, novoId, item); }
       }
       for (const i of ids) if (!ficam.has(i)) db.prepare('DELETE FROM itens_os WHERE id = ?').run(i);
       // Tira do estoque exatamente o que devolveu acima (sem "piso" em zero, que criava peça que não existe)
@@ -732,6 +763,7 @@ router.put('/:id', exigirPermissao('ordens','editar'), (req, res) => {
   Cupons.aoMudarStatus(req.params.id, statusAnterior, statusFinal, req.usuario.id);
   const cupomCalc = jaFechada ? null : Cupons.recalcularOS(req.params.id);   // OS fechada: o valor cobrado não muda mais
 
+  apagarSenhas();
   res.json({ mensagem: 'OS atualizada.', cupom: cupomCalc, aviso });
 });
 
@@ -759,6 +791,7 @@ router.patch('/:id/status', exigirPermissao('ordens','editar'), (req, res) => {
   Cupons.aoMudarStatus(req.params.id, statusAnterior, status, req.usuario.id);
   estoqueAoMudarStatus(req.params.id, statusAnterior, status);
 
+  apagarSenhas();
   res.json({ mensagem: 'Status atualizado.' });
 });
 
@@ -776,7 +809,7 @@ router.delete('/:id', exigirPermissao('ordens','excluir'), (req, res) => {
   }
   if (os.retorno) return res.status(409).json({ erro: `A ${os.retorno} é retorno em garantia desta OS. Desmarque o retorno antes de excluir.` });
   guardarNumeroExcluido(os.numero);
-  if (temBaixa(st)) moverEstoque(db.prepare('SELECT * FROM itens_os WHERE ordem_id = ?').all(req.params.id), +1);
+  if (temBaixa(st)) moverEstoque(itensDaOS(req.params.id), +1);
   db.prepare('DELETE FROM os_status_historico WHERE ordem_id = ?').run(req.params.id);
   db.prepare('DELETE FROM ordens_servico WHERE id = ?').run(req.params.id);
   res.json({ mensagem: 'OS excluída.' });

@@ -37,6 +37,9 @@ export const LIGACOES = {
   os_taxa_bancada:     { ordem_id: 'ordens_servico', usuario_id: 'usuarios' },
   os_analise_cobrada:  { ordem_id: 'ordens_servico', usuario_id: 'usuarios' },
   os_nota_empresa:     { ordem_id: 'ordens_servico', usuario_id: 'usuarios' },
+  itens_condicao:      { ordem_id: 'ordens_servico', item_os_id: 'itens_os' },
+  os_aprovacao:        { ordem_id: 'ordens_servico', usuario_id: 'usuarios' },
+  cliente_promocoes:   { cliente_id: 'clientes', usuario_id: 'usuarios' },
   os_cupom_regra: { ordem_id: 'ordens_servico', cupom_id: 'cupons' },
   os_datas_fechamento: { ordem_id: 'ordens_servico', usuario_id: 'usuarios' },
   mei_receitas:        { usuario_id: 'usuarios' },
@@ -278,7 +281,7 @@ function corrigirRepetidos(dados, trocas) {
 
   // Tabelas com uma linha por OS (UNIQUE ordem_id): se os dois aparelhos gravaram para a mesma OS,
   // fica só a mais recente. Antes a gravação no banco batia no UNIQUE e a sincronização travava de vez.
-  for (const [t, colData] of [['os_analise_cobrada', 'criado_em'], ['os_taxa_bancada', 'criado_em'], ['os_retornos_garantia', 'criado_em'], ['os_nota_empresa', 'criado_em'], ['os_datas_fechamento', 'criado_em'], ['os_cupom_regra', 'criado_em'], ['cupom_usos', 'usado_em']]) {
+  for (const [t, colData] of [['os_analise_cobrada', 'criado_em'], ['os_taxa_bancada', 'criado_em'], ['os_retornos_garantia', 'criado_em'], ['os_nota_empresa', 'criado_em'], ['os_datas_fechamento', 'criado_em'], ['os_cupom_regra', 'criado_em'], ['os_aprovacao', 'criado_em'], ['cupom_usos', 'usado_em']]) {
     const m = dados[t]; if (!m) continue;
     const porOS = new Map();
     for (const [k, txt] of Object.entries(m)) {

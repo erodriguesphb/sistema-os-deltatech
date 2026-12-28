@@ -5,7 +5,7 @@ import api from '../utils/api';
 
 export const SELOS = {
   excelente: { texto: 'Excelente pagador', Icone: Star, cls: 'bg-green-600 text-white border-green-600' },
-  mau: { texto: 'Mau pagador', Icone: ShieldAlert, cls: 'bg-red-50 text-red-700 border-red-200' },
+  mau: { texto: 'Pagou com atraso', Icone: ShieldAlert, cls: 'bg-red-50 text-red-700 border-red-200' },
   bom: { texto: 'Cumpre o que promete', Icone: ShieldCheck, cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
 };
 
@@ -79,10 +79,10 @@ export function PrazosDaOS({ ordemId, versao }) {
         </span>
       ))}
       {p.resultado === 'vencido' && p.diasParaSelo != null && (
-        <span className="block text-amber-700 mt-0.5">Se não pagar, o cliente recebe o selo "Mau pagador" em {p.diasParaSelo} dia{p.diasParaSelo > 1 ? 's' : ''}.</span>
+        <span className="block text-amber-700 mt-0.5">Se não pagar, o cliente recebe o selo "Pagou com atraso" em {p.diasParaSelo} dia{p.diasParaSelo > 1 ? 's' : ''}.</span>
       )}
       {p.resultado === 'atrasado' && (
-        <span className="block text-red-700 mt-0.5">Chegou a 5 dias de atraso{p.prazoQuebrado != null ? ` do ${p.prazoQuebrado + 1}º prazo, que não foi cumprido` : ' do prazo'}: cliente marcado como "Mau pagador".</span>
+        <span className="block text-red-700 mt-0.5">Chegou a 5 dias de atraso{p.prazoQuebrado != null ? ` do ${p.prazoQuebrado + 1}º prazo, que não foi cumprido` : ' do prazo'}: cliente com o selo "Pagou com atraso".</span>
       )}
     </div>
   );

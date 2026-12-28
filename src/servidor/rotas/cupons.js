@@ -168,6 +168,9 @@ router.post('/cliente/:clienteId/gerar', criar, (req, res) => {
   if (req.body?.tipo) sobrescrever.tipo = req.body.tipo;
   if (parseFloat(req.body?.valor) > 0) sobrescrever.valor = parseFloat(req.body.valor);
   if (parseInt(req.body?.validade_dias, 10) > 0) sobrescrever.validade_dias = parseInt(req.body.validade_dias, 10);
+  if (db.prepare('SELECT aceita FROM cliente_promocoes WHERE cliente_id = ? ORDER BY criado_em DESC, id DESC LIMIT 1').get(cli.id)?.aceita === 0) {
+    return res.status(409).json({ erro: 'Este cliente pediu para não receber promoções.' });
+  }
   // Campo de valor apagado na tela: não usa o valor do modelo calado (podia ser R$ 150 virando 150%)
   if (req.body?.valor !== undefined && !sobrescrever.valor) return res.status(400).json({ erro: 'Informe o valor do desconto.' });
   let cupom;

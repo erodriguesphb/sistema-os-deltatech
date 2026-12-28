@@ -163,8 +163,8 @@ function telaStatus(emp, os) {
       <section class="cartao">
         <div class="datas">
           <div class="data"><div class="data-rot">Entrada</div><div class="data-val">${fmtData(os.entrada)}</div></div>
-          ${os.saida && final
-            ? `<div class="data"><div class="data-rot">${os.status === 'entregue' ? 'Entrega' : 'Finalizado'}</div><div class="data-val">${fmtData(os.saida)}</div></div>`
+          ${os.saida && (final || os.status === 'aguardando_pagamento')
+            ? `<div class="data"><div class="data-rot">${os.status === 'sem_reparo' ? 'Finalizado' : 'Entrega'}</div><div class="data-val">${fmtData(os.saida)}</div></div>`
             : `<div class="data"><div class="data-rot">Previsão</div><div class="data-val">${os.previsao ? fmtData(os.previsao) : 'A definir'}</div></div>`}
         </div>
         ${os.garantiaAte ? `
@@ -199,7 +199,7 @@ function telaStatus(emp, os) {
         <div class="secao-titulo">Análise técnica</div>
         <div class="detalhe">
           <div class="detalhe-rot">Taxa de bancada: ${esc(t.valor)}</div>
-          <div class="detalhe-txt">${esc(os.status === 'sem_reparo' ? t.quandoPaga : os.status === 'entregue' ? 'Já incluída no valor total do serviço.' : `${t.quandoPaga} ${t.quandoInclui}`)}</div>
+          <div class="detalhe-txt">${esc(os.status === 'sem_reparo' ? (os.analise > 0 ? 'Reparo não realizado: foi cobrada somente a taxa.' : os.analise === 0 ? 'Taxa dispensada: nada foi cobrado.' : t.quandoPaga) : os.status === 'entregue' ? 'Já incluída no valor total do serviço.' : `${t.quandoPaga} ${t.quandoInclui}`)}</div>
         </div>
       </section>`)(textosTaxa(os.taxa)) : ''}
 
