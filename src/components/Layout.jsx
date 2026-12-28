@@ -510,9 +510,9 @@ export default function Layout() {
       </div>
 
       {/* Navegação */}
-      <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto overscroll-contain">
+      <nav className="flex-1 menu-rolagem px-3 py-4 space-y-1 overflow-y-auto overscroll-contain">
         {navItems.map(item => <NavItem key={item.to} {...item} />)}
-        {pode('cupons', 'visualizar') && <NavItem to="/cupons" label="Cupons de Desconto" icon={TicketPercent} />}
+        {pode('cupons', 'visualizar') && <NavItem to="/cupons" label="Cupons" icon={TicketPercent} />}
 
         {/* Itens admin */}
         {usuario?.perfil === 'admin' && (
@@ -542,7 +542,7 @@ export default function Layout() {
             ))}
             <NavItem to="/usuarios"          label="Usuários"            icon={UserCog}        />
             <NavItem to="/permissoes"        label="Permissões"          icon={ShieldCheck}    />
-            <NavItem to="/mensagens-whatsapp" label="Mensagens WhatsApp" icon={MessageSquare}  />
+            <NavItem to="/mensagens-whatsapp" label="WhatsApp"           icon={MessageSquare}  />
             <NavItem to="/dados-empresa"     label="Dados da Empresa"    icon={Building2}      />
             <NavItem to="/sincronizacao"     label="Sincronização"       icon={Cloud}          />
             </>)}
@@ -552,7 +552,7 @@ export default function Layout() {
         {/* Personalização de tema — disponível para todos os usuários */}
         {mostrarAbaixo && <button
           onClick={() => setPainelAberto(true)}
-          className="w-full flex items-center gap-3 px-4 py-2.5 rounded-lg text-sm font-medium transition-all duration-150 text-white/65 hover:bg-white/10 hover:text-white"
+          className="w-full flex items-center gap-3 px-4 py-2.5 rounded-lg text-left text-sm font-medium transition-all duration-150 text-white/65 hover:bg-white/10 hover:text-white"
         >
           <Palette size={18} />
           <span>Personalizar Tema</span>
@@ -562,10 +562,10 @@ export default function Layout() {
         {verContas && mostrarAbaixo && (
           <button
             onClick={() => { setPainelContas(true); setAberto(false); }}
-            className="w-full flex items-center gap-3 px-4 py-2.5 rounded-lg text-sm font-medium transition-all duration-150 text-white/65 hover:bg-white/10 hover:text-white relative"
+            className="w-full flex items-center gap-3 px-4 py-2.5 rounded-lg text-left text-sm font-medium transition-all duration-150 text-white/65 hover:bg-white/10 hover:text-white relative"
           >
             <CalendarClock size={18} />
-            <span>Lembretes de Contas</span>
+            <span>Contas</span>
             {alertasContas.length > 0 && (
               <span className="absolute top-2 right-3 w-2 h-2 rounded-full bg-red-500 ring-2 ring-slate-900" />
             )}

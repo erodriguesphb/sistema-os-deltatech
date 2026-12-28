@@ -15,6 +15,10 @@ import LembreteCupomModal from '../components/LembreteCupomModal';
 import CaixaMesModal from '../components/CaixaMesModal';
 import MeiAviso from '../components/MeiAviso';
 
+// "OS por Status" segue a ordem do trabalho, da proposta até a entrega
+const ORDEM_STATUS = ['orcamento', 'aguardando_cliente', 'aberto', 'em_andamento', 'aguardando_peca', 'finalizado', 'aguardando_pagamento', 'entregue', 'sem_reparo'];
+const posicaoStatus = s => (ORDEM_STATUS.indexOf(s) + 1) || ORDEM_STATUS.length + 1;
+
 /* ──────────────────────────────────────────
    Mapa de código WMO → descrição + emoji
 ────────────────────────────────────────── */
@@ -527,7 +531,7 @@ export default function Dashboard() {
           <div className="card">
             <h2 className="font-semibold text-slate-700 mb-3 text-sm">OS por Status</h2>
             <div className="space-y-2">
-              {por_status.map(({ status, quantidade }) => (
+              {[...por_status].sort((a, b) => posicaoStatus(a.status) - posicaoStatus(b.status)).map(({ status, quantidade }) => (
                 <Link key={status} to={`/ordens?status=${status}`} className="flex items-center justify-between hover:bg-slate-50 rounded px-1 -mx-1 transition-colors">
                   <span className={STATUS_COLORS[status]}>{STATUS_LABELS[status]}</span>
                   <span className="font-bold text-slate-700">{quantidade}</span>

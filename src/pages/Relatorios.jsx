@@ -228,7 +228,7 @@ function AbaResumo({ dados, isAdmin, onMetaSalva }) {
                color={t.lucro_liquido >= 0 ? 'bg-teal-600' : 'bg-red-600'}
                sub={t.despesas_fixas_mensal > 0
                  ? `− ${fmt.moeda(t.despesas_fixas)} de contas fixas${proporcional ? ' (proporcional aos dias)' : mesesFixas}`
-                 : 'Cadastre o valor do aluguel e da luz em Lembretes de Contas'}>
+                 : 'Cadastre o valor do aluguel e da luz em Contas, no menu'}>
             {t.despesas_fixas_mensal > 0 && <Variacao atual={t.lucro_liquido} anterior={a?.lucro_liquido}/>}
           </KPI>
         </div>

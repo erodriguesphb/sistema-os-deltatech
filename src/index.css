@@ -279,3 +279,7 @@ html.dark .label {
 /* Sombra dos cartões de OS (Versão 7.8): separa um cartão do outro */
 .os-cartao { box-shadow: 0 1px 2px rgba(15,23,42,.06), 0 4px 10px -2px rgba(15,23,42,.10); }
 .os-cartao:hover { box-shadow: 0 2px 4px rgba(15,23,42,.08), 0 10px 20px -4px rgba(15,23,42,.18); }
+
+/* Barra de rolagem do menu lateral: fina e discreta no fundo escuro */
+.menu-rolagem { scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.18) transparent; }
+.menu-rolagem:hover { scrollbar-color: rgba(255, 255, 255, 0.32) transparent; }
