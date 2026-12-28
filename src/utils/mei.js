@@ -64,6 +64,9 @@ export function situacaoMEI(ano, abertura, porMes, hoje = new Date()) {
   return { ano, ...lim, total, pct, falta: Math.max(0, centavos(lim.teto - total)), previsao, nivel, prazo };
 }
 
+// O Relatório Mensal das Receitas Brutas foi revogado a partir de 01/01/2027 (Resolução CGSN 190/2026)
+export const temRelatorioMensal = ano => ano <= 2026;
+
 // Declaração anual (DASN-SIMEI) do ano que terminou: vence em 31 de maio (Resolução CGSN 140/2018, art. 109).
 export function declaracaoPendente(abertura, entregues = {}, hoje = new Date()) {
   const ano = hoje.getFullYear() - 1;

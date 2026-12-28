@@ -87,7 +87,7 @@ router.get('/', (req, res) => {
   const todas = lerOrdens(), receitasTodas = lerReceitas();
   const ordens = todas.filter(o => noAno(o, ano)), receitas = receitasTodas.filter(r => noAno(r, ano));
 
-  const meses = Array.from({ length: 12 }, () => ({ servico: 0, comercio: 0, total: 0, pix_valor: 0, pix_qtd: 0 }));
+  const meses = Array.from({ length: 12 }, () => ({ servico: 0, comercio: 0, total: 0, servico_nota: 0, pix_valor: 0, pix_qtd: 0 }));
   const formas = {};
   const somar = (l, serv, com, forma) => {
     const m = meses[Number(l.data.slice(5, 7)) - 1];
@@ -97,6 +97,8 @@ router.get('/', (req, res) => {
   };
   const nomeForma = f => String(f || '').trim() || 'Não informado';
   ordens.forEach(o => somar(o, o.servico, o.comercio, o.a_receber ? 'Ainda não recebido' : nomeForma(o.forma_pagamento)));
+  // A nota registrada na OS é de serviço (NFS-e): a parte de peças continua como "sem documento fiscal"
+  ordens.filter(o => o.nf_empresa).forEach(o => { const m = meses[Number(o.data.slice(5, 7)) - 1]; m.servico_nota = centavos(m.servico_nota + o.servico); });
   receitas.forEach(r => somar(r, r.tipo === 'servico' ? r.valor : 0, r.tipo === 'comercio' ? r.valor : 0, nomeForma(r.forma_pagamento)));
   // Pix: conta no mês em que o dinheiro caiu
   [...todas.map(o => ({ d: o.pago_em, f: o.forma_pagamento, v: o.valor })), ...receitasTodas.map(r => ({ d: r.data, f: r.forma_pagamento, v: r.valor }))]

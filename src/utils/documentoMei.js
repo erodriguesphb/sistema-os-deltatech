@@ -2,7 +2,7 @@
 // Vem de GET /mei?ano=. Só mostra números do sistema: não é a declaração nem documento fiscal.
 import { esc } from './escaparHtml';
 import { fmt } from './api';
-import { MESES, ehCNPJ, formatarCNPJ } from './mei';
+import { MESES, ehCNPJ, formatarCNPJ, temRelatorioMensal } from './mei';
 
 const dataBR = s => (s ? s.slice(0, 10).split('-').reverse().join('/') : '—');
 const $ = fmt.moeda;
@@ -11,12 +11,45 @@ const tabela = (cab, linhas, rodape) => `<table class="t"><thead><tr>${cab.map((
 <tbody>${linhas.map(l => `<tr>${l.map((v, i) => `<td class="${cab[i][1] ? 'd' : ''}">${v}</td>`).join('')}</tr>`).join('')}</tbody>
 ${rodape ? `<tfoot><tr>${rodape.map((v, i) => `<td class="${cab[i][1] ? 'd' : ''}">${v}</td>`).join('')}</tr></tfoot>` : ''}</table>`;
 
+// Relatório Mensal das Receitas Brutas: modelo oficial (Anexo X da Resolução CGSN 140/2018), uma folha por mês já terminado
+function relatoriosMensais(d, e) {
+  if (!temRelatorioMensal(d.ano)) return '';
+  const hoje = new Date(), n = v => Math.round(v * 100) / 100;
+  const primeiro = d.abertura.startsWith(String(d.ano)) ? Number(d.abertura.slice(5, 7)) - 1 : 0;
+  return d.meses.map((m, i) => {
+    if (i < primeiro || new Date(d.ano, i + 1, 1) > hoje) return '';
+    const linha = (t, v, tot) => `<tr${tot ? ' class="sm"' : ''}><td>${t}</td><td class="d">${$(v)}</td></tr>`;
+    const grupo = t => `<tr><th colspan="2">${t}</th></tr>`;
+    return `<section class="rm"><h2>RELATÓRIO MENSAL DAS RECEITAS BRUTAS</h2>
+<table class="t"><tbody><tr><td colspan="2">CNPJ: <strong>${esc(e.cnpj || '')}</strong></td></tr>
+<tr><td colspan="2">Empreendedor individual: <strong>${esc(e.razao_social || '')}</strong></td></tr>
+<tr><td colspan="2">Período de apuração: <strong>${MESES[i]} de ${d.ano}</strong></td></tr>
+${grupo('RECEITA BRUTA MENSAL - REVENDA DE MERCADORIAS (COMÉRCIO)')}
+${linha('I - Revenda de mercadorias com dispensa de emissão de documento fiscal', m.comercio)}
+${linha('II - Revenda de mercadorias com documento fiscal emitido', 0)}
+${linha('III - Total das receitas com revenda de mercadorias (I + II)', m.comercio, 1)}
+${grupo('RECEITA BRUTA MENSAL - VENDA DE PRODUTOS INDUSTRIALIZADOS (INDÚSTRIA)')}
+${linha('IV - Venda de produtos industrializados com dispensa de emissão de documento fiscal', 0)}
+${linha('V - Venda de produtos industrializados com documento fiscal emitido', 0)}
+${linha('VI - Total das receitas com venda de produtos industrializados (IV + V)', 0, 1)}
+${grupo('RECEITA BRUTA MENSAL - PRESTAÇÃO DE SERVIÇOS')}
+${linha('VII - Receita com prestação de serviços com dispensa de emissão de documento fiscal', n(m.servico - m.servico_nota))}
+${linha('VIII - Receita com prestação de serviços com documento fiscal emitido', m.servico_nota)}
+${linha('IX - Total das receitas com prestação de serviços (VII + VIII)', m.servico, 1)}
+${linha('X - Total geral das receitas brutas no mês (III + VI + IX)', m.total, 1)}</tbody></table>
+<div class="ass"><p>LOCAL E DATA:</p><p>ASSINATURA DO EMPRESÁRIO:</p></div>
+<p>ENCONTRAM-SE ANEXADOS A ESTE RELATÓRIO:</p>
+<ul><li>Os documentos fiscais comprobatórios das entradas de mercadorias e serviços tomados referentes ao período;</li><li>As notas fiscais relativas às operações ou prestações realizadas eventualmente emitidas.</li></ul></section>`;
+  }).join('');
+}
+
 export function montarDocumentoMEI(d, empresa = {}) {
   const e = empresa || {}, s = d.situacao, ano = d.ano;
   const parcial = ano >= new Date().getFullYear();
   const emp = d.config.empregado[ano];
   const semForma = d.formas.find(f => f.forma === 'Não informado');
   const campo = (rot, v) => `<tr><td class="rot">${rot}</td><td>${v ? esc(v) : '<em>não informado</em>'}</td></tr>`;
+  const relatorios = relatoriosMensais(d, e);
   const recebido = Math.round((d.total - d.a_receber) * 100) / 100;
 
   // Nota para empresa com a OS no nome de outra pessoa: mostra a empresa e quem está na OS
@@ -33,6 +66,7 @@ export function montarDocumentoMEI(d, empresa = {}) {
     semForma && `${semForma.qtd} ${semForma.qtd === 1 ? 'recebimento' : 'recebimentos'} sem a forma de pagamento anotada (${$(semForma.total)}).`,
     semNota.length > 0 && `${semNota.length} ${semNota.length === 1 ? 'serviço' : 'serviços'} para cliente com CNPJ sem nota fiscal informada: ${semNota.map(o => esc(o.numero)).join(', ')}.`,
     notaIncompleta.length > 0 && `Falta o número da nota ou o CNPJ da empresa: ${notaIncompleta.map(o => esc(o.numero)).join(', ')}.`,
+    ...d.ordens.filter(o => o.nf_empresa && o.comercio > 0).map(o => `${esc(o.numero)} tem nota de serviço e também ${$(o.comercio)} em peças. Conferir se a nota inclui as peças.`),
     s.nivel === 'passou' && `A receita passou do teto em até 20%. Prazo para comunicar: ${s.prazo}.`,
     s.nivel === 'passou20' && `A receita passou do teto em mais de 20%. Prazo para comunicar: ${s.prazo}.`,
     emp === undefined && 'O titular ainda não informou se teve empregado.',
@@ -47,6 +81,7 @@ table{width:100%;border-collapse:collapse}.t th,.t td{border:1px solid #cbd5e1;p
 .t th.d,.t td.d{text-align:right;white-space:nowrap}tr{break-inside:avoid}tfoot{display:table-row-group}
 .rot{color:#64748b;width:190px;padding:2px 0}.dest{border:2px solid #1d4ed8;border-radius:6px;padding:10px 14px;background:#eff6ff}.dest td{padding:4px 0;font-size:13px}.dest td:last-child{text-align:right;font-weight:bold}
 .dest .tot td{border-top:2px solid #1d4ed8;font-size:16px;font-weight:bold;color:#1d4ed8;padding-top:7px}ul{padding-left:18px}li{margin:3px 0}
+.rm{break-before:page;border-top:1px dashed #cbd5e1;margin-top:28px;padding-top:4px}.rm h2{text-align:center;color:#1e293b}.rm .sm td{font-weight:bold;background:#f8fafc}.rm .t th{text-align:left}.ass{display:flex;gap:16px;margin:14px 0}.ass p{flex:1;border:1px solid #cbd5e1;padding:6px 8px;height:64px}
 #b{position:fixed;top:10px;right:10px;background:#1d4ed8;color:#fff;border:0;border-radius:6px;padding:10px 18px;font-size:14px;font-weight:bold;cursor:pointer}
 @page{size:A4;margin:14mm}@media print{#b{display:none}#c{padding:0;max-width:none}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
 @media screen and (max-width:700px){#c{padding-top:60px;overflow-x:auto}}
@@ -85,7 +120,7 @@ ${d.clientes_cnpj.length ? tabela([['OS'], ['Empresa'], ['CNPJ'], ['Nota fiscal'
 <p class="sub">Só para informação: não reduzem a receita bruta e podem não ter todas as compras da loja.</p>
 
 <h2>8. O que levar junto</h2>
-<ul><li>Extratos bancários de ${ano}: conta do CNPJ e conta do CPF, se ela recebeu dinheiro da loja.</li><li>Relatório da maquininha de cartão.</li><li>Comprovantes dos boletos mensais do MEI (DAS).</li><li>Notas fiscais emitidas e notas das peças compradas.</li>${emp ? '<li>Folha de pagamento e documentos do empregado.</li>' : ''}</ul>
+<ul><li>Extratos bancários de ${ano}: conta do CNPJ e conta do CPF, se ela recebeu dinheiro da loja.</li><li>Relatório da maquininha de cartão.</li><li>Comprovantes dos boletos mensais do MEI (DAS).</li><li>Notas fiscais emitidas e notas das peças compradas.</li>${relatorios ? '<li>Relatórios mensais das receitas brutas, no fim deste documento: assinar e guardar com as notas.</li>' : ''}${emp ? '<li>Folha de pagamento e documentos do empregado.</li>' : ''}</ul>
 
 <h2>9. Lista completa</h2>
 ${tabela([['Data'], ['Origem'], ['Cliente ou descrição'], ['Recebido em'], ['Forma'], ['Comércio', 1], ['Serviços', 1], ['Total', 1]],
@@ -94,6 +129,7 @@ ${tabela([['Data'], ['Origem'], ['Cliente ou descrição'], ['Recebido em'], ['F
     .sort((a, b) => a.data.localeCompare(b.data)).map(x => x.l),
   ['Total', '', '', '', '', $(d.comercio), $(d.servico), $(d.total)])}
 <p class="sub" style="margin-top:16px">Controle interno da loja, feito com o que foi lançado no sistema. Não é documento fiscal e não substitui a declaração.</p>
+${relatorios}
 </div></body></html>`;
 }
 
