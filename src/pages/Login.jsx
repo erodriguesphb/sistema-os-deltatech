@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { conectado } from '../servidor/sincronizar';
 import { useAuth } from '../context/AuthContext';
 import { useEmpresa } from '../context/EmpresaContext';
@@ -35,6 +35,7 @@ export default function Login() {
   const { login } = useAuth();
   const { empresa } = useEmpresa();
   const navigate = useNavigate();
+  const { state } = useLocation();
   const [form, setForm] = useState({ email: '', senha: '' });
   const [erro, setErro] = useState('');
   const [carregando, setCarregando] = useState(false);
@@ -49,7 +50,7 @@ export default function Login() {
     setCarregando(true);
     try {
       await login(form.email, form.senha);
-      navigate('/');
+      navigate(state?.depois || '/', { replace: true });
     } catch (err) {
       if (!err.response) {
         setErro('Não foi possível conectar ao servidor. Verifique se o sistema está rodando.');

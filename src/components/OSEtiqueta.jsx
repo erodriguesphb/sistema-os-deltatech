@@ -1,9 +1,10 @@
-// Etiqueta do aparelho (impressora térmica): nº da OS grande, cliente, aparelho, entrada e código de barras.
+// Etiqueta do aparelho (impressora térmica): nº da OS grande, cliente, aparelho, entrada e QR Code que abre a OS no sistema.
 // Cola no aparelho ou no saquinho para achar rápido na bancada. Sem telefone e sem senha (fica à vista).
 import { useState } from 'react';
 import { X, Bluetooth, Printer, Loader2, CheckCircle2, AlertCircle, Tag } from 'lucide-react';
 import { parseSQLiteDate } from '../utils/api';
-import CodigoBarras, { svgCodigoBarras } from './CodigoBarras';
+import { svgQR } from '../utils/qrcode';
+import { linkEtiqueta } from '../utils/linkEtiqueta';
 import { BOBINAS, carregarBobina, salvarBobina, buildEtiqueta, connectBluetooth, supports } from '../utils/escpos';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -29,7 +30,7 @@ function Preview({ os, empresa, bobina }) {
       <div style={{ fontWeight: 800, fontSize: 13 }}>{d.cliente}</div>
       {d.equip && <div style={{ fontSize: 11 }}>{d.equip}</div>}
       <div style={{ fontSize: 10, marginTop: 2 }}>{d.datas}</div>
-      <CodigoBarras valor={d.numero} altura={40} modulo={1.4} style={{ maxWidth: '100%', height: 'auto', display: 'block', margin: '4px auto 2px' }} />
+      <div style={{ display: 'flex', justifyContent: 'center', margin: '4px 0 2px' }} dangerouslySetInnerHTML={{ __html: svgQR(linkEtiqueta(d.numero), { tamanho: 104 }) }} />
       <div style={{ fontSize: 9 }}>{d.loja}</div>
     </div>
   );
@@ -84,7 +85,7 @@ export default function OSEtiqueta({ os, empresa = {}, onClose }) {
   <div class="cli">${esc(d.cliente)}</div>
   ${d.equip ? `<div class="peq" style="font-size:9pt">${esc(d.equip)}</div>` : ''}
   <div class="peq" style="margin-top:0.5mm">${esc(d.datas)}</div>
-  <div style="margin:1.5mm 0 0.5mm">${svgCodigoBarras(d.numero, { altura: 44, modulo: 1.6 })}</div>
+  <div style="display:flex;justify-content:center;margin:1mm 0 0.5mm">${svgQR(linkEtiqueta(d.numero), { tamanho: '28mm' })}</div>
   <div class="peq">${esc(d.loja)}</div>
 </div>
 <script>
@@ -122,7 +123,7 @@ export default function OSEtiqueta({ os, empresa = {}, onClose }) {
         <div className="overflow-y-auto flex-1 py-4 px-2 bg-slate-100">
           <p className="text-center text-xs text-slate-400 mb-3">Prévia da etiqueta ({BOBINAS[bobina].label})</p>
           <Preview os={os} empresa={empresa} bobina={bobina} />
-          <p className="text-center text-[11px] text-slate-400 mt-3 px-4">Sem telefone e sem senha do aparelho, porque a etiqueta fica à vista.</p>
+          <p className="text-center text-[11px] text-slate-400 mt-3 px-4">Aponte a câmera do celular para abrir a OS no sistema (pede o login). Sem telefone e sem senha do aparelho, porque a etiqueta fica à vista.</p>
         </div>
 
         {status !== 'idle' && (

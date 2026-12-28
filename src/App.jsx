@@ -1,4 +1,4 @@
-import { HashRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { HashRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { PermissoesProvider } from './context/PermissoesContext';
 import { EmpresaProvider, useEmpresa } from './context/EmpresaContext';
@@ -10,6 +10,7 @@ import Clientes from './pages/Clientes';
 import ClienteDetalhe from './pages/ClienteDetalhe';
 import OrdensServico from './pages/OrdensServico';
 import OSDetalhe from './pages/OSDetalhe';
+import AbrirEtiqueta from './pages/AbrirEtiqueta';
 import NovaOS from './pages/NovaOS';
 import Servicos from './pages/Servicos';
 import Produtos from './pages/Produtos';
@@ -28,6 +29,7 @@ import AvisoVersaoNova from './components/AvisoVersaoNova';
 function RotaProtegida({ children }) {
   const { usuario, carregando: authCarregando } = useAuth();
   const { empresa, carregando: empresaCarregando } = useEmpresa();
+  const { pathname } = useLocation();
 
   const nomeExibicao = empresa?.nome_sistema || empresa?.nome_fantasia || empresa?.razao_social || 'DELTATECHPHB';
   const segmento     = empresa?.segmento     || 'Assistência Técnica';
@@ -50,7 +52,9 @@ function RotaProtegida({ children }) {
       <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-400 mt-2"/>
     </div>
   );
-  return usuario ? children : <Navigate to="/login" replace />;
+  // Veio do QR Code da etiqueta: depois do login, abre a OS em vez do Painel
+  const depois = pathname.startsWith('/etiqueta/') ? pathname : undefined;
+  return usuario ? children : <Navigate to="/login" replace state={{ depois }} />;
 }
 
 function RotaAdmin({ children }) {
@@ -82,6 +86,7 @@ export default function App() {
                 <Route path="ordens" element={<OrdensServico />} />
                 <Route path="ordens/nova" element={<NovaOS />} />
                 <Route path="ordens/:id" element={<OSDetalhe />} />
+                <Route path="etiqueta/:numero" element={<AbrirEtiqueta />} />
                 <Route path="servicos" element={<Servicos />} />
                 <Route path="produtos" element={<Produtos />} />
                 <Route path="relatorios" element={<Relatorios />} />

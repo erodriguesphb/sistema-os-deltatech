@@ -11,6 +11,7 @@
 import { taxaDaOS, textosTaxa } from './taxaBancada';
 import { parseSQLiteDate } from './api';
 import { matrizQR, bitmapQR } from './qrcode';
+import { linkEtiqueta } from './linkEtiqueta';
 
 const ESC = 0x1B;
 const GS  = 0x1D;
@@ -334,7 +335,7 @@ export function buildReceipt(os, itens = [], empresa = {}, bobina = '58') {
 }
 
 // ---------------------------------------------------------------------------
-// Etiqueta do aparelho: nº da OS grande, cliente, aparelho, entrada e código de barras.
+// Etiqueta do aparelho: nº da OS grande, cliente, aparelho, entrada e QR Code que abre a OS no sistema.
 // Sai curta na mesma bobina do cupom, para colar no aparelho ou no saquinho.
 // (Sem telefone e sem senha do aparelho: a etiqueta fica à vista.)
 // ---------------------------------------------------------------------------
@@ -353,7 +354,7 @@ export function buildEtiqueta(os, empresa = {}, bobina = '58') {
   if (equip) wordWrap(equip, W).slice(0, 2).forEach(l => doc.center(l));
   const datas = ['Entrada ' + data(os.data_entrada), os.data_previsao ? 'Prev. ' + data(os.data_previsao) : ''].filter(Boolean).join('  ');
   doc.center(datas);
-  doc.barcode128(os.numero || '', 56);
+  doc.qr(linkEtiqueta(os.numero));
   doc.center(transliterate(empresa?.nome_fantasia || empresa?.razao_social || 'DELTATECH PHB'));
   doc.lf(3);
   doc.cut();
