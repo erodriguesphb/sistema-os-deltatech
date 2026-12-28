@@ -278,6 +278,13 @@ Relatórios → botão **"MEI e contador"** (`MeiContador.jsx`, rota `src/servid
 - **Nota fiscal em 2027:** cliente com CNPJ exige nota. Para pessoa física, a DASN-SIMEI pode servir como documento fiscal (Resolução CGSN 195/2026, art. 106-C).
 - No router do sistema, `router.use()` aceita **uma função por vez**.
 
+## Previsão do tempo (Versão 11.9, 28/12/2026)
+
+- Botão ao lado do relógio (`PrevisaoTempo.jsx`); no celular fica no menu. Clicar abre o painel completo. Dados e contas em `src/utils/tempo.js`, ícones em `IconeTempo.jsx`.
+- **Fonte: MET Norway** (api.met.no), sem chave, CC BY 4.0: uso comercial permitido, com o crédito no painel. Não troque pela Open-Meteo grátis, que só permite uso não comercial.
+- Não toca no banco nem na sincronização. Busca a cada 30 min, mais ou menos (respeita o `Expires` do serviço, mínimo de 10 min), só com a aba visível. Se falhar, usa a cópia deste aparelho por até 24 h; sem cópia, o botão não aparece.
+- É previsão, não medição. O serviço não informa chance de chuva em % para cá, só os milímetros: não invente porcentagem.
+
 ## Pendências
 
 - **OS-2026-0020**: o pagamento está com data de antes da entrada. O dono corrige na própria OS, em "Corrigir datas" (10.8). Detalhes em `CLAUDE.local.md`.

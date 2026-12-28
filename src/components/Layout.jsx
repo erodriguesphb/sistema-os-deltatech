@@ -18,6 +18,7 @@ import { abrirWhatsAppLembrete, tipoTemplatePorSituacao } from '../utils/whatsap
 import LembreteCupomModal from './LembreteCupomModal';
 import IndicadorSync from './IndicadorSync';
 import SeloVersao from './SeloVersao';
+import PrevisaoTempo from './PrevisaoTempo';
 import AtualizarSozinho from './AtualizarSozinho';
 import { lerUsoResumo } from '../servidor/usoGithub';
 
@@ -513,6 +514,8 @@ export default function Layout() {
 
       {/* Navegação */}
       <nav className="flex-1 menu-rolagem px-3 py-4 space-y-1 overflow-y-auto overscroll-contain">
+        {/* No celular o topo não tem espaço: a previsão do tempo fica no menu */}
+        <div className="sm:hidden"><PrevisaoTempo noMenu /></div>
         {navItems.map(item => <NavItem key={item.to} {...item} />)}
         {pode('cupons', 'visualizar') && <NavItem to="/cupons" label="Cupons" icon={TicketPercent} />}
 
@@ -681,7 +684,7 @@ export default function Layout() {
           </div>
           {/* Hora, Nova OS, sino e tema no mobile header */}
           <div className="ml-auto flex items-center gap-1">
-            <span className="mr-1"><RelogioTopo compacto /></span>
+            <span className="mr-1 flex items-center gap-1"><RelogioTopo compacto /><span className="hidden sm:block"><PrevisaoTempo compacto /></span></span>
             <IndicadorSync compacto />
             {pode('ordens', 'criar') && (
               <Link to="/ordens/nova" title="Nova OS" className="p-1.5 rounded-lg bg-blue-700 text-white hover:bg-blue-800"><Plus size={18} /></Link>
@@ -702,7 +705,7 @@ export default function Layout() {
           className="hidden lg:flex border-b px-6 py-2 items-center justify-between gap-4 flex-shrink-0"
           style={{ backgroundColor: 'var(--card-bg)', borderColor: 'rgba(0,0,0,0.08)' }}
         >
-          <RelogioTopo />
+          <div className="flex items-center gap-2.5"><RelogioTopo /><PrevisaoTempo /></div>
           <div className="flex items-center gap-2">
             <IndicadorSync />
             {pode('ordens', 'criar') && (
