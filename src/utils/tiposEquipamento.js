@@ -1,5 +1,5 @@
 // Tipos de equipamento: os padrão + os criados pelo usuário (guardados em configuracoes 'tipos_equipamento').
-export const TIPOS_PADRAO = ['Celular', 'Notebook', 'Tablet', 'Videogame', 'Xbox', 'PS2', 'PS4', 'PS5', 'Smartwatch', 'TV', 'Monitor', 'Desktop', 'Roteador/ONT'];
+export const TIPOS_PADRAO = ['Celular', 'Notebook', 'Tablet', 'Videogame', 'Xbox', 'PS2', 'PS4', 'PS5', 'Smartwatch', 'TV', 'Monitor', 'Desktop', 'Mini PC', 'Placa mãe', 'Roteador/ONT'];
 
 // Lista final: padrão + criados (sem repetir, sem diferenciar maiúsculas) e "Outro" sempre no fim.
 export function juntarTipos(criados = []) {
