@@ -1,6 +1,6 @@
-import { useEffect, useState, useRef } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ClipboardList, Users, DollarSign, Plus, ArrowRight, TrendingUp, Clock, Cloud, MapPin, Search, X, Wind, Droplets, ChevronDown, ChevronRight, Eye, EyeOff, CalendarClock, MessageCircle, ImagePlus, Cake, Package, Undo2 } from 'lucide-react';
+import { ClipboardList, Users, DollarSign, Plus, ArrowRight, TrendingUp, Clock, Search, X, ChevronDown, ChevronRight, Eye, EyeOff, CalendarClock, MessageCircle, ImagePlus, Cake, Package, Undo2 } from 'lucide-react';
 import api, { fmt, STATUS_LABELS, STATUS_COLORS, urlUpload } from '../utils/api';
 import { chaveMesLoja, dataLocal, infoMesLoja } from '../utils/mesLoja';
 import { versiculoDoDia } from '../utils/versiculos';
@@ -16,168 +16,6 @@ import { abrirWhatsAppLembrete, tipoTemplatePorSituacao } from '../utils/whatsap
 import LembreteCupomModal from '../components/LembreteCupomModal';
 import CaixaMesModal from '../components/CaixaMesModal';
 import MeiAviso from '../components/MeiAviso';
-
-/* ──────────────────────────────────────────
-   Mapa de código WMO → descrição + emoji
-────────────────────────────────────────── */
-function wmoInfo(code) {
-  if (code === 0)                   return { label: 'Céu limpo',        emoji: '☀️' };
-  if (code <= 2)                    return { label: 'Parcialmente nublado', emoji: '⛅' };
-  if (code === 3)                   return { label: 'Nublado',           emoji: '☁️' };
-  if (code <= 48)                   return { label: 'Nevoeiro',          emoji: '🌫️' };
-  if (code <= 55)                   return { label: 'Garoa',             emoji: '🌦️' };
-  if (code <= 65)                   return { label: 'Chuva',             emoji: '🌧️' };
-  if (code <= 75)                   return { label: 'Neve',              emoji: '❄️' };
-  if (code <= 82)                   return { label: 'Pancadas de chuva', emoji: '🌩️' };
-  if (code <= 99)                   return { label: 'Tempestade',        emoji: '⛈️' };
-  return { label: 'Desconhecido', emoji: '🌡️' };
-}
-
-/* ──────────────────────────────────────────
-   Card de Clima (só para técnicos)
-────────────────────────────────────────── */
-function WeatherCard() {
-  const STORAGE_KEY = 'dt_weather_city';
-  const savedCity = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
-
-  const [city, setCity]           = useState(savedCity);          // { name, lat, lon, state, country }
-  const [weather, setWeather]     = useState(null);
-  const [loading, setLoading]     = useState(false);
-  const [searchOpen, setSearchOpen] = useState(!savedCity);
-  const [query, setQuery]         = useState('');
-  const [results, setResults]     = useState([]);
-  const [searching, setSearching] = useState(false);
-  const searchRef = useRef(null);
-  const timerRef  = useRef(null);
-
-  // Busca clima quando cidade muda
-  useEffect(() => {
-    if (!city) return;
-    setLoading(true);
-    fetch(
-      `https://api.open-meteo.com/v1/forecast?latitude=${city.lat}&longitude=${city.lon}` +
-      `&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m` +
-      `&timezone=auto&forecast_days=1`
-    )
-      .then(r => r.json())
-      .then(d => setWeather(d.current))
-      .catch(() => setWeather(null))
-      .finally(() => setLoading(false));
-  }, [city]);
-
-  // Busca cidades com debounce
-  useEffect(() => {
-    clearTimeout(timerRef.current);
-    if (query.length < 2) { setResults([]); return; }
-    setSearching(true);
-    timerRef.current = setTimeout(() => {
-      fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(query)}&count=6&language=pt&format=json`)
-        .then(r => r.json())
-        .then(d => setResults(d.results || []))
-        .catch(() => setResults([]))
-        .finally(() => setSearching(false));
-    }, 400);
-  }, [query]);
-
-  function selectCity(r) {
-    const c = { name: r.name, lat: r.latitude, lon: r.longitude, state: r.admin1, country: r.country };
-    setCity(c);
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(c));
-    setSearchOpen(false);
-    setQuery('');
-    setResults([]);
-  }
-
-  function openSearch() {
-    setSearchOpen(true);
-    setQuery('');
-    setResults([]);
-    setTimeout(() => searchRef.current?.focus(), 50);
-  }
-
-  const info = weather ? wmoInfo(weather.weather_code) : null;
-
-  return (
-    <div className="card flex flex-col gap-2 min-h-0">
-      {/* Cabeçalho */}
-      <div className="flex items-center justify-between">
-        <p className="text-slate-500 text-xs font-medium flex items-center gap-1"><Cloud size={13}/> Clima</p>
-        {city && !searchOpen && (
-          <button onClick={openSearch} className="flex items-center gap-1 text-xs text-blue-600 hover:underline">
-            <MapPin size={11}/> {city.name}{city.state ? `, ${city.state}` : ''}
-          </button>
-        )}
-      </div>
-
-      {/* Campo de busca */}
-      {searchOpen && (
-        <div className="relative">
-          <div className="flex items-center gap-2 border border-slate-200 rounded-lg px-3 py-2 bg-slate-50 focus-within:border-blue-400 focus-within:ring-1 focus-within:ring-blue-200 transition-all">
-            <Search size={13} className="text-slate-400 flex-shrink-0"/>
-            <input
-              ref={searchRef}
-              className="flex-1 text-xs bg-transparent outline-none text-slate-700 placeholder-slate-400"
-              placeholder="Digite a cidade..."
-              value={query}
-              onChange={e => setQuery(e.target.value)}
-            />
-            {city && (
-              <button onClick={() => { setSearchOpen(false); setQuery(''); setResults([]); }} className="text-slate-400 hover:text-slate-600">
-                <X size={13}/>
-              </button>
-            )}
-          </div>
-          {(results.length > 0 || searching) && (
-            <div className="absolute top-full left-0 right-0 mt-1 bg-white border border-slate-200 rounded-lg shadow-lg z-20 overflow-hidden">
-              {searching && <p className="text-xs text-slate-400 px-3 py-2">Buscando...</p>}
-              {results.map((r, i) => (
-                <button
-                  key={i}
-                  onClick={() => selectCity(r)}
-                  className="w-full text-left px-3 py-2 text-xs hover:bg-blue-50 transition-colors flex items-center gap-2 border-b border-slate-50 last:border-0"
-                >
-                  <MapPin size={11} className="text-slate-400 flex-shrink-0"/>
-                  <span className="font-medium text-slate-700">{r.name}</span>
-                  <span className="text-slate-400 truncate">{r.admin1 && `${r.admin1}, `}{r.country}</span>
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* Dados do clima */}
-      {!searchOpen && city && (
-        loading
-          ? <div className="flex justify-center py-3"><div className="animate-spin rounded-full h-5 w-5 border-b-2 border-blue-500"/></div>
-          : weather && info
-            ? (
-              <div className="flex items-center justify-between mt-1">
-                <div className="flex items-center gap-2">
-                  <span className="text-3xl leading-none">{info.emoji}</span>
-                  <div>
-                    <p className="text-2xl font-bold text-slate-800 leading-none">{Math.round(weather.temperature_2m)}°C</p>
-                    <p className="text-xs text-slate-500 mt-0.5">{info.label}</p>
-                  </div>
-                </div>
-                <div className="text-right text-xs text-slate-400 space-y-1">
-                  <p className="flex items-center gap-1 justify-end"><Droplets size={11}/> {weather.relative_humidity_2m}%</p>
-                  <p className="flex items-center gap-1 justify-end"><Wind size={11}/> {Math.round(weather.wind_speed_10m)} km/h</p>
-                </div>
-              </div>
-            )
-            : <p className="text-xs text-slate-400 text-center py-2">Não foi possível carregar.</p>
-      )}
-
-      {/* Estado inicial sem cidade */}
-      {!searchOpen && !city && (
-        <button onClick={openSearch} className="text-xs text-blue-600 hover:underline text-center py-1">
-          Escolher cidade
-        </button>
-      )}
-    </div>
-  );
-}
 
 /* ──────────────────────────────────────────
    KPI card padrão
@@ -590,13 +428,12 @@ export default function Dashboard() {
       <GraficoOSPorMes ocultarValores={!isAdmin || !faturamentoVisivel} />
 
       {/* KPIs — números gerais no final */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
+      <div className={`grid grid-cols-2 gap-4 ${isAdmin ? 'sm:grid-cols-3 lg:grid-cols-5' : 'lg:grid-cols-4'}`}>
         <KpiCard title="OS em Aberto"  value={os_abertas}     sub={`${os_hoje} abertas hoje`} icon={ClipboardList} color="bg-blue-600"   to="/ordens?status=ativas" />
         <KpiCard title="Total de OS"   value={total_os}        sub="novas · todos os tempos"    icon={TrendingUp}   color="bg-indigo-600" to="/ordens" />
         <KpiCard title="Retornos em garantia" value={total_retornos ?? 0} sub="à parte do total · todos os tempos" icon={Undo2} color="bg-rose-500" to="/relatorios" />
         <KpiCard title="Clientes"      value={total_clientes}  sub="cadastrados"                icon={Users}        color="bg-violet-600" to="/clientes" />
-        {isAdmin
-          ? (
+        {isAdmin && (
             <div className="relative">
               <div role="button" tabIndex={0} onClick={() => setCaixaAberto(true)} onKeyDown={e => e.key === 'Enter' && setCaixaAberto(true)} title="Ver as OS que formam este valor">
                 <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-3 sm:p-4 flex items-start gap-2 sm:gap-3 hover:shadow-md transition-shadow cursor-pointer overflow-hidden">
@@ -625,9 +462,7 @@ export default function Dashboard() {
                 {faturamentoVisivel ? <Eye size={14} /> : <EyeOff size={14} />}
               </button>
             </div>
-          )
-          : <WeatherCard />
-        }
+        )}
       </div>
     </div>
   );

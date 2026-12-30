@@ -286,6 +286,7 @@ Relatórios → botão **"MEI e contador"** (`MeiContador.jsx`, rota `src/servid
 - **Fonte: MET Norway** (api.met.no), sem chave, CC BY 4.0: uso comercial permitido, com o crédito no painel. Não troque pela Open-Meteo grátis, que só permite uso não comercial.
 - Não toca no banco nem na sincronização. Busca a cada 30 min, mais ou menos (respeita o `Expires` do serviço, mínimo de 10 min), só com a aba visível. Se falhar, usa a cópia deste aparelho por até 24 h; sem cópia, o botão não aparece.
 - É previsão, não medição. O serviço não informa chance de chuva em % para cá, só os milímetros: não invente porcentagem.
+- O cartão "Clima" do Painel dos técnicos (busca de cidade, Open-Meteo) foi tirado a pedido do dono (13.0): a previsão ao lado do relógio vale para todos.
 
 ## Foto e ilustração das peças (Versão 12.0, 28/12/2026)
 
