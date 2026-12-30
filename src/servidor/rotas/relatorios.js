@@ -217,7 +217,7 @@ router.get('/dashboard', (req, res) => {
   const estoque_critico = db.prepare(`
     SELECT id, nome, estoque, estoque_minimo FROM produtos
     WHERE estoque <= estoque_minimo AND ativo = 1
-    ORDER BY estoque ASC LIMIT 5
+    ORDER BY estoque ASC, nome
   `).all();
 
   res.json({

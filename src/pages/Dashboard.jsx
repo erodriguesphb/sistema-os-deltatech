@@ -1,6 +1,6 @@
 import { useEffect, useState, useRef } from 'react';
 import { Link } from 'react-router-dom';
-import { ClipboardList, Users, DollarSign, AlertTriangle, Plus, ArrowRight, TrendingUp, Clock, Cloud, MapPin, Search, X, Wind, Droplets, ChevronDown, ChevronRight, Eye, EyeOff, CalendarClock, MessageCircle, ImagePlus, Cake, Package, Undo2 } from 'lucide-react';
+import { ClipboardList, Users, DollarSign, Plus, ArrowRight, TrendingUp, Clock, Cloud, MapPin, Search, X, Wind, Droplets, ChevronDown, ChevronRight, Eye, EyeOff, CalendarClock, MessageCircle, ImagePlus, Cake, Package, Undo2 } from 'lucide-react';
 import api, { fmt, STATUS_LABELS, STATUS_COLORS, urlUpload } from '../utils/api';
 import { chaveMesLoja, dataLocal, infoMesLoja } from '../utils/mesLoja';
 import { versiculoDoDia } from '../utils/versiculos';
@@ -10,6 +10,7 @@ import GarantiaBadge from '../components/GarantiaBadge';
 import GraficoOSPorMes from '../components/GraficoOSPorMes';
 import OSCartao from '../components/OSCartao';
 import OSPorStatus from '../components/OSPorStatus';
+import LinhaEstoque from '../components/LinhaEstoque';
 import ViewToggle, { useViewMode } from '../components/ViewToggle';
 import { abrirWhatsAppLembrete, tipoTemplatePorSituacao } from '../utils/whatsapp';
 import LembreteCupomModal from '../components/LembreteCupomModal';
@@ -524,6 +525,8 @@ export default function Dashboard() {
 
         {/* Painel lateral */}
         <div className="space-y-4">
+          <LinhaEstoque produtos={estoque_critico} />
+
           {/* Status */}
           <OSPorStatus porStatus={por_status} />
 
@@ -574,26 +577,6 @@ export default function Dashboard() {
                   </div>
                 ))}
               </div>
-            </div>
-          )}
-
-          {/* Estoque crítico */}
-          {estoque_critico.length > 0 && (
-            <div className="card border-orange-200 bg-orange-50">
-              <h2 className="font-semibold text-orange-700 mb-3 text-sm flex items-center gap-2">
-                <AlertTriangle size={15} /> Estoque Crítico
-              </h2>
-              <div className="space-y-2">
-                {estoque_critico.map(p => (
-                  <div key={p.id} className="flex justify-between text-xs">
-                    <span className="text-orange-800 truncate">{p.nome}</span>
-                    <span className="font-bold text-orange-700 ml-2">{p.estoque} un</span>
-                  </div>
-                ))}
-              </div>
-              <Link to="/produtos" className="text-orange-600 text-xs mt-3 inline-flex items-center gap-1 hover:underline">
-                Gerenciar estoque <ArrowRight size={10} />
-              </Link>
             </div>
           )}
         </div>

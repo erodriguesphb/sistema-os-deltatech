@@ -296,6 +296,7 @@ Relatórios → botão **"MEI e contador"** (`MeiContador.jsx`, rota `src/servid
 
 - Painel → "OS por Status" conta também as canceladas (antes ficavam escondidas).
 - **Progresso no cartão** (12.4, `OSPorStatus.jsx`): no topo, a % de concluídas (Entregue + Sem reparo) sobre todas as OS, com canceladas e retornos no total; embaixo, uma barra por status na cor de `COR` (`OSCartao.jsx`). Só mostra 100% se todas estiverem concluídas.
+- **Estoque em uma linha** (12.6, `LinhaEstoque.jsx`): no alto da coluna direita do Painel, no lugar do cartão "Estoque Crítico". "Em falta" = zerada ou negativa; "estoque baixo" = chegou no mínimo. Conta todas as peças, sem limite de 5.
 - Relatórios → Resumo: filtro por status na lista do período, também clicando na "Distribuição por Status". Cancelada e Sem reparo mostram o motivo (`motivo_fim`, de `os_motivos`), que vai na planilha. Os totais do período não mudam com o filtro. Cancelada sem taxa paga conta no dia da **entrada** e mostra "—" no valor.
 
 ## Equipamento pronto: avisar o cliente (Versão 12.5, 29/12/2026)
