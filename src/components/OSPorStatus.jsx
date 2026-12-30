@@ -52,7 +52,7 @@ export default function OSPorStatus({ porStatus, className = '' }) {
           </div>
           <div className="flex justify-between gap-2 text-xs text-slate-500">
             <span>{emAberto} em aberto</span>
-            {canceladas > 0 && <span>{canceladas} {canceladas === 1 ? 'cancelada' : 'canceladas'} fora da conta</span>}
+            {canceladas > 0 && <span>{canceladas} {canceladas === 1 ? 'cancelada' : 'canceladas'}</span>}
           </div>
 
           <EquipamentoPronto prontos={prontos} className="mt-3" />
