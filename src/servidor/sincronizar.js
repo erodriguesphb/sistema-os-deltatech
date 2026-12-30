@@ -95,13 +95,19 @@ function api(token) {
     if (r.status === 403 || r.status === 404) {
       const j = await r.json().catch(() => ({}));
       if (/rate limit/i.test(j.message || '')) throw new Error('Limite de uso do GitHub atingido. Tenta de novo em alguns minutos.');
-      throw Object.assign(new Error('Sem acesso ao repositório de dados. Confira se a chave tem permissão de "Contents: Read and write" no sistema-os-dados.'), { fatal: true });
+      throw Object.assign(new Error('Sem acesso ao repositório de dados. Confira se a chave tem permissão de "Contents: Read and write" no sistema-os-dados.'), { fatal: true, status: r.status });
     }
     if (!r.ok) throw Object.assign(new Error(`GitHub respondeu ${r.status}`), { status: r.status });
     if (metodo !== 'GET') registrarGravacao();   // conta gravações para a tela Uso do GitHub
     return r.json();
   };
   return {
+    // O commit já faz parte do que está no GitHub? (page=2: a resposta vem sem a lista de arquivos)
+    contem: async (commit, cabeca) => {
+      if (commit === cabeca) return true;
+      try { return (await chamar('GET', `/compare/${commit}...${cabeca}?per_page=1&page=2`)).status === 'ahead'; }
+      catch (e) { if (e.status === 404) return false; throw e; }
+    },
     lerRef: async () => (await chamar('GET', `/git/ref/heads/${REPO.ramo}`)).object.sha,
     lerArvore: async commitSha => {
       const c = await chamar('GET', `/git/commits/${commitSha}`);
@@ -153,7 +159,6 @@ function arquivoDaTabela(m) {
 // antes de fechar o sistema é conferido e enviado ao abrir.
 let sujo = true, rodando = null, timer = null, intervalo = null;
 let falhas = 0, esperarAte = 0;   // depois de um erro, a conferência automática espera um pouco mais a cada vez
-let talvezEnviado = null;         // envio cuja resposta se perdeu: se o GitHub gravou, ele vira a base
 
 export function sincronizar(motivo = '') {
   if (!conectado()) { mudar({ situacao: 'desligado' }); return Promise.resolve(); }
@@ -204,8 +209,13 @@ async function umaRodada() {
   if (apagarSenhas()) { sujo = true; window.dispatchEvent(new Event('dados-sincronizados')); }
   const gh = fabricaApi(lerToken());
   const cabeca = await gh.lerRef();
-  if (talvezEnviado?.commit === cabeca) await gravarBase(talvezEnviado);   // o envio anterior deu certo
-  talvezEnviado = null;
+  // Envio cuja resposta se perdeu (internet caiu, iPad bloqueado): se o GitHub gravou, ele vira a base, mesmo que
+  // outro aparelho já tenha gravado depois. Sem isso, as mudanças eram juntadas duas vezes (baixa do estoque em dobro).
+  const talvez = lerBaseSync()?.talvez;
+  if (talvez) {
+    if (await gh.contem(talvez.commit, cabeca)) await gravarBase(talvez);
+    else { const { talvez: _, ...so } = lerBaseSync(); await gravarBase(so); }
+  }
   const base = lerBaseSync();
   if (base && base.commit === cabeca && !sujo) return true;   // nada mudou em lugar nenhum
 
@@ -265,11 +275,12 @@ async function umaRodada() {
     }
     const arvore = await gh.criarArvore(remoto.arvore, itens);
     const commit = await gh.criarCommit(`Dados atualizados (${nomeAparelho()})`, arvore, cabeca);
-    talvezEnviado = { commit, dados: juntos, shas: novosShas };
-    if (!(await gh.moverRef(commit))) { talvezEnviado = null; sujo = true; return false; }   // outro aparelho gravou antes: junta de novo
+    const enviado = { commit, dados: juntos, shas: novosShas };
+    // Guardado antes de enviar: se o sistema fechar no meio, a próxima abertura confere se chegou
+    if (lerBaseSync()) await gravarBase({ ...lerBaseSync(), talvez: enviado });
+    if (!(await gh.moverRef(commit))) { sujo = true; return false; }   // outro aparelho gravou antes: junta de novo
     estado.enviados++;
-    await gravarBase(talvezEnviado);
-    talvezEnviado = null;
+    await gravarBase(enviado);
   } else {
     await gravarBase({ commit: cabeca, dados: juntos, shas: remoto.shas });
   }
@@ -283,7 +294,10 @@ function igual(a, b) {
   return true;
 }
 function nomeAparelho() {
-  return /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent) ? 'celular' : 'computador';
+  const ua = navigator.userAgent;
+  if (/iPad/i.test(ua) || (/Macintosh/i.test(ua) && navigator.maxTouchPoints > 1)) return 'iPad';   // o iPad se apresenta como Mac
+  if (/Android/i.test(ua) && !/Mobile/i.test(ua)) return 'tablet';
+  return /Android|iPhone|Mobile/i.test(ua) ? 'celular' : 'computador';
 }
 
 function agendar(ms) { clearTimeout(timer); timer = setTimeout(() => sincronizar('agendado'), ms); }

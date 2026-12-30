@@ -213,7 +213,10 @@ export async function guardarCopiaAntes() {
   catch (e) { prepararConexao(); console.warn('[banco] sem cópia de segurança antes de receber', e); }
 }
 // Garante que nada se perde se a página for fechada logo depois de salvar
-window.addEventListener('pagehide', () => { if (salvarTimer) salvarAgora().catch(() => {}); });
+const gravarPendente = () => { if (salvarTimer) salvarAgora().catch(() => {}); };
+window.addEventListener('pagehide', gravarPendente);
+// Celular e iPad: trocar de aplicativo ou bloquear a tela pode encerrar o sistema sem passar pelo 'pagehide'
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') gravarPendente(); });
 
 // Correções de tabelas de versões antigas (rodam ao abrir o banco; não mexem nos dados)
 // - cliente_selos só aceitava 'mau', 'bom' e 'nenhum': o Administrador não conseguia marcar "Excelente pagador".
@@ -270,7 +273,9 @@ export function iniciarBanco() {
       const criadas = nomesTabelas().filter(t => !antes.has(t));
       if (baseSync && criadas.length) {
         const sem = m => Object.fromEntries(Object.entries(m || {}).filter(([t]) => !criadas.includes(t)));
-        baseSync = { ...baseSync, dados: sem(baseSync.dados), shas: sem(baseSync.shas) };
+        const limpa = b => ({ ...b, dados: sem(b.dados), shas: sem(b.shas) });
+        baseSync = limpa(baseSync);
+        if (baseSync.talvez) baseSync.talvez = limpa(baseSync.talvez);
       }
       if (corrigirTabelasAntigas()) await salvarAgora();
     } else {
