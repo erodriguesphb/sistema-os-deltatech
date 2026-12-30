@@ -283,3 +283,8 @@ html.dark .label {
 /* Barra de rolagem do menu lateral: fina e discreta no fundo escuro */
 .menu-rolagem { scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.18) transparent; }
 .menu-rolagem:hover { scrollbar-color: rgba(255, 255, 255, 0.32) transparent; }
+
+/* Alerta "Equipamento pronto": o sininho balança de leve; parado para quem pede menos movimento */
+@keyframes pronto-sino { 0%, 70%, 100% { transform: rotate(0); } 76%, 88% { transform: rotate(-12deg); } 82%, 94% { transform: rotate(12deg); } }
+.pronto-sino { animation: pronto-sino 3s ease-in-out infinite; transform-origin: top center; }
+@media (prefers-reduced-motion: reduce) { .pronto-sino { animation: none; } }

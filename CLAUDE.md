@@ -298,6 +298,14 @@ Relatórios → botão **"MEI e contador"** (`MeiContador.jsx`, rota `src/servid
 - **Progresso no cartão** (12.4, `OSPorStatus.jsx`): no topo, a % de concluídas (Entregue + Sem reparo) sobre todas as OS, com canceladas e retornos no total; embaixo, uma barra por status na cor de `COR` (`OSCartao.jsx`). Só mostra 100% se todas estiverem concluídas.
 - Relatórios → Resumo: filtro por status na lista do período, também clicando na "Distribuição por Status". Cancelada e Sem reparo mostram o motivo (`motivo_fim`, de `os_motivos`), que vai na planilha. Os totais do período não mudam com o filtro. Cancelada sem taxa paga conta no dia da **entrada** e mostra "—" no valor.
 
+## Equipamento pronto: avisar o cliente (Versão 12.5, 29/12/2026)
+
+Caso que originou: OS-2026-0050 (finalizada em outro mês da loja, ficava escondida e a atendente não sabia que era para avisar).
+- `EquipamentoPronto.jsx`, no cartão "OS por Status" e no sino: OS **Finalizado de qualquer mês**. Rota `GET /ordens/prontas`; a situação (`avisar`, `avisado`, `lembrar`) sai de `src/utils/avisoRetirada.js`.
+- **"Já avisei"** grava quem e quando na tabela `os_avisos_retirada` (uma linha por OS, rota `PUT`/`DELETE /ordens/:id/aviso-retirada`). Abrir o WhatsApp não marca sozinho.
+- Volta a chamar atenção depois de 3 dias de **loja aberta** sem retirada (`DIAS_LEMBRAR`). O aviso só vale se foi dado depois da última vez que a OS ficou pronta.
+- A mensagem do WhatsApp repete o horário da loja: se mudar `HORARIO` em `previsao.js`, mude também em `avisoRetirada.js`.
+
 ## Pendências
 
 - **OS-2026-0020**: o pagamento está com data de antes da entrada. O dono corrige na própria OS, em "Corrigir datas" (10.8). Detalhes em `CLAUDE.local.md`.

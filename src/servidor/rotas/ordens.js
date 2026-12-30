@@ -7,7 +7,8 @@ import { levarAparelho } from '../trocarCliente.js';
 import db from '../banco.js';
 import { prazosDaOS } from '../selosClientes.js';
 import { osEmGarantia, garantiaDaOS, definirRetorno } from '../garantia.js';
-import { horasDeLoja } from '../../utils/horarioLoja.js';
+import { horasDeLoja, diasDeLoja } from '../../utils/horarioLoja.js';
+import { situacaoDoAviso } from '../../utils/avisoRetirada.js';
 import { ESPERA, inicioEspera, periodosDeEspera, horasSemEspera } from '../../utils/esperaCliente.js';
 import { sqDesde } from '../espera.js';
 import { lerNumeroBR } from '../../utils/numeroBR.js';
@@ -157,6 +158,31 @@ router.get('/cobrancas', (req, res) => {
   });
 
   res.json(enriquecidas);
+});
+
+// GET /api/ordens/prontas — OS Finalizadas (de qualquer mês) e se o cliente já foi avisado para retirar
+// O aviso só vale se foi dado depois da última vez que a OS ficou pronta (voltou para reparo = avisar de novo).
+// IMPORTANTE: precisa vir ANTES de /:id
+router.get('/prontas', (req, res) => {
+  const agora = new Date();
+  const linhas = db.prepare(`
+    SELECT os.id, os.numero, os.status, os.created_at, os.valor_total, c.nome AS cliente_nome, c.telefone AS cliente_telefone,
+           e.tipo AS equip_tipo, e.marca AS equip_marca, e.modelo AS equip_modelo,
+           (SELECT MAX(h.inicio) FROM os_status_historico h WHERE h.ordem_id = os.id AND h.status = 'finalizado') AS pronto_em,
+           a.criado_em AS aviso, u.nome AS aviso_por
+    FROM ordens_servico os
+    LEFT JOIN clientes c ON c.id = os.cliente_id
+    LEFT JOIN equipamentos e ON e.id = os.equipamento_id
+    LEFT JOIN os_avisos_retirada a ON a.ordem_id = os.id
+    LEFT JOIN usuarios u ON u.id = a.usuario_id
+    WHERE os.status = 'finalizado'
+    ORDER BY pronto_em, os.id`).all();
+  res.json(linhas.map(({ aviso, aviso_por, ...o }) => {
+    const vale = aviso && (!o.pronto_em || aviso >= o.pronto_em);
+    const dias_aviso = vale ? diasDeLoja(utc(aviso), agora) : null;
+    return { ...o, dias_pronto: o.pronto_em ? diasDeLoja(utc(o.pronto_em), agora) : null, dias_aviso,
+      avisado_em: vale ? aviso : null, avisado_por: vale ? aviso_por : null, situacao: situacaoDoAviso(vale, dias_aviso) };
+  }));
 });
 
 // GET /api/ordens?busca=&status=&periodo_inicio=&periodo_fim=&nf_pj=
@@ -521,6 +547,21 @@ router.put('/:id/retorno-garantia', exigirPermissao('ordens','editar'), (req, re
   if (erro) return res.status(400).json({ erro });
   if (req.body?.origem_id) gravarTaxa(Number(req.params.id), 0);   // virou garantia: sem taxa de bancada
   res.json(garantiaDaOS(Number(req.params.id)));
+});
+
+// PUT /api/ordens/:id/aviso-retirada — "Já avisei": o cliente sabe que o aparelho está pronto. DELETE desfaz.
+// Só anota o aviso, não muda a OS: basta poder ver as ordens.
+router.put('/:id/aviso-retirada', exigirPermissao('ordens', 'visualizar', 'editar'), (req, res) => {
+  const os = db.prepare('SELECT id, status FROM ordens_servico WHERE id = ?').get(req.params.id);
+  if (!os) return res.status(404).json({ erro: 'OS não encontrada.' });
+  if (os.status !== 'finalizado') return res.status(400).json({ erro: 'Esta OS não está mais como Finalizado.' });
+  db.prepare('DELETE FROM os_avisos_retirada WHERE ordem_id = ?').run(os.id);
+  db.prepare('INSERT INTO os_avisos_retirada (ordem_id, usuario_id) VALUES (?, ?)').run(os.id, req.usuario.id);
+  res.json({ ok: true });
+});
+router.delete('/:id/aviso-retirada', exigirPermissao('ordens', 'visualizar', 'editar'), (req, res) => {
+  db.prepare('DELETE FROM os_avisos_retirada WHERE ordem_id = ?').run(req.params.id);
+  res.json({ ok: true });
 });
 
 // PUT /api/ordens/:id/aprovacao { nome, dia, canal } — o cliente aprovou o orçamento, no valor que está gravado

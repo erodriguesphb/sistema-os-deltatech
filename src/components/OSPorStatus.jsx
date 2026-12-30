@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import { STATUS_LABELS, STATUS_COLORS } from '../utils/api';
 import { COR } from './OSCartao';
+import EquipamentoPronto, { useProntos } from './EquipamentoPronto';
 
 // Cartão "OS por Status" do Painel: progresso geral no topo e uma barra de nível em cada status.
 // Concluída = Entregue ou Sem reparo (o aparelho voltou para o cliente). Cancelada entra no total, mas não como concluída.
@@ -24,6 +25,7 @@ function porcento(parte, total) {
 }
 
 export default function OSPorStatus({ porStatus }) {
+  const prontos = useProntos();
   const lista = porStatus.filter(s => s.quantidade > 0).sort((a, b) => posicao(a.status) - posicao(b.status));
   const somar = f => lista.filter(f).reduce((t, s) => t + s.quantidade, 0);
   const total = somar(() => true);
@@ -47,12 +49,14 @@ export default function OSPorStatus({ porStatus }) {
                 title={`${STATUS_LABELS[status]}: ${quantidade}`} />
             ))}
           </div>
-          <div className="flex justify-between gap-2 text-xs text-slate-500 pb-3 mb-2 border-b border-slate-100">
+          <div className="flex justify-between gap-2 text-xs text-slate-500">
             <span>{emAberto} em aberto</span>
             {canceladas > 0 && <span>{canceladas} {canceladas === 1 ? 'cancelada' : 'canceladas'}</span>}
           </div>
 
-          <div className="space-y-1">
+          <EquipamentoPronto prontos={prontos} className="mt-3" />
+
+          <div className="space-y-1 pt-2 mt-3 border-t border-slate-100">
             {lista.map(({ status, quantidade }) => (
               <Link key={status} to={`/ordens?status=${status}`}
                 className="grid grid-cols-[9.5rem_minmax(0,1fr)_1.75rem_2rem] items-center gap-2 py-0.5 hover:bg-slate-50 rounded px-1 -mx-1 transition-colors">

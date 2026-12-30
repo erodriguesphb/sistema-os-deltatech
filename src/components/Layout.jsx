@@ -19,6 +19,7 @@ import LembreteCupomModal from './LembreteCupomModal';
 import IndicadorSync from './IndicadorSync';
 import SeloVersao from './SeloVersao';
 import PrevisaoTempo from './PrevisaoTempo';
+import EquipamentoPronto, { useProntos, semAviso } from './EquipamentoPronto';
 import AtualizarSozinho from './AtualizarSozinho';
 import { lerUsoResumo } from '../servidor/usoGithub';
 
@@ -36,6 +37,8 @@ function SinoCobrancas({ empresa }) {
   const permsRef = useRef({});
   permsRef.current = { verCupons: pode('cupons', 'visualizar'), criarCupons: pode('cupons', 'criar') };
   const verCupons = permsRef.current.verCupons;
+  const prontos = useProntos();                 // OS prontas, de qualquer mês
+  const aAvisar = semAviso(prontos).length;
 
   function carregar() {
     api.get('/ordens/cobrancas')
@@ -100,9 +103,9 @@ function SinoCobrancas({ empresa }) {
 
   const urgentes = cobrancas.filter(c => c.situacao === 'atrasado' || c.situacao === 'hoje' || c.situacao === 'amanha');
   const niverPendentes = aniversariantes.filter(a => !a.cupom_codigo);
-  // Número do sino: pagamentos urgentes + aniversariantes sem presente + peças com estoque baixo
-  const total = urgentes.length + niverPendentes.length + estoque.length;
-  const totalItens = cobrancas.length + aniversariantes.length + estoque.length;
+  // Número do sino: equipamentos prontos sem aviso + pagamentos urgentes + aniversariantes sem presente + peças com estoque baixo
+  const total = aAvisar + urgentes.length + niverPendentes.length + estoque.length;
+  const totalItens = prontos.length + cobrancas.length + aniversariantes.length + estoque.length;
   const nomeEmp = empresa?.nome_fantasia || empresa?.razao_social || 'DELTATECHPHB';
 
   const labelSit = (c) => {
@@ -141,15 +144,16 @@ function SinoCobrancas({ empresa }) {
         className={`relative p-2 rounded-lg transition-colors ${
           piscando
             ? 'text-red-600 hover:text-red-700 hover:bg-red-50'
+            : aAvisar ? 'text-cyan-700 hover:text-cyan-800 hover:bg-cyan-50'
             : 'text-slate-500 hover:text-slate-800 hover:bg-slate-100'
         }`}
         title="Notificações"
         aria-label="Notificações"
       >
-        <Bell size={20} className={piscando ? 'sino-anim' : ''} />
+        <Bell size={20} className={piscando || aAvisar ? 'sino-anim' : ''} />
         {total > 0 && (
           <span
-            className={`absolute -top-0.5 -right-0.5 ${cobrancaCritica ? 'bg-red-600' : piscando ? 'bg-amber-500' : 'bg-slate-500'} text-white text-[10px] font-bold rounded-full min-w-[18px] h-[18px] flex items-center justify-center px-1 ring-2 ring-white ${piscando ? 'sino-badge-pulse' : ''}`}
+            className={`absolute -top-0.5 -right-0.5 ${cobrancaCritica ? 'bg-red-600' : piscando ? 'bg-amber-500' : aAvisar ? 'bg-cyan-700' : 'bg-slate-500'} text-white text-[10px] font-bold rounded-full min-w-[18px] h-[18px] flex items-center justify-center px-1 ring-2 ring-white ${piscando ? 'sino-badge-pulse' : ''}`}
           >
             {total}
           </span>
@@ -168,6 +172,7 @@ function SinoCobrancas({ empresa }) {
               Nada pendente por aqui. 👍
             </div>
           )}
+          <EquipamentoPronto prontos={prontos} aoAbrir={() => setAberto(false)} className="p-3 border-b border-slate-100" />
           {cobrancas.length > 0 && (
             <>
             <p className="px-4 pt-3 pb-1 text-[11px] font-bold uppercase tracking-wide text-slate-400 flex items-center gap-1"><CalendarClock size={12}/> Pagamentos a receber ({cobrancas.length})</p>
