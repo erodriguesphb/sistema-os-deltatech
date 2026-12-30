@@ -262,7 +262,16 @@ export function iniciarBanco() {
       prepararConexao();
       // Tabelas novas de versões mais recentes (bancos antigos não têm)
       const novas = SCHEMA.slice(SCHEMA.indexOf('CREATE TABLE IF NOT EXISTS'));
+      const antes = new Set(nomesTabelas());
       if (novas.startsWith('CREATE')) banco.exec(novas);
+      // Tabela criada agora está vazia porque a versão antiga não a conhecia, e não porque alguém apagou tudo. A versão
+      // antiga já tinha guardado na base as linhas vindas do GitHub: sem tirá-la da base, a sincronização entendia
+      // "apagado aqui" e apagava em todos os aparelhos (28/12/2026, as 16 fotos das peças).
+      const criadas = nomesTabelas().filter(t => !antes.has(t));
+      if (baseSync && criadas.length) {
+        const sem = m => Object.fromEntries(Object.entries(m || {}).filter(([t]) => !criadas.includes(t)));
+        baseSync = { ...baseSync, dados: sem(baseSync.dados), shas: sem(baseSync.shas) };
+      }
       if (corrigirTabelasAntigas()) await salvarAgora();
     } else {
       banco = new SQL.Database();

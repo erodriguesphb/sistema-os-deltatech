@@ -168,6 +168,7 @@ Regras novas que valem daqui em diante:
 - **Relatórios:** "Total de OS", "Retornos" e "Taxa de conclusão" contam pela **data de entrada** (igual ao gráfico). O dinheiro e "Pagas" contam pela data do pagamento. "Pagas" = recebeu dinheiro (valor > 0). O Excel mostra "Desconto (com cupom)".
 - **Selo de pagador:** só conta como pago quando sai de "Aguardando pagamento" para Entregue (ou Sem reparo com análise cobrada). Voltar para "Em andamento" não é pagamento.
 - **Várias abas** (10.7): o banco e a base da sincronização são gravados juntos, num registro só (`copia`, em `banco.js`), e cada aba usa a base dela. Nunca separe os dois: uma aba antiga gravava o banco velho com a base nova e desfazia no GitHub o que já estava salvo.
+- **Tabela nova** (12.8): ao abrir, `iniciarBanco` tira da base da sincronização as tabelas que acabou de criar. Sem isso, um aparelho que vinha de versão antiga achava que a tabela vazia era "apagado aqui" e apagava as linhas em todos (28/12/2026, as 16 fotos das peças). Não tire essa parte.
 - **Sincronização:** um aparelho em versão antiga não apaga mais as tabelas que ele não conhece (`juntar` em `sincronizar.js`). Tabelas com uma linha por OS (`os_analise_cobrada`, `os_retornos_garantia`, `cupom_usos`) ficam só com a mais recente se dois aparelhos gravarem juntos.
 - **Data de saída** digitada é gravada em UTC, e `garantia.js` lê os dois formatos (com e sem "Z").
 - **Usuários:** e-mail sem diferença de maiúsculas, e o sistema não deixa ficar sem administrador ativo.
