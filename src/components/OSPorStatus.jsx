@@ -24,7 +24,7 @@ function porcento(parte, total) {
   return `${p === 100 && parte < total ? 99 : p}%`;
 }
 
-export default function OSPorStatus({ porStatus }) {
+export default function OSPorStatus({ porStatus, className = '' }) {
   const prontos = useProntos();
   const lista = porStatus.filter(s => s.quantidade > 0).sort((a, b) => posicao(a.status) - posicao(b.status));
   const somar = f => lista.filter(f).reduce((t, s) => t + s.quantidade, 0);
@@ -34,7 +34,7 @@ export default function OSPorStatus({ porStatus }) {
   const emAberto = total - concluidas - canceladas;
 
   return (
-    <div className="card">
+    <div className={`card ${className}`}>
       <h2 className="font-semibold text-slate-700 mb-3 text-sm">OS por Status</h2>
 
       {total === 0 ? <p className="text-sm text-slate-400">Nenhuma OS ainda.</p> : (
@@ -56,7 +56,7 @@ export default function OSPorStatus({ porStatus }) {
 
           <EquipamentoPronto prontos={prontos} className="mt-3" />
 
-          <div className="space-y-1 pt-2 mt-3 border-t border-slate-100">
+          <div className="space-y-0.5 pt-2 mt-3 border-t border-slate-100">
             {lista.map(({ status, quantidade }) => (
               <Link key={status} to={`/ordens?status=${status}`}
                 className="grid grid-cols-[9.5rem_minmax(0,1fr)_1.75rem_2rem] items-center gap-2 py-0.5 hover:bg-slate-50 rounded px-1 -mx-1 transition-colors">

@@ -77,7 +77,7 @@ function Item({ o, empresa, aoAbrir }) {
       {avisado ? (
         <button type="button" disabled={salvando} onClick={() => marcar(true)} className="flex items-center gap-1 mt-1.5 text-xs text-blue-600 hover:underline"><Undo2 size={12} /> Desfazer aviso</button>
       ) : (
-        <div className="flex gap-2 mt-2">
+        <div className="flex flex-wrap gap-2 mt-2">
           {tel && (
             <button type="button" onClick={() => abrirWhatsApp(o, empresa)}
               className="flex-1 inline-flex items-center justify-center gap-1.5 bg-green-700 hover:bg-green-800 text-white text-xs font-semibold px-2 py-2 rounded-lg whitespace-nowrap transition-colors">

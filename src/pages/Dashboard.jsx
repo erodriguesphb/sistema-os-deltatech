@@ -475,9 +475,11 @@ export default function Dashboard() {
 
       {isAdmin && <MeiAviso ocultarValores={!faturamentoVisivel} />}
 
-      <div className="grid lg:grid-cols-3 gap-6 items-start">
+      {/* No computador as duas colunas terminam na mesma linha: a da direita dá a altura e a lista de OS rola dentro dela */}
+      <div className="grid lg:grid-cols-3 gap-6 items-start lg:items-stretch">
         {/* Ordens do mês — agrupadas por mês, com rolagem própria */}
-        <div className="lg:col-span-2 card p-0 overflow-hidden">
+        <div className="lg:col-span-2 lg:relative lg:min-h-[560px]">
+        <div className="card p-0 overflow-hidden lg:absolute lg:inset-0 lg:flex lg:flex-col">
           <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-slate-100 flex-wrap">
             <h2 className="titulo-metal"><Clock size={16} /> Ordens por Mês</h2>
             <div className="relative flex-1 min-w-[180px] max-w-md order-last sm:order-none w-full sm:w-auto">
@@ -499,7 +501,7 @@ export default function Dashboard() {
             <p className="px-5 py-2 text-xs text-slate-500 border-b border-slate-100">{osFiltradas.length ? `${osFiltradas.length} OS encontrada${osFiltradas.length > 1 ? 's' : ''}` : 'Nenhuma OS encontrada para essa pesquisa.'}</p>
           )}
 
-          <div className="max-h-[480px] overflow-y-auto overscroll-contain">
+          <div className="max-h-[480px] lg:max-h-none lg:flex-1 lg:min-h-0 overflow-y-auto overscroll-contain">
           {topicos.map(({ mes, ano, meses }) => {
             if (mes) return blocoMes(mes);
             const chave = `ano-${ano}`;
@@ -523,12 +525,14 @@ export default function Dashboard() {
           </div>
         </div>
 
+        </div>
+
         {/* Painel lateral */}
-        <div className="space-y-4">
+        <div className="flex flex-col gap-4 min-w-0">
           <LinhaEstoque produtos={estoque_critico} />
 
           {/* Status */}
-          <OSPorStatus porStatus={por_status} />
+          <OSPorStatus porStatus={por_status} className="lg:flex-1" />
 
           {/* Pagamentos a receber (compacto) */}
           {cobrancas.length > 0 && (
