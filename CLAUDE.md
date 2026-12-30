@@ -295,6 +295,7 @@ Relatórios → botão **"MEI e contador"** (`MeiContador.jsx`, rota `src/servid
 ## Canceladas e filtro por status (Versão 12.1, 28/12/2026)
 
 - Painel → "OS por Status" conta também as canceladas (antes ficavam escondidas).
+- **Progresso no cartão** (12.4, `OSPorStatus.jsx`): no topo, a % de concluídas (Entregue + Sem reparo) sobre todas as OS, com canceladas e retornos no total; embaixo, uma barra por status na cor de `COR` (`OSCartao.jsx`). Só mostra 100% se todas estiverem concluídas.
 - Relatórios → Resumo: filtro por status na lista do período, também clicando na "Distribuição por Status". Cancelada e Sem reparo mostram o motivo (`motivo_fim`, de `os_motivos`), que vai na planilha. Os totais do período não mudam com o filtro. Cancelada sem taxa paga conta no dia da **entrada** e mostra "—" no valor.
 
 ## Pendências

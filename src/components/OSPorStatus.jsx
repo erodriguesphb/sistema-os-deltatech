@@ -1,0 +1,72 @@
+import { Link } from 'react-router-dom';
+import { STATUS_LABELS, STATUS_COLORS } from '../utils/api';
+import { COR } from './OSCartao';
+
+// Cartão "OS por Status" do Painel: progresso geral no topo e uma barra de nível em cada status.
+// Concluída = Entregue ou Sem reparo (o aparelho voltou para o cliente). Cancelada entra no total, mas não como concluída.
+
+// Lista: ordem do trabalho, da proposta até a entrega
+const ORDEM = ['orcamento', 'aguardando_cliente', 'aberto', 'em_andamento', 'aguardando_peca', 'finalizado', 'aguardando_pagamento', 'entregue', 'sem_reparo'];
+const posicao = s => (ORDEM.indexOf(s) + 1) || ORDEM.length + 1;
+
+// Barra do topo: as concluídas primeiro, para encher da esquerda para a direita
+const CONCLUIDAS = ['entregue', 'sem_reparo'];
+const posicaoTopo = s => (CONCLUIDAS.includes(s) ? CONCLUIDAS.indexOf(s) - CONCLUIDAS.length : posicao(s));
+
+const corBarra = s => COR[s]?.barra || 'bg-slate-400';
+
+// Não arredonda para 0% o que existe, nem para 100% o que ainda falta
+function porcento(parte, total) {
+  if (!total || !parte) return '0%';
+  const p = Math.round((parte / total) * 100);
+  if (p === 0) return '<1%';
+  return `${p === 100 && parte < total ? 99 : p}%`;
+}
+
+export default function OSPorStatus({ porStatus }) {
+  const lista = porStatus.filter(s => s.quantidade > 0).sort((a, b) => posicao(a.status) - posicao(b.status));
+  const somar = f => lista.filter(f).reduce((t, s) => t + s.quantidade, 0);
+  const total = somar(() => true);
+  const concluidas = somar(s => CONCLUIDAS.includes(s.status));
+  const canceladas = somar(s => s.status === 'cancelado');
+  const emAberto = total - concluidas - canceladas;
+
+  return (
+    <div className="card">
+      <h2 className="font-semibold text-slate-700 mb-3 text-sm">OS por Status</h2>
+
+      {total === 0 ? <p className="text-sm text-slate-400">Nenhuma OS ainda.</p> : (
+        <>
+          <div className="flex items-baseline justify-between gap-2 text-xs text-slate-500">
+            <span><strong className="text-xl text-green-700">{porcento(concluidas, total)}</strong> concluídas</span>
+            <span>{concluidas} de {total} OS</span>
+          </div>
+          <div className="flex gap-0.5 h-3 rounded-full overflow-hidden my-1.5" aria-hidden="true">
+            {[...lista].sort((a, b) => posicaoTopo(a.status) - posicaoTopo(b.status)).map(({ status, quantidade }) => (
+              <div key={status} className={corBarra(status)} style={{ flex: `${quantidade} 1 0`, minWidth: 3 }}
+                title={`${STATUS_LABELS[status]}: ${quantidade}`} />
+            ))}
+          </div>
+          <div className="flex justify-between gap-2 text-xs text-slate-500 pb-3 mb-2 border-b border-slate-100">
+            <span>{emAberto} em aberto</span>
+            {canceladas > 0 && <span>{canceladas} {canceladas === 1 ? 'cancelada' : 'canceladas'}</span>}
+          </div>
+
+          <div className="space-y-1">
+            {lista.map(({ status, quantidade }) => (
+              <Link key={status} to={`/ordens?status=${status}`}
+                className="grid grid-cols-[9.5rem_minmax(0,1fr)_1.75rem_2rem] items-center gap-2 py-0.5 hover:bg-slate-50 rounded px-1 -mx-1 transition-colors">
+                <span className={`${STATUS_COLORS[status]} justify-self-start whitespace-nowrap`}>{STATUS_LABELS[status]}</span>
+                <span className="h-2 rounded-full bg-slate-100 overflow-hidden" aria-hidden="true">
+                  <span className={`block h-full rounded-full ${corBarra(status)}`} style={{ width: `${(quantidade / total) * 100}%`, minWidth: 5 }} />
+                </span>
+                <span className="font-bold text-slate-700 text-right">{quantidade}</span>
+                <span className="text-[11px] text-slate-500 text-right">{porcento(quantidade, total)}</span>
+              </Link>
+            ))}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}

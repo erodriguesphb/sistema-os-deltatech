@@ -9,7 +9,7 @@ import { IconeAparelho } from '../utils/iconeAparelho';
 import GarantiaBadge from './GarantiaBadge';
 
 // Cor de cada status (mesmos tons das etiquetas de "OS por Status")
-const COR = {
+export const COR = {
   orcamento:            { ponto: 'bg-slate-400', suave: 'bg-slate-100 text-slate-600 ring-1 ring-inset ring-slate-300', icone: 'bg-slate-100 text-slate-600', barra: 'bg-slate-400' },
   aberto:               { ponto: 'bg-blue-500', suave: 'bg-blue-100 text-blue-800', icone: 'bg-blue-100 text-blue-700', barra: 'bg-blue-500' },
   em_andamento:         { ponto: 'bg-violet-500', suave: 'bg-violet-100 text-violet-800', icone: 'bg-violet-100 text-violet-700', barra: 'bg-violet-500' },
