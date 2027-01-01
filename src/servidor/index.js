@@ -7,6 +7,7 @@ import ordens from './rotas/ordens.js';
 import fotos from './rotas/fotos.js';
 import notasFiscais from './rotas/notas-fiscais.js';
 import servicos from './rotas/servicos.js';
+import vendasLoja from './rotas/vendas-loja.js';
 import produtos, { loja } from './rotas/produtos.js';
 import relatorios from './rotas/relatorios.js';
 import configuracoes from './rotas/configuracoes.js';
@@ -22,6 +23,7 @@ montar('/ordens', fotos);
 montar('/ordens', notasFiscais);
 montar('/servicos', servicos);
 montar('/produtos', produtos);
+montar('/loja/vendas', vendasLoja);   // antes de '/loja', senão "vendas" viraria o id de um produto
 montar('/loja', loja);
 montar('/relatorios', relatorios);
 montar('/configuracoes', configuracoes);

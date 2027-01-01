@@ -1,0 +1,290 @@
+// Venda de produtos da Loja: dá baixa no estoque com ou sem leitor de mão.
+//   VenderProduto  um produto só (botão "Vender")
+//   VendaRapida    vários produtos: lê o código, digita o nome ou toca na foto
+//   HistoricoVendas o que saiu, com desfazer
+//   BarraVendida   aviso depois da venda, com "Desfazer"
+import { useEffect, useRef, useState } from 'react';
+import { Minus, Plus, Search, ShoppingCart, Trash2, Undo2, X, AlertTriangle } from 'lucide-react';
+import api, { fmt } from '../utils/api';
+import { FotoPeca, normalizar } from '../utils/iconePeca';
+
+const VERDE = 'btn-primary !bg-green-700 hover:!bg-green-800 justify-center disabled:opacity-50';
+const num = v => { const n = parseFloat(String(v).replace(',', '.')); return Number.isFinite(n) ? n : 0; };
+const qtd = n => Number(n).toLocaleString('pt-BR', { maximumFractionDigits: 3 });
+const toque = () => window.matchMedia?.('(pointer: coarse)').matches;
+
+// Grava a venda. Se faltar estoque, pergunta antes. Devolve null se a pessoa desistiu.
+async function vender(itens, descricao) {
+  const corpo = { itens: itens.map(i => ({ produto_id: i.produto.id, quantidade: num(i.quantidade), valor_unitario: num(i.valor) })) };
+  try { return { ...(await api.post('/loja/vendas', corpo)).data, descricao }; }
+  catch (e) {
+    const faltas = e.response?.status === 409 && e.response.data?.faltas;
+    if (!faltas) throw e;
+    const lista = faltas.map(f => `• ${f.nome}: tem ${qtd(f.estoque)} ${f.unidade}`).join('\n');
+    if (!confirm(`O estoque não é suficiente:\n${lista}\n\nVender assim mesmo? O estoque vai ficar negativo.`)) return null;
+    return { ...(await api.post('/loja/vendas', { ...corpo, forcar: true })).data, descricao };
+  }
+}
+const erroDe = e => e.response?.data?.erro || 'Não consegui gravar a venda. Tente de novo.';
+
+function Janela({ titulo, larga, onFechar, children }) {
+  return (
+    <div className="fixed inset-0 !mt-0 bg-black/50 z-50 flex items-center justify-center p-2 sm:p-4" role="dialog" aria-label={titulo}>
+      <div className={`bg-white rounded-2xl w-full ${larga} shadow-2xl flex flex-col max-h-[94vh] overflow-hidden`}>
+        <div className="flex items-center justify-between px-5 py-4 border-b flex-shrink-0">
+          <h2 className="font-bold text-slate-800 flex items-center gap-2"><ShoppingCart size={18} className="text-green-700"/> {titulo}</h2>
+          <button type="button" onClick={onFechar} className="text-slate-400 hover:text-slate-600" title="Fechar"><X size={20}/></button>
+        </div>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+function Quantidade({ valor, onChange, grande }) {
+  const botao = `flex items-center justify-center rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50 flex-shrink-0 ${grande ? 'w-12 h-12' : 'w-9 h-9'}`;
+  return (
+    <div className="flex items-center gap-1.5">
+      <button type="button" className={botao} onClick={() => onChange(Math.max(1, num(valor) - 1))} aria-label="Diminuir"><Minus size={16}/></button>
+      <input type="number" step="any" min="0" inputMode="decimal" aria-label="Quantidade" value={valor} onChange={e => onChange(e.target.value)} onFocus={e => e.target.select()}
+        className={`input-field text-center font-bold ${grande ? '!w-24 h-12 text-xl' : '!w-16 h-9 !px-1'}`}/>
+      <button type="button" className={botao} onClick={() => onChange(num(valor) + 1)} aria-label="Aumentar"><Plus size={16}/></button>
+    </div>
+  );
+}
+
+export function VenderProduto({ produto, foto, mudaPreco, onFechar, onVendeu }) {
+  const [quantidade, setQuantidade] = useState(1);
+  const [valor, setValor] = useState(produto.preco_venda || 0);
+  const [gravando, setGravando] = useState(false);
+  const [erro, setErro] = useState('');
+  const refBotao = useRef(null);
+  useEffect(() => { refBotao.current?.focus(); }, []);   // Enter confirma
+  const q = num(quantidade), sobra = (produto.estoque || 0) - q;
+
+  async function confirmar(e) {
+    e.preventDefault();
+    if (gravando) return;
+    if (q <= 0) { setErro('Informe uma quantidade maior que zero.'); return; }
+    setGravando(true); setErro('');
+    try {
+      const v = await vender([{ produto, quantidade: q, valor }], `${qtd(q)} ${produto.unidade || 'un'} de ${produto.nome}`);
+      if (v) return onVendeu(v);
+    } catch (err) { setErro(erroDe(err)); }
+    setGravando(false);
+  }
+
+  return (
+    <Janela titulo="Vender" larga="max-w-md" onFechar={onFechar}>
+      <form onSubmit={confirmar} className="p-5 space-y-4 overflow-y-auto">
+        <div className="flex items-center gap-3">
+          <FotoPeca produto={produto} foto={foto} icone={28} className="w-16 h-16 rounded-xl border border-slate-200 flex-shrink-0"/>
+          <div className="min-w-0">
+            <p className="font-semibold text-slate-800 break-words">{produto.nome}</p>
+            <p className="text-xs text-slate-500">{[produto.codigo_interno, produto.marca, produto.modelo].filter(Boolean).join(' · ')}</p>
+          </div>
+        </div>
+        <div className="flex items-end justify-between gap-3 flex-wrap">
+          <div>
+            <p className="label">Quantidade</p>
+            <Quantidade valor={quantidade} onChange={setQuantidade} grande/>
+          </div>
+          <div className="flex-1 min-w-[8rem]">
+            <label className="label" htmlFor="venda-valor">Valor unitário (R$)</label>
+            <input id="venda-valor" type="number" step="any" min="0" className="input-field h-12" value={valor} disabled={!mudaPreco} onChange={e => setValor(e.target.value)} onFocus={e => e.target.select()}/>
+          </div>
+        </div>
+        <div className="flex items-center justify-between bg-slate-50 rounded-xl px-4 py-3">
+          <span className={`text-sm flex items-center gap-1.5 ${sobra < 0 ? 'text-orange-700 font-semibold' : 'text-slate-500'}`}>
+            {sobra < 0 && <AlertTriangle size={14}/>} Estoque: {qtd(produto.estoque || 0)} → {qtd(sobra)}
+          </span>
+          <span className="text-2xl font-bold text-green-700">{fmt.moeda(q * num(valor))}</span>
+        </div>
+        {erro && <p className="text-sm text-red-600" role="alert">{erro}</p>}
+        <div className="flex gap-3">
+          <button type="button" onClick={onFechar} className="btn-secondary flex-1 justify-center">Cancelar</button>
+          <button ref={refBotao} type="submit" disabled={gravando} className={`${VERDE} flex-1`}>Confirmar venda</button>
+        </div>
+      </form>
+    </Janela>
+  );
+}
+
+export function VendaRapida({ fotos, mudaPreco, onFechar, onVendeu }) {
+  const [produtos, setProdutos] = useState([]);
+  const [busca, setBusca] = useState('');
+  const [itens, setItens] = useState([]);          // [{ produto, quantidade, valor }]
+  const [aviso, setAviso] = useState('');
+  const [gravando, setGravando] = useState(false);
+  const refBusca = useRef(null);
+  useEffect(() => { api.get('/loja').then(r => setProdutos(r.data.filter(p => p.ativo !== 0))).catch(() => setAviso('Não consegui abrir a lista de produtos.')); }, []);
+
+  const palavras = normalizar(busca).split(/\s+/).filter(Boolean);
+  const achados = produtos.filter(p => { const t = normalizar([p.nome, p.marca, p.modelo, p.categoria, p.codigo_interno, p.codigo].join(' ')); return palavras.every(x => t.includes(x)); });
+  const total = itens.reduce((s, i) => s + Math.round(num(i.quantidade) * num(i.valor) * 100) / 100, 0);
+  const pecas = itens.reduce((s, i) => s + num(i.quantidade), 0);
+
+  function adicionar(p) {
+    setAviso('');
+    setItens(l => l.some(i => i.produto.id === p.id)
+      ? l.map(i => i.produto.id === p.id ? { ...i, quantidade: num(i.quantidade) + 1 } : i)
+      : [...l, { produto: p, quantidade: 1, valor: p.preco_venda || 0 }]);
+  }
+  const mudar = (id, campo, v) => setItens(l => l.map(i => i.produto.id === id ? { ...i, [campo]: v } : i));
+
+  // Enter: código lido inteiro entra na venda; se a busca só achou um produto, entra ele
+  async function enter(e) {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    const texto = e.target.value.trim();
+    if (!texto) return;
+    const unico = achados.length === 1 ? achados[0] : null;
+    setBusca('');
+    const r = await api.get(`/loja?${new URLSearchParams({ codigo: texto })}`).catch(() => null);
+    const p = r?.data?.length === 1 ? r.data[0] : unico;
+    if (p && p.ativo !== 0) adicionar(p);
+    else { setBusca(texto); refBusca.current?.select(); setAviso(achados.length > 1 ? 'Mais de um produto encontrado: toque no certo.' : `Nenhum produto com "${texto}".`); }
+  }
+  function tocar(p) {
+    adicionar(p); setBusca('');
+    if (!toque()) refBusca.current?.focus();        // pronto para a próxima leitura; no celular abriria o teclado
+  }
+  function fechar() {
+    if (itens.length && !confirm('Fechar sem vender? Os itens escolhidos serão descartados.')) return;
+    onFechar();
+  }
+  async function confirmar() {
+    if (gravando || !itens.length) return;
+    if (itens.some(i => num(i.quantidade) <= 0)) { setAviso('Há um item com quantidade zero. Corrija ou tire da venda.'); return; }
+    setGravando(true); setAviso('');
+    try {
+      const v = await vender(itens, itens.length === 1 ? `${qtd(pecas)} ${itens[0].produto.unidade || 'un'} de ${itens[0].produto.nome}` : `${itens.length} produtos`);
+      if (v) return onVendeu(v);
+    } catch (err) { setAviso(erroDe(err)); }
+    setGravando(false);
+  }
+
+  return (
+    <Janela titulo="Venda rápida" larga="max-w-5xl md:h-[88vh]" onFechar={fechar}>
+      <div className="flex-1 min-h-0 flex flex-col md:grid md:grid-cols-[3fr_2fr] overflow-y-auto md:overflow-hidden">
+        {/* Produtos */}
+        <div className="p-4 flex flex-col gap-3 md:min-h-0 md:border-r border-slate-200">
+          <div className="relative">
+            <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"/>
+            <input ref={refBusca} className="input-field pl-9" placeholder="Leia o código ou digite o nome..." value={busca} autoFocus={!toque()}
+              onChange={e => { setBusca(e.target.value); setAviso(''); }} onKeyDown={enter}/>
+          </div>
+          {aviso && <p className="text-sm text-orange-700" role="alert">{aviso}</p>}
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 content-start overflow-y-auto max-h-[36vh] md:max-h-none md:flex-1 md:min-h-0">
+            {achados.map(p => (
+              <button key={p.id} type="button" onClick={() => tocar(p)} className="text-left rounded-xl border border-slate-200 hover:border-green-600 p-2 min-w-0">
+                <FotoPeca produto={p} foto={fotos[p.id]} icone={28} className="w-full h-16 md:h-20 rounded-lg"/>
+                <p className="text-xs font-semibold text-slate-700 line-clamp-2 mt-1.5 break-words">{p.nome}</p>
+                <p className="text-xs text-slate-400 truncate">{[p.codigo_interno, p.modelo].filter(Boolean).join(' · ')}</p>
+                <div className="flex items-center justify-between gap-1 mt-0.5">
+                  <span className="text-sm font-bold text-green-700">{fmt.moeda(p.preco_venda)}</span>
+                  <span className={`text-xs ${p.estoque <= 0 ? 'text-orange-600 font-semibold' : 'text-slate-400'}`}>{qtd(p.estoque || 0)} {p.unidade}</span>
+                </div>
+              </button>
+            ))}
+            {!achados.length && <p className="col-span-full text-center text-sm text-slate-400 py-8">Nenhum produto encontrado.</p>}
+          </div>
+        </div>
+
+        {/* Itens da venda */}
+        <div className="flex flex-col md:min-h-0 border-t md:border-t-0 border-slate-200">
+          <div className="flex-1 md:min-h-0 md:overflow-y-auto p-4 space-y-2">
+            {!itens.length && <p className="text-center text-sm text-slate-400 py-8">Leia um código ou toque em um produto para começar.</p>}
+            {itens.map(i => {
+              const falta = num(i.quantidade) > (i.produto.estoque || 0);
+              return (
+                <div key={i.produto.id} className={`rounded-xl border p-3 ${falta ? 'border-orange-300' : 'border-slate-200'}`}>
+                  <div className="flex items-start justify-between gap-2">
+                    <p className="text-sm font-semibold text-slate-700 break-words min-w-0">{i.produto.nome}</p>
+                    <button type="button" onClick={() => setItens(l => l.filter(x => x !== i))} className="p-1 text-red-500 hover:bg-red-50 rounded flex-shrink-0" title="Tirar da venda"><Trash2 size={15}/></button>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 mt-2 flex-wrap">
+                    <Quantidade valor={i.quantidade} onChange={v => mudar(i.produto.id, 'quantidade', v)}/>
+                    <label className="flex items-center gap-1 text-xs text-slate-500">R$
+                      <input type="number" step="any" min="0" aria-label="Valor unitário" className="input-field !w-20 h-9 !px-2" value={i.valor} disabled={!mudaPreco} onChange={e => mudar(i.produto.id, 'valor', e.target.value)} onFocus={e => e.target.select()}/>
+                    </label>
+                    <span className="font-bold text-slate-700 text-sm">{fmt.moeda(num(i.quantidade) * num(i.valor))}</span>
+                  </div>
+                  {falta && <p className="text-xs text-orange-700 mt-1.5 flex items-center gap-1"><AlertTriangle size={12}/> Só tem {qtd(i.produto.estoque || 0)} {i.produto.unidade} no estoque</p>}
+                </div>
+              );
+            })}
+          </div>
+          <div className="sticky bottom-0 bg-white border-t border-slate-200 p-4 space-y-3 flex-shrink-0">
+            <div className="flex items-end justify-between">
+              <span className="text-sm text-slate-500">{itens.length ? `${qtd(pecas)} ${pecas === 1 ? 'item' : 'itens'}` : 'Total'}</span>
+              <span className="text-3xl font-bold text-green-700">{fmt.moeda(total)}</span>
+            </div>
+            <button type="button" onClick={confirmar} disabled={!itens.length || gravando} className={`${VERDE} w-full !py-3 !text-base`}>Confirmar venda</button>
+          </div>
+        </div>
+      </div>
+    </Janela>
+  );
+}
+
+export function HistoricoVendas({ isAdmin, onFechar, onMudou }) {
+  const [dias, setDias] = useState(1);
+  const [vendas, setVendas] = useState(null);
+  const ler = () => api.get(`/loja/vendas?dias=${dias}`).then(r => setVendas(r.data)).catch(() => setVendas([]));
+  useEffect(() => { ler(); }, [dias]);
+  const validas = (vendas || []).filter(v => !v.desfeita_em);
+
+  async function desfazer(v) {
+    if (!confirm(`Desfazer a venda de ${qtd(v.quantidade)} ${v.unidade || 'un'} de "${v.nome}"? A quantidade volta ao estoque.`)) return;
+    try {
+      const r = await api.put('/loja/vendas/desfazer', { id: v.id });
+      if (r.data.semProduto) alert('Venda desfeita. O produto já foi excluído, então não havia estoque para devolver.');
+    } catch (e) { alert(erroDe(e)); }
+    ler(); onMudou();
+  }
+
+  return (
+    <Janela titulo="Vendas da Loja" larga="max-w-3xl" onFechar={onFechar}>
+      <div className="p-4 flex items-center justify-between gap-3 flex-wrap border-b border-slate-100">
+        <div className="flex gap-2">
+          {[[1, 'Hoje'], [7, '7 dias'], [30, '30 dias']].map(([d, nome]) => (
+            <button key={d} type="button" onClick={() => setDias(d)} aria-pressed={dias === d}
+              className={`rounded-full border px-3 py-1.5 text-xs font-semibold ${dias === d ? 'bg-blue-600 border-blue-600 text-white' : 'bg-white border-slate-200 text-slate-600'}`}>{nome}</button>
+          ))}
+        </div>
+        <p className="text-sm text-slate-500">{isAdmin ? 'Total' : 'Minhas vendas'}: <b className="text-green-700 text-lg">{fmt.moeda(validas.reduce((s, v) => s + v.quantidade * v.valor_unitario, 0))}</b></p>
+      </div>
+      <div className="overflow-y-auto divide-y divide-slate-100 min-h-[12rem]">
+        {vendas && !vendas.length && <p className="text-center text-sm text-slate-400 py-12">Nenhuma venda neste período.</p>}
+        {(vendas || []).map(v => (
+          <div key={v.id} className={`px-4 py-3 flex items-center gap-3 ${v.desfeita_em ? 'opacity-60' : ''}`}>
+            <div className="min-w-0 flex-1">
+              <p className={`text-sm font-semibold text-slate-700 break-words ${v.desfeita_em ? 'line-through' : ''}`}>{qtd(v.quantidade)} {v.unidade} · {v.nome}</p>
+              <p className="text-xs text-slate-400">{[v.codigo, fmt.dataHora(v.criado_em).slice(0, -3), v.usuario].filter(Boolean).join(' · ')}</p>
+            </div>
+            <span className={`text-sm font-bold text-slate-700 whitespace-nowrap ${v.desfeita_em ? 'line-through' : ''}`}>{fmt.moeda(v.quantidade * v.valor_unitario)}</span>
+            {v.desfeita_em ? <span className="text-xs text-slate-500 w-20 text-right">Desfeita</span>
+              : <button type="button" onClick={() => desfazer(v)} className="text-xs text-blue-600 hover:underline inline-flex items-center justify-end gap-1 w-20"><Undo2 size={13}/> Desfazer</button>}
+          </div>
+        ))}
+      </div>
+    </Janela>
+  );
+}
+
+export function BarraVendida({ venda, onFechar, onDesfez }) {
+  const [erro, setErro] = useState('');
+  useEffect(() => { const t = setTimeout(onFechar, 12000); return () => clearTimeout(t); }, []);
+  async function desfazer() {
+    try { await api.put('/loja/vendas/desfazer', { grupo: venda.grupo }); onDesfez(); }
+    catch (e) { setErro(erroDe(e)); }
+  }
+  return (
+    <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 w-[calc(100%-2rem)] max-w-lg bg-slate-900 text-white text-sm rounded-xl shadow-xl px-4 py-3 flex items-center gap-3" role="status">
+      <span className="flex-1 min-w-0">{erro || <>Vendido: {venda.descricao} · <b>{fmt.moeda(venda.total)}</b></>}</span>
+      <button type="button" onClick={desfazer} className="font-semibold text-sky-300 hover:underline inline-flex items-center gap-1"><Undo2 size={14}/> Desfazer</button>
+      <button type="button" onClick={onFechar} className="text-white/60 hover:text-white" title="Fechar"><X size={16}/></button>
+    </div>
+  );
+}

@@ -10,6 +10,7 @@ const ADMIN_PERMS = {
   ordens:     { visualizar: true, criar: true, editar: true, excluir: true },
   servicos:   { visualizar: true, criar: true, editar: true, excluir: true },
   produtos:   { visualizar: true, criar: true, editar: true, excluir: true },
+  vendas_loja: { criar: true },
   relatorios: { visualizar: true },
   valores_os: { editar: true },
   cupons:     { visualizar: true, criar: true, editar: true, excluir: true },

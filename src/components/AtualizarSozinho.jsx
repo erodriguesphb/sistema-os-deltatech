@@ -10,7 +10,9 @@ const marcar = () => { ultimaDigitacao = Date.now(); };
 function estaEditando() {
   if (telaOS.temNaoSalvo?.()) return true;   // OS aberta com texto não salvo: a própria tela da OS avisa
   const a = document.activeElement;
-  if (a && (/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) || a.isContentEditable)) return true;
+  // A busca da Loja já abre com o cursor nela, à espera do leitor: vazia, não é alguém digitando
+  const esperaLeitor = a?.hasAttribute?.('data-leitor') && !a.value;
+  if (a && !esperaLeitor && (/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) || a.isContentEditable)) return true;
   if (Date.now() - ultimaDigitacao < 60 * 1000) return true;              // digitou no último minuto
   if (/^#\/ordens\/nova/.test(location.hash)) return true;                // tela de Nova OS
   // alguma janela aberta (as janelas do sistema têm fundo escurecido: bg-black/...)

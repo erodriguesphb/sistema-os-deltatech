@@ -1,17 +1,18 @@
 import { useEffect, useState } from 'react';
-import { Plus, Search, Edit, Trash2, Package, AlertTriangle, X, Tag, DollarSign, Layers } from 'lucide-react';
+import { ShoppingCart, History, Plus, Search, Edit, Trash2, Package, AlertTriangle, X, Tag, DollarSign, Layers } from 'lucide-react';
 import api, { fmt } from '../utils/api';
 import { Field, SelectField } from '../components/FormField';
 import { usePermissoes } from '../context/PermissoesContext';
 import { useAuth } from '../context/AuthContext';
 import EditarFotoPeca from '../components/EditarFotoPeca';
 import { FotoPeca } from '../utils/iconePeca';
+import { BarraVendida, HistoricoVendas, VendaRapida, VenderProduto } from '../components/VendaLoja';
 import ViewToggle, { useViewMode } from '../components/ViewToggle';
 
 const marcaModelo = p => [p.marca, p.modelo].filter(Boolean).join(' · ');
 const EMPTY = { nome:'', descricao:'', categoria:'', preco_custo:0, preco_venda:0, estoque:0, estoque_minimo:0, unidade:'un' };
 
-function ModalVisualizacao({ produto, foto, loja, onFoto, onFechar, onEditar, podeEditar }) {
+function ModalVisualizacao({ produto, foto, loja, onFoto, onFechar, onEditar, podeEditar, onVender }) {
   const critico = produto.estoque <= produto.estoque_minimo;
 
   return (
@@ -94,8 +95,13 @@ function ModalVisualizacao({ produto, foto, loja, onFoto, onFechar, onEditar, po
         <div className="px-6 pb-5 flex gap-3">
           <button onClick={onFechar} className="btn-secondary flex-1 justify-center">Fechar</button>
           {podeEditar && onEditar && (
-            <button onClick={onEditar} className="btn-primary flex-1 justify-center">
+            <button onClick={onEditar} className={`${onVender ? 'btn-secondary' : 'btn-primary'} flex-1 justify-center`}>
               <Edit size={14}/> Editar
+            </button>
+          )}
+          {onVender && (
+            <button onClick={onVender} className="btn-primary !bg-green-700 hover:!bg-green-800 flex-1 justify-center">
+              <ShoppingCart size={14}/> Vender
             </button>
           )}
         </div>
@@ -123,6 +129,14 @@ export default function Produtos({ loja = false }) {
   const [visualizando, setVisualizando] = useState(null);
   const [fotos, setFotos] = useState({});                  // { id da peça: imagem }
   const [fotoForm, setFotoForm] = useState(null);          // foto no formulário: só grava ao clicar em Salvar
+
+  // Venda (só na Loja): um produto, vários (Venda rápida) e o histórico
+  const podeVender = loja && (pode('vendas_loja', 'criar') || pode('produtos', 'editar'));
+  const [vendendo, setVendendo] = useState(null);
+  const [vendaRapida, setVendaRapida] = useState(false);
+  const [historico, setHistorico] = useState(false);
+  const [vendida, setVendida] = useState(null);            // última venda, para o "Desfazer" da barra
+  function vendeu(v) { setVendendo(null); setVendaRapida(false); setVisualizando(null); setVendida(v); load(); }
 
   const lerFotos = () => api.get(`${rota}/fotos`).then(r => setFotos(r.data)).catch(() => {});
   useEffect(() => { lerFotos(); }, []);
@@ -188,16 +202,20 @@ export default function Produtos({ loja = false }) {
 
   return (
     <div className="space-y-5">
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-3 flex-wrap">
         <h1 className="titulo-metal">{loja ? 'Loja' : 'Peças & Estoque'}</h1>
-        {pode('produtos','criar') && <button onClick={abrirNovo} className="btn-primary"><Plus size={16}/> Novo Produto</button>}
+        <div className="flex gap-2 flex-wrap">
+          {podeVender && <button onClick={() => setHistorico(true)} className="btn-secondary"><History size={16}/> Vendas</button>}
+          {podeVender && <button onClick={() => setVendaRapida(true)} className="btn-primary !bg-green-700 hover:!bg-green-800"><ShoppingCart size={16}/> Venda rápida</button>}
+          {pode('produtos','criar') && <button onClick={abrirNovo} className="btn-primary"><Plus size={16}/> Novo Produto</button>}
+        </div>
       </div>
 
       <div className="flex gap-3 flex-wrap items-stretch">
         <div className="relative flex-1 min-w-48">
           <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"/>
           <input className="input-field pl-9" placeholder={loja ? 'Buscar por nome, marca, modelo ou código...' : 'Buscar produto...'} value={busca} onChange={e => setBusca(e.target.value)}
-            onKeyDown={lerCodigo} autoFocus={loja && !window.matchMedia?.('(pointer: coarse)').matches}/>
+            onKeyDown={lerCodigo} data-leitor={loja || undefined} autoFocus={loja && !window.matchMedia?.('(pointer: coarse)').matches}/>
         </div>
         <button onClick={() => setApenasEsgotados(v => !v)} className={`btn-secondary ${apenasEsgotados ? 'border-orange-400 text-orange-600' : ''}`}>
           <AlertTriangle size={15}/> {apenasEsgotados ? 'Todos' : 'Estoque crítico'}
@@ -250,6 +268,7 @@ export default function Produtos({ loja = false }) {
                 </div>
 
                 <div className="flex items-center justify-end gap-1 pt-2 border-t border-slate-100 mt-auto">
+                  {podeVender && p.ativo !== 0 && <button onClick={e => { e.stopPropagation(); setVendendo(p); }} className="mr-auto inline-flex items-center gap-1.5 rounded-lg bg-green-700 hover:bg-green-800 text-white text-xs font-semibold px-3 py-1.5"><ShoppingCart size={13}/> Vender</button>}
                   {pode('produtos','editar') && <button onClick={e => { e.stopPropagation(); setAjusteModal(p.id); setAjusteQtd(0); setAjusteOp('add'); }} className="text-xs text-blue-600 hover:underline px-1" title="Ajustar estoque">ajustar</button>}
                   {pode('produtos','editar')  && <button onClick={e => { e.stopPropagation(); abrirEditar(p); }} className="p-1.5 hover:bg-blue-50 rounded text-blue-600" title="Editar"><Edit size={14}/></button>}
                   {pode('produtos','excluir') && <button onClick={e => { e.stopPropagation(); excluir(p); }} className="p-1.5 hover:bg-red-50 rounded text-red-500" title="Excluir"><Trash2 size={14}/></button>}
@@ -304,7 +323,8 @@ export default function Produtos({ loja = false }) {
                       {isAdmin && <td className="px-4 py-3 text-right text-slate-500 hidden sm:table-cell">{fmt.moeda(p.preco_custo)}</td>}
                       <td className="px-4 py-3 text-right font-semibold text-slate-700">{fmt.moeda(p.preco_venda)}</td>
                       <td className="px-4 py-3">
-                        <div className="flex gap-1 justify-end">
+                        <div className="flex gap-1 justify-end items-center">
+                          {podeVender && p.ativo !== 0 && <button onClick={e => { e.stopPropagation(); setVendendo(p); }} className="inline-flex items-center gap-1.5 rounded-lg bg-green-700 hover:bg-green-800 text-white text-xs font-semibold px-3 py-1.5"><ShoppingCart size={13}/> Vender</button>}
                           {pode('produtos','editar')  && <button onClick={e => { e.stopPropagation(); abrirEditar(p); }} className="p-1.5 hover:bg-blue-50 rounded text-blue-600"><Edit size={15}/></button>}
                           {pode('produtos','excluir') && <button onClick={e => { e.stopPropagation(); excluir(p); }} className="p-1.5 hover:bg-red-50 rounded text-red-500"><Trash2 size={15}/></button>}
                         </div>
@@ -328,8 +348,14 @@ export default function Produtos({ loja = false }) {
           onFechar={() => setVisualizando(null)}
           podeEditar={isAdmin && pode('produtos','editar')}
           onEditar={() => { const p = visualizando; setVisualizando(null); abrirEditar(p); }}
+          onVender={podeVender && visualizando.ativo !== 0 ? () => { const p = visualizando; setVisualizando(null); setVendendo(p); } : null}
         />
       )}
+
+      {vendendo && <VenderProduto produto={vendendo} foto={fotos[vendendo.id]} mudaPreco={pode('produtos','editar')} onFechar={() => setVendendo(null)} onVendeu={vendeu}/>}
+      {vendaRapida && <VendaRapida fotos={fotos} mudaPreco={pode('produtos','editar')} onFechar={() => setVendaRapida(false)} onVendeu={vendeu}/>}
+      {historico && <HistoricoVendas isAdmin={isAdmin} onFechar={() => setHistorico(false)} onMudou={load}/>}
+      {vendida && <BarraVendida key={vendida.grupo} venda={vendida} onFechar={() => setVendida(null)} onDesfez={() => { setVendida(null); load(); }}/>}
 
       {/* Modal edição (admin) */}
       {modal && (

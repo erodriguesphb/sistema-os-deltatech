@@ -8,6 +8,7 @@ const MODULOS = [
   { key: 'ordens',     label: 'Ordens de Serviço',  acoes: ['visualizar', 'criar', 'editar', 'excluir'] },
   { key: 'servicos',   label: 'Serviços',            acoes: ['visualizar', 'criar', 'editar', 'excluir'] },
   { key: 'produtos',   label: 'Peças / Estoque e Loja', acoes: ['visualizar', 'criar', 'editar', 'excluir'] },
+  { key: 'vendas_loja', label: 'Vender na Loja (dar baixa no estoque)', acoes: ['criar'] },
   { key: 'relatorios', label: 'Relatórios',           acoes: ['visualizar'] },
   { key: 'valores_os', label: 'Valores nas OS',       acoes: ['editar'] },
   { key: 'cupons',     label: 'Cupons de desconto (gerenciar)', acoes: ['visualizar', 'criar', 'editar', 'excluir'] },
