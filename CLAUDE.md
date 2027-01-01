@@ -310,6 +310,7 @@ Relatórios → botão **"MEI e contador"** (`MeiContador.jsx`, rota `src/servid
 - Tabela `loja_vendas`: uma linha por produto, `grupo` = a venda. **Desfazer** marca `desfeita_em` e devolve ao estoque; nunca apague a linha.
 - **Desconto** (14.2) em R$ ou % da venda inteira, dividido entre os itens em centavos. Preço cheio, desconto e custo do dia ficam em `loja_venda_valores`; `loja_vendas.valor_unitario` já é com desconto. "Vendas" mostra Bruto, Desconto, Entrou (bruto − desconto) e Líquido (entrou − custo, só Administrador).
 - **Cartão "Líquido da Loja"** (14.3, `CartaoVendas`): no alto da aba, só Administrador, pelo mês da loja, no estilo do "Líquido do mês" do Painel. Não soma com o do Painel. Embaixo mostra só "Entrou", já sem o desconto (14.5). Clicar nele abre as vendas; o botão "Vendas" só aparece para técnico, que não vê o cartão (14.4).
+- **Ranking** (14.6, `RankingVendas`): cartão "Vendas e ranking", só Administrador. Ordena pela quantidade vendida (empate: o que trouxe mais dinheiro): 1º Diamante, 2º Ouro, 3º Prata, 4º Bronze. Venda = `grupo`; desfeita não conta.
 - Sem estoque suficiente avisa e deixa vender assim mesmo (estoque negativo). A conta é sempre do servidor.
 - **Fora de relatórios, Painel e MEI** (escolha do dono). Para o MEI, a venda ainda precisa ser lançada em Outras receitas.
 - Permissão própria `vendas_loja` (desligada para técnicos até o dono ligar). Quem edita produto também vende e pode dar desconto (o preço só é digitado se o cadastro está zerado). Técnico vê e desfaz só as próprias vendas.

@@ -72,7 +72,7 @@ router.post('/', (req, res) => {
   res.status(201).json({ grupo, total: (bruto - desconto) / 100, desconto: desconto / 100, itens: itens.length });
 });
 
-// GET /api/loja/vendas?dias=1|7|30 ou ?periodo=mes (mês da loja, 22 a 21) — o técnico vê só as próprias vendas
+// GET /api/loja/vendas?dias=1|7|30 ou ?periodo=mes (mês da loja, 22 a 21) ou ?periodo=tudo — o técnico vê só as próprias vendas
 router.get('/', (req, res) => {
   const inicioMes = () => { const p = periodoDe(new Date(), 'ciclo'), d = limitesPeriodo(p.ano, p.mes, 'ciclo')[0]; return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
   const dias = Math.min(366, Math.max(1, parseInt(req.query.dias, 10) || 1));
@@ -82,7 +82,7 @@ router.get('/', (req, res) => {
     FROM loja_vendas v LEFT JOIN usuarios u ON u.id = v.usuario_id
     LEFT JOIN loja_venda_valores x ON x.venda_id = v.id LEFT JOIN loja_produtos p ON p.id = v.produto_id
     WHERE date(v.criado_em, 'localtime') >= date(?, ?)${meu} ORDER BY v.criado_em DESC, v.id DESC`)
-    .all(...(req.query.periodo === 'mes' ? [inicioMes(), '+0 days'] : [db.prepare("SELECT date('now', 'localtime') d").get().d, `-${dias - 1} days`]), ...(ehAdmin(req) ? [] : [req.usuario.id]));
+    .all(...(req.query.periodo === 'tudo' ? ['2000-01-01', '+0 days'] : req.query.periodo === 'mes' ? [inicioMes(), '+0 days'] : [db.prepare("SELECT date('now', 'localtime') d").get().d, `-${dias - 1} days`]), ...(ehAdmin(req) ? [] : [req.usuario.id]));
   res.json(linhas.map(({ custo, ...l }) => {
     const entrou = cent(l.quantidade * l.valor_unitario);
     const v = { ...l, bruto: l.bruto ?? entrou, desconto: l.desconto || 0, entrou };

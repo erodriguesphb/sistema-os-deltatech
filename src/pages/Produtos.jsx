@@ -6,7 +6,7 @@ import { usePermissoes } from '../context/PermissoesContext';
 import { useAuth } from '../context/AuthContext';
 import EditarFotoPeca from '../components/EditarFotoPeca';
 import { FotoPeca } from '../utils/iconePeca';
-import { BarraVendida, CartaoVendas, HistoricoVendas, VendaRapida, VenderProduto } from '../components/VendaLoja';
+import { BarraVendida, CartaoVendas, HistoricoVendas, RankingVendas, VendaRapida, VenderProduto } from '../components/VendaLoja';
 import ViewToggle, { useViewMode } from '../components/ViewToggle';
 
 const marcaModelo = p => [p.marca, p.modelo].filter(Boolean).join(' · ');
@@ -135,6 +135,7 @@ export default function Produtos({ loja = false }) {
   const [vendendo, setVendendo] = useState(null);
   const [vendaRapida, setVendaRapida] = useState(false);
   const [historico, setHistorico] = useState(null);        // período que abre: 1 (hoje) ou 'mes'
+  const [verRanking, setVerRanking] = useState(false);
   const [vendida, setVendida] = useState(null);            // última venda, para o "Desfazer" da barra
   function vendeu(v) { setVendendo(null); setVendaRapida(false); setVisualizando(null); setVendida(v); load(); }
 
@@ -211,7 +212,7 @@ export default function Produtos({ loja = false }) {
         </div>
       </div>
 
-      {loja && isAdmin && <CartaoVendas sinal={lista} onAbrir={() => setHistorico('mes')}/>}
+      {loja && isAdmin && <CartaoVendas sinal={lista} onAbrir={() => setHistorico('mes')} onRanking={() => setVerRanking(true)}/>}
 
       <div className="flex gap-3 flex-wrap items-stretch">
         <div className="relative flex-1 min-w-48">
@@ -357,6 +358,7 @@ export default function Produtos({ loja = false }) {
       {vendendo && <VenderProduto produto={vendendo} foto={fotos[vendendo.id]} mudaPreco={pode('produtos','editar')} onFechar={() => setVendendo(null)} onVendeu={vendeu}/>}
       {vendaRapida && <VendaRapida fotos={fotos} mudaPreco={pode('produtos','editar')} onFechar={() => setVendaRapida(false)} onVendeu={vendeu}/>}
       {historico && <HistoricoVendas inicial={historico} isAdmin={isAdmin} onFechar={() => setHistorico(null)} onMudou={load}/>}
+      {verRanking && <RankingVendas fotos={fotos} onFechar={() => setVerRanking(false)}/>}
       {vendida && <BarraVendida key={vendida.grupo} venda={vendida} onFechar={() => setVendida(null)} onDesfez={() => { setVendida(null); load(); }}/>}
 
       {/* Modal edição (admin) */}

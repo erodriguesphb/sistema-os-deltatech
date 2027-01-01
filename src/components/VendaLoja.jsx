@@ -3,9 +3,10 @@
 //   VendaRapida    vários produtos: lê o código, digita o nome ou toca na foto
 //   HistoricoVendas o que saiu, com desfazer
 //   CartaoVendas   líquido e quanto entrou no mês da loja, no alto da aba
+//   RankingVendas  quantas vendas e os produtos mais vendidos (diamante, ouro, prata, bronze)
 //   BarraVendida   aviso depois da venda, com "Desfazer"
 import { useEffect, useRef, useState } from 'react';
-import { DollarSign, Eye, EyeOff, Minus, Plus, Search, ShoppingCart, Trash2, Undo2, X, AlertTriangle } from 'lucide-react';
+import { DollarSign, Eye, EyeOff, Gem, Medal, Trophy, Minus, Plus, Search, ShoppingCart, Trash2, Undo2, X, AlertTriangle } from 'lucide-react';
 import api, { fmt } from '../utils/api';
 import { chaveMesLoja, infoMesLoja } from '../utils/mesLoja';
 import { lerNumeroBR } from '../utils/numeroBR';
@@ -57,12 +58,12 @@ function Desconto({ valor, onChange, bruto }) {
   );
 }
 
-function Janela({ titulo, larga, onFechar, children }) {
+function Janela({ titulo, icone: Icone = ShoppingCart, larga, onFechar, children }) {
   return (
     <div className="fixed inset-0 !mt-0 bg-black/50 z-50 flex items-center justify-center p-2 sm:p-4" role="dialog" aria-label={titulo}>
       <div className={`bg-white rounded-2xl w-full ${larga} shadow-2xl flex flex-col max-h-[94vh] overflow-hidden`}>
         <div className="flex items-center justify-between px-5 py-4 border-b flex-shrink-0">
-          <h2 className="font-bold text-slate-800 flex items-center gap-2"><ShoppingCart size={18} className="text-green-700"/> {titulo}</h2>
+          <h2 className="font-bold text-slate-800 flex items-center gap-2"><Icone size={18} className="text-green-700"/> {titulo}</h2>
           <button type="button" onClick={onFechar} className="text-slate-400 hover:text-slate-600" title="Fechar"><X size={20}/></button>
         </div>
         {children}
@@ -271,15 +272,17 @@ const somar = (vendas, c) => vendas.reduce((s, v) => s + (v.desfeita_em ? 0 : v[
 
 // Mesmo cartão "Líquido do mês" do Painel, só com as vendas da Loja. O olho é o mesmo do Painel: escondeu lá, esconde aqui.
 const CHAVE_OLHO = 'dt_faturamento_visivel';
-export function CartaoVendas({ sinal, onAbrir }) {
+export function CartaoVendas({ sinal, onAbrir, onRanking }) {
   const [vendas, setVendas] = useState([]);
   const [visivel, setVisivel] = useState(() => localStorage.getItem(CHAVE_OLHO) !== 'false');
   useEffect(() => { api.get('/loja/vendas?periodo=mes').then(r => setVendas(r.data)).catch(() => {}); }, [sinal]);
   const mes = infoMesLoja(chaveMesLoja());
   const entrou = somar(vendas, 'entrou'), liquido = entrou - somar(vendas, 'custo');   // entrou = bruto já sem o desconto
+  const total = contarVendas(vendas), primeiro = ranking(vendas)[0];
   const valor = v => visivel ? fmt.moeda(v) : '•••••••';
   function trocarOlho() { setVisivel(!visivel); localStorage.setItem(CHAVE_OLHO, String(!visivel)); }
   return (
+    <div className="flex gap-4 flex-wrap">
     <div className="relative w-full sm:w-96">
       <button type="button" onClick={onAbrir} title="Ver as vendas que formam este valor"
         className="w-full text-left bg-white rounded-xl shadow-sm border border-slate-200 p-4 flex items-start gap-3 hover:shadow-md transition-shadow">
@@ -293,6 +296,89 @@ export function CartaoVendas({ sinal, onAbrir }) {
       <button type="button" onClick={trocarOlho} title={visivel ? 'Ocultar valores' : 'Mostrar valores'} aria-label={visivel ? 'Ocultar valores' : 'Mostrar valores'}
         className="absolute top-2 right-2 p-1.5 rounded-full hover:bg-slate-100 text-slate-400 hover:text-slate-700">{visivel ? <Eye size={14}/> : <EyeOff size={14}/>}</button>
     </div>
+      <button type="button" onClick={onRanking} title="Ver o ranking dos mais vendidos"
+        className="w-full sm:w-96 text-left bg-white rounded-xl shadow-sm border border-slate-200 p-4 flex items-start gap-3 hover:shadow-md transition-shadow">
+        <span className="p-3 rounded-xl flex-shrink-0 bg-amber-500"><Trophy size={18} className="text-white"/></span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-slate-500 text-xs font-medium">Vendas e ranking <span className="text-slate-400 font-normal whitespace-nowrap">· {mes.inicio}–{mes.fim}</span></span>
+          <span className="block text-xl font-bold mt-0.5 text-slate-800">{total} {total === 1 ? 'venda' : 'vendas'}</span>
+          <span className="block text-xs font-medium mt-0.5 text-slate-400 truncate">{primeiro ? `Mais vendido: ${primeiro.nome}` : 'Nenhuma venda ainda'}</span>
+        </span>
+      </button>
+    </div>
+  );
+}
+
+// ── Ranking: soma a quantidade de cada produto. Empatou, fica na frente o que trouxe mais dinheiro ──
+const contarVendas = vendas => new Set(vendas.filter(v => !v.desfeita_em).map(v => v.grupo)).size;
+function ranking(vendas) {
+  const m = new Map();
+  for (const v of vendas) {
+    if (v.desfeita_em) continue;
+    const k = v.produto_id || `excluido ${v.codigo || v.nome}`;
+    const p = m.get(k) || { k, id: v.produto_id, nome: v.nome, codigo: v.codigo, unidade: v.unidade || 'un', quantidade: 0, entrou: 0 };   // a lista vem da mais nova: vale o nome atual
+    p.quantidade += v.quantidade; p.entrou += v.entrou;
+    m.set(k, p);
+  }
+  return [...m.values()].sort((a, b) => b.quantidade - a.quantidade || b.entrou - a.entrou || a.nome.localeCompare(b.nome));
+}
+const MEDALHAS = [
+  { nome: 'Diamante', icone: Gem,    fundo: 'linear-gradient(135deg,#cffafe,#a5b4fc)', texto: '#1e3a8a', borda: '#67e8f9' },
+  { nome: 'Ouro',     icone: Trophy, fundo: 'linear-gradient(135deg,#fef3c7,#fbbf24)', texto: '#713f12', borda: '#fbbf24' },
+  { nome: 'Prata',    icone: Medal,  fundo: 'linear-gradient(135deg,#f8fafc,#b6c2d1)', texto: '#1e293b', borda: '#b6c2d1' },
+  { nome: 'Bronze',   icone: Medal,  fundo: 'linear-gradient(135deg,#fde6d3,#d08b5b)', texto: '#5b2c0d', borda: '#d08b5b' },
+];
+export function RankingVendas({ fotos, onFechar }) {
+  const [periodo, setPeriodo] = useState('periodo=mes');
+  const [vendas, setVendas] = useState(null);
+  useEffect(() => { api.get(`/loja/vendas?${periodo}`).then(r => setVendas(r.data)).catch(() => setVendas([])); }, [periodo]);
+  const lista = ranking(vendas || []), total = contarVendas(vendas || []), itens = lista.reduce((s, p) => s + p.quantidade, 0);
+  const vendido = p => `${qtd(p.quantidade)} ${p.unidade}`;
+  return (
+    <Janela titulo="Mais vendidos da Loja" icone={Trophy} larga="max-w-3xl" onFechar={onFechar}>
+      <div className="overflow-y-auto p-4 space-y-4">
+        <div className="flex items-center justify-between gap-3 flex-wrap">
+          <div className="flex gap-2 flex-wrap">
+            {[['periodo=mes', 'Mês da loja'], ['dias=30', '30 dias'], ['periodo=tudo', 'Desde o início']].map(([p, nome]) => (
+              <button key={p} type="button" onClick={() => setPeriodo(p)} aria-pressed={periodo === p}
+                className={`rounded-full border px-3 py-1.5 text-xs font-semibold ${periodo === p ? 'bg-blue-600 border-blue-600 text-white' : 'bg-white border-slate-200 text-slate-600'}`}>{nome}</button>
+            ))}
+          </div>
+          <p className="text-sm text-slate-500"><b className="text-lg text-slate-800">{total}</b> {total === 1 ? 'venda' : 'vendas'} · <b className="text-lg text-slate-800">{qtd(itens)}</b> {itens === 1 ? 'item' : 'itens'}</p>
+        </div>
+        {vendas && !lista.length && <p className="text-center text-sm text-slate-400 py-12">Nenhuma venda neste período.</p>}
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+          {lista.slice(0, 4).map((p, i) => {
+            const m = MEDALHAS[i], Icone = m.icone;
+            return (
+              <div key={p.k} className="rounded-xl overflow-hidden bg-white flex flex-col min-w-0" style={{ border: `2px solid ${m.borda}` }}>
+                <div className="px-3 py-2 flex items-center justify-between gap-1 text-sm font-bold" style={{ background: m.fundo, color: m.texto }}>
+                  <span className="flex items-center gap-1.5"><Icone size={16}/> {m.nome}</span><span>{i + 1}º</span>
+                </div>
+                <FotoPeca produto={p} foto={fotos[p.id]} icone={36} className="w-full h-24"/>
+                <div className="p-3 flex-1 flex flex-col">
+                  <p className="text-sm font-semibold text-slate-700 line-clamp-2 break-words">{p.nome}</p>
+                  <p className="text-xl font-bold text-slate-800 mt-auto pt-2">{vendido(p)}</p>
+                  <p className="text-xs text-slate-500">Entrou {fmt.moeda(p.entrou)}</p>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+        {lista.length > 4 && (
+          <div className="divide-y divide-slate-100 border border-slate-200 rounded-xl">
+            {lista.slice(4).map((p, i) => (
+              <div key={p.k} className="flex items-center gap-3 px-3 py-2">
+                <span className="w-8 text-sm font-bold text-slate-500">{i + 5}º</span>
+                <FotoPeca produto={p} foto={fotos[p.id]} icone={18} className="w-9 h-9 rounded-lg flex-shrink-0"/>
+                <p className="flex-1 min-w-0 text-sm text-slate-700 break-words">{p.nome}</p>
+                <div className="text-right whitespace-nowrap"><p className="text-sm font-bold text-slate-700">{vendido(p)}</p><p className="text-xs text-slate-500">{fmt.moeda(p.entrou)}</p></div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </Janela>
   );
 }
 
