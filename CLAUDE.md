@@ -336,6 +336,15 @@ Relatórios → botão **"MEI e contador"** (`MeiContador.jsx`, rota `src/servid
 - **Status em botões** com a quantidade, já com a busca aplicada. Status sem nenhuma OS não aparece.
 - Períodos dos rankings das OS: `limitesRanking` em `previsao.js`.
 
+## Nova OS por voz (Versão 16.1, 01/01/2027)
+
+- Botão **"Criar por voz"** na Nova OS, **só no computador** (`ehComputador`), no Chrome ou Edge. Gratuito e sem IA: usa a voz do próprio navegador (`src/utils/voz.js`). Não troque por serviço pago nem ponha chave no código: o repositório é público.
+- Quatro perguntas obrigatórias (regra do dono): cliente, equipamento, orçamento ou Análise Técnica, e defeito. O resto é preenchido na tela da OS. Janela em `VozNovaOS.jsx`; o que entende as respostas fica em `src/utils/vozOS.js` (tipo ou marca nova: `FALAS` e `MARCAS`).
+- **Nada é gravado sem clique:** a OS só é criada depois da conferência, e o cliente novo só com "Cadastrar e continuar" (telefone digitado).
+- **Nunca adivinha:** só aceita o cliente direto se nome e sobrenome batem e não há outro parecido; senão mostra a lista. Resposta dúbia sobre a Análise Técnica pergunta de novo, porque tem taxa.
+- Se o cliente já trouxe um aparelho do mesmo tipo, pergunta se é o mesmo. Com aparelho na garantia, avisa para usar "Completar na tela" e marcar o retorno.
+- O áudio vai do navegador para o Google ou a Microsoft virar texto. O sistema não guarda áudio, e a senha do aparelho não é perguntada.
+
 ## Canceladas e filtro por status (Versão 12.1, 28/12/2026)
 
 - Painel → "OS por Status" conta também as canceladas (antes ficavam escondidas).

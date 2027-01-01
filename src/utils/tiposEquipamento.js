@@ -5,7 +5,7 @@ export const TIPOS_PADRAO = ['Celular', 'Notebook', 'Tablet', 'Videogame', 'Xbox
 export const EXPLICA_TIPO = { CPU: 'PC normal, grande', 'CPU Mini': 'PC pequeno', 'All in One': 'PC junto com o monitor' };
 
 // Nomes diferentes da mesma coisa (regra do dono em 01/01/2027: Desktop é CPU). Só o nome inteiro conta.
-const MESMO_TIPO = {
+export const MESMO_TIPO = {
   CPU: ['cpu', 'desktop', 'pc', 'computador', 'computador de mesa', 'pc desktop', 'gabinete'],
   'CPU Mini': ['cpu mini', 'mini cpu', 'mini pc', 'minipc', 'pc mini', 'mini computador', 'mini desktop'],
   'All in One': ['all in one', 'allinone', 'aio', 'pc all in one', 'cpu all in one', 'computador all in one'],

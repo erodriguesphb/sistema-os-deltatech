@@ -1,10 +1,12 @@
 import { useEffect, useState, useRef } from 'react';
 import { useNavigate, useSearchParams, Link } from 'react-router-dom';
-import { ArrowLeft, Search, Camera, ImagePlus, X, ChevronLeft, ChevronRight, Plus, Check, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, Search, Camera, ImagePlus, X, ChevronLeft, ChevronRight, Plus, Check, ShieldCheck, Mic } from 'lucide-react';
 import { EscolhaAnalise } from '../components/AnaliseTecnica';
 import { lerNumeroBR } from '../utils/numeroBR';
 import api from '../utils/api';
 import { Field, SelectField } from '../components/FormField';
+import VozNovaOS from '../components/VozNovaOS';
+import { ehComputador } from '../utils/voz';
 
 const CONDICOES = [
   {value:'bom', label:'Bom'},
@@ -211,11 +213,15 @@ export default function NovaOS() {
     if (!novoEquip && !form.equipamento_id) { alert('Selecione o equipamento (ou escolha "Novo equipamento").'); return; }
     if (novoEquip && !String(form.equip_tipo || '').trim()) { alert('Informe o tipo do equipamento.'); return; }
     if (analise && !form.retorno_de && !(lerNumeroBR(taxa) > 0)) { alert('Informe o valor da taxa de bancada.'); return; }
+    await criarOS(form, novoEquip, analise);
+  }
+
+  async function criarOS(dados, aparelhoNovo, comAnalise) {
     if (salvando) return;   // evita criar duas OS com clique duplo
     setSalvando(true);
     try {
-      const payload = { ...form, taxa_bancada: analise && !form.retorno_de ? lerNumeroBR(taxa) : 0 };
-      if (novoEquip) delete payload.equipamento_id;   // aparelho novo: não usa o que estava escolhido antes
+      const payload = { ...dados, taxa_bancada: comAnalise && !dados.retorno_de ? lerNumeroBR(taxa) : 0 };
+      if (aparelhoNovo) delete payload.equipamento_id;   // aparelho novo: não usa o que estava escolhido antes
       else delete payload.equip_tipo;
       const r = await api.post('/ordens', payload);
       const novaId = r.data.id;
@@ -242,12 +248,30 @@ export default function NovaOS() {
     }
   }
 
+  // Nova OS por voz (só no computador): cria na hora ou passa as respostas para a tela
+  const [vozAberta, setVozAberta] = useState(false);
+  const [temVoz] = useState(ehComputador);
+  function usarVoz(d, criar) {
+    const novo = !d.equipamento_id;
+    const dados = { ...form, cliente_id: d.cliente.id, retorno_de: '', equipamento_id: d.equipamento_id || '', problema_descrito: d.problema,
+      ...(novo ? { equip_tipo: d.tipo, equip_marca: d.marca, equip_modelo: d.modelo } : {}) };
+    if (criar) { criarOS(dados, novo, d.analise); return; }
+    setVozAberta(false);
+    selecionarCliente(d.cliente);
+    setForm(dados); setNovoEquip(novo); setAnalise(d.analise);
+    if (!novo) setEquipamentos([{ id: d.equipamento_id, label: d.equipamento_label }]);
+  }
+
   return (
     <div className="space-y-5 max-w-[1600px] w-full">
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-3 flex-wrap">
         <Link to="/ordens" className="text-slate-500 hover:text-slate-700"><ArrowLeft size={20}/></Link>
         <h1 className="titulo-metal">Nova Ordem de Serviço</h1>
+        {temVoz && (
+          <button type="button" onClick={() => setVozAberta(true)} className="btn-primary ml-auto"><Mic size={16}/> Criar por voz</button>
+        )}
       </div>
+      {vozAberta && <VozNovaOS tipos={tiposEquip} taxa={taxa} criando={salvando} onFechar={() => setVozAberta(false)} onUsar={usarVoz}/>}
 
       <form onSubmit={salvar} className="space-y-5">
         {/* Telas grandes: 2 colunas (Cliente, Problema e Fotos à esquerda; Equipamento à direita) */}
