@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { Gem, Medal, Trophy } from 'lucide-react';
 import api, { fmt } from '../utils/api';
-import { chaveMesLoja, infoMesLoja } from '../utils/mesLoja';
+import { chaveMesLoja } from '../utils/mesLoja';
 import { FotoPeca } from '../utils/iconePeca';
 import { IconeServico } from '../utils/iconeServico';
 import Janela from './Janela';
@@ -16,14 +16,21 @@ const MEDALHAS = [
   { nome: 'Bronze',   icone: Medal,  fundo: 'linear-gradient(135deg,#fde6d3,#d08b5b)', texto: '#5b2c0d', borda: '#d08b5b' },
 ];
 
+// Anos da loja (22/12 a 21/12), do mais novo ao primeiro com dados. O ano novo aparece sozinho em 22/12.
+const PRIMEIRO_ANO = 2026;
+function anosDaLoja() {
+  const atual = Number(chaveMesLoja().slice(0, 4)), anos = [];
+  for (let a = atual; a >= PRIMEIRO_ANO; a--) anos.push(String(a));
+  return anos;
+}
+
 export function CartaoRanking({ titulo, quantidade, primeiro, vazio, onClick }) {
-  const mes = infoMesLoja(chaveMesLoja());
   return (
     <button type="button" onClick={onClick} title="Ver o ranking"
       className="w-full sm:w-96 text-left bg-white rounded-xl shadow-sm border border-slate-200 p-4 flex items-start gap-3 hover:shadow-md transition-shadow">
       <span className="p-3 rounded-xl flex-shrink-0 bg-amber-500"><Trophy size={18} className="text-white"/></span>
       <span className="min-w-0 flex-1">
-        <span className="block text-slate-500 text-xs font-medium">{titulo} <span className="text-slate-400 font-normal whitespace-nowrap">· {mes.inicio}–{mes.fim}</span></span>
+        <span className="block text-slate-500 text-xs font-medium">{titulo} <span className="text-slate-400 font-normal whitespace-nowrap">· desde o início</span></span>
         <span className="block text-xl font-bold mt-0.5 text-slate-800">{quantidade}</span>
         <span className="block text-xs font-medium mt-0.5 text-slate-400 truncate">{primeiro || vazio}</span>
       </span>
@@ -31,9 +38,9 @@ export function CartaoRanking({ titulo, quantidade, primeiro, vazio, onClick }) 
   );
 }
 
-// ler(periodo) → { lista: [{ k, nome, unidade, quantidade, entrou }], total }; periodo = 'mes' | '30' | 'tudo'
+// ler(periodo) → { lista: [{ k, nome, unidade, quantidade, entrou }], total }; periodo = 'tudo' | '2026' (ano da loja) | 'mes' | '30'
 export function JanelaRanking({ titulo, ler, contar, itens, vazio, nota, figura, onFechar }) {
-  const [periodo, setPeriodo] = useState('mes');
+  const [periodo, setPeriodo] = useState('tudo');   // começa com tudo, inclusive o que é de antes deste botão (pedido do dono)
   const [dados, setDados] = useState(null);
   useEffect(() => { ler(periodo).then(setDados).catch(() => setDados({ lista: [], total: 0 })); }, [periodo]);
   const lista = dados?.lista || [], total = dados?.total || 0, soma = lista.reduce((s, p) => s + p.quantidade, 0);
@@ -43,7 +50,7 @@ export function JanelaRanking({ titulo, ler, contar, itens, vazio, nota, figura,
       <div className="overflow-y-auto p-4 space-y-4">
         <div className="flex items-center justify-between gap-3 flex-wrap">
           <div className="flex gap-2 flex-wrap">
-            {[['mes', 'Mês da loja'], ['30', '30 dias'], ['tudo', 'Desde o início']].map(([p, nome]) => (
+            {[['tudo', 'Desde o início'], ...anosDaLoja().map(a => [a, a]), ['mes', 'Mês da loja'], ['30', '30 dias']].map(([p, nome]) => (
               <button key={p} type="button" onClick={() => setPeriodo(p)} aria-pressed={periodo === p}
                 className={`rounded-full border px-3 py-1.5 text-xs font-semibold ${periodo === p ? 'bg-blue-600 border-blue-600 text-white' : 'bg-white border-slate-200 text-slate-600'}`}>{nome}</button>
             ))}
@@ -81,6 +88,7 @@ export function JanelaRanking({ titulo, ler, contar, itens, vazio, nota, figura,
             ))}
           </div>
         )}
+        {/^\d{4}$/.test(periodo) && <p className="text-xs text-slate-500">Ano da loja {periodo}: de 22/12/{periodo - 1} a 21/12/{periodo}.</p>}
         {nota && <p className="text-xs text-slate-500">{nota}</p>}
       </div>
     </Janela>
@@ -96,10 +104,10 @@ const TIPOS = {
 export function RankingOS({ tipo, fotos = {}, sinal }) {
   const t = TIPOS[tipo];
   const [aberto, setAberto] = useState(false);
-  const [mes, setMes] = useState(null);
+  const [tudo, setTudo] = useState(null);
   const ler = periodo => api.get(`/relatorios/ranking-itens?tipo=${tipo}&periodo=${periodo}`).then(r => r.data);
-  useEffect(() => { ler('mes').then(setMes).catch(() => {}); }, [sinal]);
-  const soma = (mes?.lista || []).reduce((s, p) => s + p.quantidade, 0), primeiro = mes?.lista[0];
+  useEffect(() => { ler('tudo').then(setTudo).catch(() => {}); }, [sinal]);
+  const soma = (tudo?.lista || []).reduce((s, p) => s + p.quantidade, 0), primeiro = tudo?.lista[0];
   const figura = (p, icone, cls) => tipo === 'servico' ? <IconeServico servico={p} icone={icone} className={cls}/> : <FotoPeca produto={p} foto={fotos[p.id]} icone={icone} className={cls}/>;
   return (
     <>

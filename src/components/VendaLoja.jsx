@@ -8,7 +8,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { DollarSign, Eye, EyeOff, Minus, Plus, Search, ShoppingCart, Trash2, Undo2, X, AlertTriangle } from 'lucide-react';
 import api, { fmt } from '../utils/api';
-import { chaveMesLoja, infoMesLoja } from '../utils/mesLoja';
+import { chaveMesLoja, dataLocal, infoMesLoja } from '../utils/mesLoja';
 import Janela from './Janela';
 import { CartaoRanking, JanelaRanking } from './Ranking';
 import { lerNumeroBR } from '../utils/numeroBR';
@@ -262,11 +262,12 @@ const somar = (vendas, c) => vendas.reduce((s, v) => s + (v.desfeita_em ? 0 : v[
 const CHAVE_OLHO = 'dt_faturamento_visivel';
 export function CartaoVendas({ sinal, onAbrir, onRanking }) {
   const [vendas, setVendas] = useState([]);
+  const [geral, setGeral] = useState({ lista: [], total: 0 });   // o ranking conta desde a primeira venda
   const [visivel, setVisivel] = useState(() => localStorage.getItem(CHAVE_OLHO) !== 'false');
-  useEffect(() => { api.get('/loja/vendas?periodo=mes').then(r => setVendas(r.data)).catch(() => {}); }, [sinal]);
+  useEffect(() => { api.get('/loja/vendas?periodo=mes').then(r => setVendas(r.data)).catch(() => {}); lerRanking('tudo').then(setGeral).catch(() => {}); }, [sinal]);
   const mes = infoMesLoja(chaveMesLoja());
   const entrou = somar(vendas, 'entrou'), liquido = entrou - somar(vendas, 'custo');   // entrou = bruto já sem o desconto
-  const total = contarVendas(vendas), primeiro = ranking(vendas)[0];
+  const { total } = geral, primeiro = geral.lista[0];
   const valor = v => visivel ? fmt.moeda(v) : '•••••••';
   function trocarOlho() { setVisivel(!visivel); localStorage.setItem(CHAVE_OLHO, String(!visivel)); }
   return (
@@ -304,7 +305,9 @@ function ranking(vendas) {
 }
 const PERIODO = { mes: 'periodo=mes', 30: 'dias=30', tudo: 'periodo=tudo' };
 async function lerRanking(periodo) {
-  const vendas = (await api.get(`/loja/vendas?${PERIODO[periodo]}`)).data;
+  const ano = !PERIODO[periodo] && periodo;          // '2026' = ano da loja
+  let vendas = (await api.get(`/loja/vendas?${PERIODO[ano ? 'tudo' : periodo]}`)).data;
+  if (ano) vendas = vendas.filter(v => chaveMesLoja(dataLocal(v.criado_em)).startsWith(ano));
   return { lista: ranking(vendas), total: contarVendas(vendas) };
 }
 export function RankingVendas({ fotos, onFechar }) {
