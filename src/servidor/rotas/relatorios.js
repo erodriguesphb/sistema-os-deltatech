@@ -772,7 +772,8 @@ router.get('/pecas-usadas', exigirPermissao('relatorios','visualizar'), (req, re
 });
 
 // ─── GET /api/relatorios/ranking-itens?tipo=servico|produto&periodo=mes|30|tudo|2026 (ano da loja) ───
-// Botão "ranking" de Serviços e de Peças / Estoque. Mesma conta dos relatórios acima, juntando por cadastro.
+// Botão "ranking" de Serviços e de Peças / Estoque, juntando por cadastro. Peça conta por unidade;
+// serviço conta uma vez por OS, mesmo com vários aparelhos (ex.: 10 ONTs numa OS = 1 reparo, regra do dono em 01/01/2027).
 router.get('/ranking-itens', apenasAdmin, (req, res) => {
   const tipo = req.query.tipo === 'produto' ? 'produto' : 'servico', tabela = tipo === 'produto' ? 'produtos' : 'servicos';
   const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -782,15 +783,16 @@ router.get('/ranking-itens', apenasAdmin, (req, res) => {
   if (/^20\d\d$/.test(req.query.periodo || '')) { const a = Number(req.query.periodo); inicio = iso(limitesPeriodo(a, 1, 'ciclo')[0]); fim = iso(limitesPeriodo(a, 12, 'ciclo')[1]); }
   if (req.query.periodo === '30') { inicio = iso(new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate() - 29)); fim = iso(hoje); }
   const m = new Map();
-  for (const r of itensUsados(tipo, tabela, `x.id AS id, ${tipo === 'produto' ? 'x.unidade' : "'x'"} AS unidade,`, inicio, fim)) {
+  for (const r of itensUsados(tipo, tabela, `x.id AS id, ${tipo === 'produto' ? 'x.unidade' : "'OS'"} AS unidade, GROUP_CONCAT(DISTINCT io.ordem_id) AS ordens,`, inicio, fim)) {
     if (!r.id && !String(r.nome || '').trim() && !r.receita_total) continue;   // linha em branco, de R$ 0,00, não é serviço
     const k = r.id || `avulso ${String(r.nome || '').trim().toLowerCase()}`;
-    const p = m.get(k) || { k, id: r.id, nome: r.nome, categoria: r.categoria, unidade: r.unidade || 'un', quantidade: 0, entrou: 0 };
-    p.quantidade += r.quantidade; p.entrou += r.receita_total;
+    const p = m.get(k) || { k, id: r.id, nome: r.nome, categoria: r.categoria, unidade: r.unidade || 'un', quantidade: 0, entrou: 0, ordens: new Set() };
+    String(r.ordens).split(',').forEach(o => p.ordens.add(o));
+    p.quantidade = tipo === 'servico' ? p.ordens.size : p.quantidade + r.quantidade; p.entrou += r.receita_total;
     m.set(k, p);
   }
   const { n } = db.prepare(`SELECT COUNT(DISTINCT os.id) AS n FROM itens_os io JOIN ordens_servico os ON os.id = io.ordem_id WHERE io.tipo = ? AND ${PAGA} AND ${noPeriodo}`).get(tipo, inicio, fim);
-  res.json({ total: n, lista: [...m.values()].sort((a, b) => b.quantidade - a.quantidade || b.entrou - a.entrou || String(a.nome).localeCompare(String(b.nome))) });
+  res.json({ total: n, lista: [...m.values()].map(({ ordens, ...p }) => p).sort((a, b) => b.quantidade - a.quantidade || b.entrou - a.entrou || String(a.nome).localeCompare(String(b.nome))) });
 });
 
 // ─── GET /api/relatorios/tecnicos?inicio=&fim= ───────────────────────────────

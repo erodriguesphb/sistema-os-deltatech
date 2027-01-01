@@ -113,7 +113,7 @@ export function RankingOS({ tipo, fotos = {}, sinal }) {
     <>
       <CartaoRanking titulo={t.cartao} quantidade={`${qtd(soma)} ${t.itens[soma === 1 ? 0 : 1]}`} primeiro={primeiro && `${t.mais}: ${primeiro.nome}`} vazio="Nenhum em OS paga ainda" onClick={() => setAberto(true)}/>
       {aberto && <JanelaRanking titulo={t.titulo} ler={ler} contar={['OS', 'OS']} itens={t.itens} vazio={t.vazio} figura={figura} onFechar={() => setAberto(false)}
-        nota="Conta só OS entregue e paga, pela data do pagamento. O valor já é com o desconto da OS."/>}
+        nota={`${tipo === 'servico' ? 'Cada OS conta uma vez por serviço, mesmo com vários aparelhos. ' : ''}Conta só OS entregue e paga, pela data do pagamento. O valor já é com o desconto da OS.`}/>}
     </>
   );
 }
