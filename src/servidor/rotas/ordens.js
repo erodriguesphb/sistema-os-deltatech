@@ -16,7 +16,7 @@ import { sqDesde } from '../espera.js';
 import { lerNumeroBR } from '../../utils/numeroBR.js';
 import { camposDiferentes, nomesDosCampos } from '../../utils/edicaoOS.js';
 import { Router, multer, path, fs, __dirname } from '../roteador.js';
-import { autenticar } from '../middleware.js';
+import { autenticar, apenasAdmin } from '../middleware.js';
 import { exigirPermissao, temPermissao } from '../middleware.js';
 import Cupons from '../cupons.js';
 
@@ -205,9 +205,9 @@ router.get('/abertas', (req, res) => {
 });
 
 // GET /api/ordens/ranking-aparelhos?por=tipo|marca&periodo= — aparelhos que mais chegam, pela data de entrada.
-// Igual ao "Total de OS": conta toda OS nova, menos retorno em garantia. Não tem valor nenhum: todos podem ver.
+// Igual ao "Total de OS": conta toda OS nova, menos retorno em garantia. Só o Administrador vê (pedido do dono, 15.6).
 // IMPORTANTE: precisa vir ANTES de /:id
-router.get('/ranking-aparelhos', (req, res) => {
+router.get('/ranking-aparelhos', apenasAdmin, (req, res) => {
   const por = req.query.por === 'marca' ? 'marca' : 'tipo', outro = por === 'marca' ? 'tipo' : 'marca';
   const [inicio, fim] = limitesRanking(req.query.periodo);
   const limpo = v => String(v || '').trim().replace(/\s+/g, ' ');

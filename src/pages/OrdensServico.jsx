@@ -77,7 +77,7 @@ export default function OrdensServico() {
         {pode('ordens','criar') && <Link to="/ordens/nova" className="btn-primary"><Plus size={16}/> Nova OS</Link>}
       </div>
 
-      {!clienteId && <div className="flex gap-3 flex-wrap"><CartaoAbertas sinal={todas}/><RankingAparelhos sinal={todas}/></div>}
+      {!clienteId && <div className="flex gap-3 flex-wrap"><CartaoAbertas sinal={todas}/>{isAdmin && <RankingAparelhos sinal={todas}/>}</div>}
 
       {clienteId && (
         <div className="flex items-center gap-2 bg-blue-50 border border-blue-200 rounded-lg px-4 py-2 text-sm text-blue-700">
