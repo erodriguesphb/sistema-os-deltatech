@@ -2,7 +2,7 @@
 //   VenderProduto  um produto só (botão "Vender")
 //   VendaRapida    vários produtos: lê o código, digita o nome ou toca na foto
 //   HistoricoVendas o que saiu, com desfazer
-//   CartaoVendas   líquido e bruto do mês da loja, no alto da aba
+//   CartaoVendas   líquido e quanto entrou no mês da loja, no alto da aba
 //   BarraVendida   aviso depois da venda, com "Desfazer"
 import { useEffect, useRef, useState } from 'react';
 import { DollarSign, Eye, EyeOff, Minus, Plus, Search, ShoppingCart, Trash2, Undo2, X, AlertTriangle } from 'lucide-react';
@@ -276,7 +276,7 @@ export function CartaoVendas({ sinal, onAbrir }) {
   const [visivel, setVisivel] = useState(() => localStorage.getItem(CHAVE_OLHO) !== 'false');
   useEffect(() => { api.get('/loja/vendas?periodo=mes').then(r => setVendas(r.data)).catch(() => {}); }, [sinal]);
   const mes = infoMesLoja(chaveMesLoja());
-  const liquido = somar(vendas, 'entrou') - somar(vendas, 'custo'), desconto = somar(vendas, 'desconto');
+  const entrou = somar(vendas, 'entrou'), liquido = entrou - somar(vendas, 'custo');   // entrou = bruto já sem o desconto
   const valor = v => visivel ? fmt.moeda(v) : '•••••••';
   function trocarOlho() { setVisivel(!visivel); localStorage.setItem(CHAVE_OLHO, String(!visivel)); }
   return (
@@ -287,7 +287,7 @@ export function CartaoVendas({ sinal, onAbrir }) {
         <span className="min-w-0 flex-1 pr-6">
           <span className="block text-slate-500 text-xs font-medium">Líquido da Loja <span className="text-slate-400 font-normal whitespace-nowrap">· {mes.inicio}–{mes.fim}</span></span>
           <span className={`block text-xl font-bold mt-0.5 ${visivel && liquido < 0 ? 'text-red-500' : 'text-slate-800'}`}>{valor(liquido)}</span>
-          <span className="block text-xs font-medium mt-0.5 text-slate-400">Bruto: {valor(somar(vendas, 'bruto'))}{desconto > 0 && <> · Desconto: {valor(desconto)}</>}</span>
+          <span className="block text-xs font-medium mt-0.5 text-slate-400">Entrou: {valor(entrou)}</span>
         </span>
       </button>
       <button type="button" onClick={trocarOlho} title={visivel ? 'Ocultar valores' : 'Mostrar valores'} aria-label={visivel ? 'Ocultar valores' : 'Mostrar valores'}
