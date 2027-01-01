@@ -13,7 +13,7 @@
 //    internet), o daqui ganha um número novo — nada se perde.
 // ============================================================
 import { apagarSenhas } from './senhas.js';
-import { acertarCodigos } from './codigosLoja.js';
+import { acertarCodigos } from './codigos.js';
 import db, { aoGravar, nomesTabelas, chaveDe, lerTabela, substituirTabelas, iniciarBanco, lerBaseSync, gravarBaseSync, guardarCopiaAntes } from './banco.js';
 import { registrarGravacao } from './gravacoes';
 import { comoTexto, juntarTudo } from './juntar.js';

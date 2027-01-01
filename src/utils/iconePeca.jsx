@@ -65,7 +65,7 @@ const REGRAS = [
   ['carcaca',     /carcaca|tampa|moldura|gabinete|\bbase\b|palmrest|\baro\b/],
 ];
 
-const normalizar = t => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+export const normalizar = t => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 
 export function tipoDaPeca(nome, categoria) {
   for (const texto of [nome, categoria]) {
