@@ -334,16 +334,19 @@ export default function Produtos({ loja = false }) {
       {/* Modal edição (admin) */}
       {modal && (
         <div className="fixed inset-0 !mt-0 bg-black/50 z-50 flex items-start justify-center p-4 overflow-y-auto">
-          <div className="bg-white rounded-2xl w-full max-w-lg my-8 shadow-2xl">
+          <div className="bg-white rounded-2xl w-full max-w-lg md:max-w-5xl my-8 md:my-auto shadow-2xl">
             <div className="flex items-center justify-between px-6 py-4 border-b">
               <h2 className="font-bold text-slate-800">{editando ? 'Editar Produto' : 'Novo Produto'}</h2>
               <button onClick={() => setModal(false)} className="text-slate-400 hover:text-slate-600 text-2xl leading-none">×</button>
             </div>
             <form onSubmit={salvar} className="p-6">
-              <div className="grid sm:grid-cols-2 gap-4">
-                <div className="sm:col-span-2">
-                  <EditarFotoPeca produto={form} foto={fotoForm} onFoto={setFotoForm} />
-                </div>
+              {/* No computador fica na horizontal: foto à esquerda, campos à direita */}
+              <div className="grid gap-4 md:gap-6 md:grid-cols-[2fr_3fr]">
+              <div className="min-w-0 flex flex-col gap-4">
+                <FotoPeca produto={form} foto={fotoForm} icone={72} className="hidden md:flex w-full flex-1 min-h-[14rem] max-h-[24rem] rounded-xl border border-slate-200" />
+                <EditarFotoPeca produto={form} foto={fotoForm} onFoto={setFotoForm} miniaturaSoCelular />
+              </div>
+              <div className="min-w-0 grid sm:grid-cols-2 gap-4 md:gap-3 content-start">
                 <div className="sm:col-span-2">
                   <label className="label">Nome *</label>
                   <input required className="input-field" value={form.nome||''} onChange={upd('nome')}/>
@@ -374,6 +377,7 @@ export default function Produtos({ loja = false }) {
                     options={[{value:1,label:'Ativo'},{value:0,label:'Inativo'}]}/>
                 )}
                 <Field label="Descrição" value={form.descricao} onChange={upd('descricao')} rows={2} span={2}/>
+              </div>
               </div>
               <div className="flex justify-end gap-3 mt-6">
                 <button type="button" onClick={() => setModal(false)} className="btn-secondary">Cancelar</button>

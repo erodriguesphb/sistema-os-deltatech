@@ -7,7 +7,7 @@ import { FotoPeca } from '../utils/iconePeca';
 
 const AJUDA_COLAR = 'Não há imagem copiada. No Google, abra a foto e use "Copiar imagem" (e não "Copiar endereço da imagem").';
 
-export default function EditarFotoPeca({ produto, foto, onFoto, semMiniatura = false }) {
+export default function EditarFotoPeca({ produto, foto, onFoto, semMiniatura = false, miniaturaSoCelular = false }) {
   const [ocupado, setOcupado] = useState(false);
   const [msg, setMsg] = useState('');
   const [sobre, setSobre] = useState(false);
@@ -66,7 +66,7 @@ export default function EditarFotoPeca({ produto, foto, onFoto, semMiniatura = f
   return (
     <div onDragOver={e => { e.preventDefault(); setSobre(true); }} onDragLeave={() => setSobre(false)} onDrop={soltou}
       className={`rounded-xl border p-3 flex gap-3 ${sobre ? 'border-blue-500 bg-blue-50' : 'border-slate-200'}`}>
-      <div className={`relative flex-shrink-0 ${semMiniatura ? 'hidden' : ''}`}>
+      <div className={`relative flex-shrink-0 ${semMiniatura ? 'hidden' : miniaturaSoCelular ? 'md:hidden' : ''}`}>
         <FotoPeca produto={produto} foto={foto} icone={44} className="w-20 h-20 sm:w-28 sm:h-28 rounded-lg border border-slate-200" />
         {ocupado && <div className="absolute inset-0 flex items-center justify-center rounded-lg bg-white/70"><Loader2 size={22} className="animate-spin text-blue-600" /></div>}
       </div>
