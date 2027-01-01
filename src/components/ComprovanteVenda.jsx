@@ -6,12 +6,58 @@ import api, { fmt } from '../utils/api';
 import { useEmpresa } from '../context/EmpresaContext';
 import { BOBINAS, carregarBobina, connectBluetooth, salvarBobina, supports } from '../utils/escpos';
 import { imprimirTermica, paginaTermica } from '../utils/impressaoTermica';
-import { comprovanteBluetooth, corpoComprovante, ehCNPJ, soCodigo, textoComprovante, trocoDe } from '../utils/comprovanteVenda';
+import { comprovanteBluetooth, corpoComprovante, documentoFormatado, ehCNPJ, soCodigo, textoComprovante, trocoDe } from '../utils/comprovanteVenda';
 import { lerNumeroBR } from '../utils/numeroBR';
+import { normalizar } from '../utils/iconePeca';
 import { PAGAMENTOS } from './FluxoStatus';
 import Janela from './Janela';
 
 const VAZIO = { forma_pagamento: '', recebido: '', cliente: '', documento: '' };
+
+// Campo que procura nos clientes cadastrados enquanto digita. Também aceita um nome que não está no cadastro.
+function CampoCliente({ id, rotulo, max, minimo, valor, onDigitar, onEscolher }) {
+  const [achados, setAchados] = useState(null);      // null = lista fechada
+  const [marcado, setMarcado] = useState(0);
+  const espera = useRef(null), pedido = useRef(0);
+  const fechar = () => { clearTimeout(espera.current); pedido.current++; setAchados(null); };
+  useEffect(() => () => { clearTimeout(espera.current); pedido.current++; }, []);
+  function digitar(v) {
+    onDigitar(v); fechar();
+    const busca = v.trim();
+    if (busca.length < minimo) return;
+    const n = pedido.current;
+    // "maria souza" também acha "Maria José Souza": pede pela palavra maior e confere as outras aqui
+    const palavras = /[a-z]/i.test(normalizar(busca)) && !/\d/.test(busca) ? normalizar(busca).split(/\s+/) : [];
+    const pedir = palavras.length ? [...palavras].sort((a, b) => b.length - a.length)[0] : busca;
+    espera.current = setTimeout(() => api.get(`/clientes?busca=${encodeURIComponent(pedir)}`)
+      .then(r => { if (n === pedido.current) { setMarcado(0); setAchados(r.data.filter(c => palavras.every(p => normalizar(`${c.nome} ${c.email || ''}`).includes(p))).slice(0, 6)); } }).catch(() => {}), 200);
+  }
+  const escolher = c => { fechar(); onEscolher(c); };
+  function tecla(e) {
+    if (!achados?.length) return;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); setMarcado(m => (m + (e.key === 'ArrowDown' ? 1 : -1) + achados.length) % achados.length); }
+    else if (e.key === 'Enter') { e.preventDefault(); escolher(achados[marcado]); }
+    else if (e.key === 'Escape') fechar();
+  }
+  return (
+    <div className="relative">
+      <label className="label" htmlFor={id}>{rotulo}</label>
+      <input id={id} maxLength={max} autoComplete="off" role="combobox" aria-expanded={!!achados?.length} aria-controls={`${id}-lista`} className="input-field" value={valor}
+        onChange={e => digitar(e.target.value)} onKeyDown={tecla} onBlur={fechar}/>
+      {achados?.length > 0 && (
+        <ul id={`${id}-lista`} role="listbox" className="absolute left-0 right-0 top-full mt-1 z-20 bg-white border border-slate-200 rounded-xl shadow-xl max-h-64 overflow-y-auto py-1">
+          {achados.map((c, i) => (
+            <li key={c.id} role="option" aria-selected={i === marcado} onMouseDown={e => e.preventDefault()} onClick={() => escolher(c)}
+              className={`px-3 py-2 cursor-pointer hover:bg-blue-50 ${i === marcado ? 'bg-blue-50' : ''}`}>
+              <p className="text-sm font-semibold text-slate-700 break-words">{c.nome}</p>
+              <p className="text-xs text-slate-500">{[c.cpf_cnpj ? documentoFormatado(c.cpf_cnpj) : 'Sem CPF/CNPJ no cadastro', c.telefone].filter(Boolean).join(' · ')}</p>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
 
 export default function ComprovanteVenda({ grupo, nova, onFechar }) {
   const { empresa } = useEmpresa();
@@ -22,17 +68,30 @@ export default function ComprovanteVenda({ grupo, nova, onFechar }) {
   const [erro, setErro] = useState('');
   const [ocupado, setOcupado] = useState(false);
   const [altura, setAltura] = useState(500);
+  const docDoCadastro = useRef('');     // CPF/CNPJ que veio do cadastro: se o nome mudar, ele sai junto
   const gravado = useRef(JSON.stringify(VAZIO));
 
   useEffect(() => {
     api.get(`/loja/vendas/comprovante/${grupo}`).then(({ data }) => {
       const c = { forma_pagamento: data.forma_pagamento || '', recebido: data.recebido ? String(data.recebido).replace('.', ',') : '', cliente: data.cliente || '', documento: data.documento || '' };
       gravado.current = JSON.stringify(c);
+      docDoCadastro.current = c.documento;
       setCampos(c); setVenda(data);
     }).catch(e => setErro(e.response?.data?.erro || 'Não consegui abrir o comprovante.'));
   }, [grupo]);
 
   const mudar = (c, v) => { setAviso(''); setCampos(x => ({ ...x, [c]: v })); };
+  // Nome trocado à mão: o CPF do cliente anterior não pode ficar no comprovante
+  function digitarNome(v) {
+    setAviso('');
+    setCampos(x => ({ ...x, cliente: v, documento: docDoCadastro.current && x.documento === docDoCadastro.current ? '' : x.documento }));
+  }
+  function escolherCliente(c) {
+    const doc = c.cpf_cnpj ? documentoFormatado(c.cpf_cnpj) : '', antigo = docDoCadastro.current;
+    docDoCadastro.current = doc;
+    setAviso('');
+    setCampos(x => ({ ...x, cliente: c.nome, documento: doc || (x.documento === antigo ? '' : x.documento) }));
+  }
   const dados = { ...campos, recebido: campos.forma_pagamento === 'Dinheiro' ? lerNumeroBR(campos.recebido) : 0 };
   const c = venda && { ...venda, ...dados };
   const doc = soCodigo(campos.documento);
@@ -88,10 +147,8 @@ export default function ComprovanteVenda({ grupo, nova, onFechar }) {
               </div>
             )}
             <div className="grid sm:grid-cols-2 gap-3">
-              <div><label className="label" htmlFor="cv-cliente">Cliente (opcional)</label>
-                <input id="cv-cliente" maxLength={120} className="input-field" value={campos.cliente} onChange={e => mudar('cliente', e.target.value)}/></div>
-              <div><label className="label" htmlFor="cv-doc">CPF ou CNPJ (opcional)</label>
-                <input id="cv-doc" maxLength={20} className="input-field" value={campos.documento} onChange={e => mudar('documento', e.target.value)}/></div>
+              <CampoCliente id="cv-cliente" rotulo="Cliente (opcional)" max={120} minimo={2} valor={campos.cliente} onDigitar={digitarNome} onEscolher={escolherCliente}/>
+              <CampoCliente id="cv-doc" rotulo="CPF ou CNPJ (opcional)" max={20} minimo={3} valor={campos.documento} onDigitar={v => mudar('documento', v)} onEscolher={escolherCliente}/>
             </div>
             {doc && doc.length !== 11 && doc.length !== 14 && <p className="text-xs text-orange-700">Confira o número: CPF tem 11 dígitos e CNPJ tem 14.</p>}
             {ehCNPJ(doc) && <p className="text-sm text-orange-800 bg-orange-50 rounded-lg p-3 flex gap-2"><AlertTriangle size={16} className="flex-shrink-0 mt-0.5"/> Venda para empresa precisa de nota fiscal. Este comprovante não substitui a nota.</p>}
