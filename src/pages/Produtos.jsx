@@ -205,7 +205,7 @@ export default function Produtos({ loja = false }) {
       <div className="flex items-center justify-between gap-3 flex-wrap">
         <h1 className="titulo-metal">{loja ? 'Loja' : 'Peças & Estoque'}</h1>
         <div className="flex gap-2 flex-wrap">
-          {podeVender && <button onClick={() => setHistorico(1)} className="btn-secondary"><History size={16}/> Vendas</button>}
+          {podeVender && !isAdmin && <button onClick={() => setHistorico(1)} className="btn-secondary"><History size={16}/> Vendas</button>}
           {podeVender && <button onClick={() => setVendaRapida(true)} className="btn-primary !bg-green-700 hover:!bg-green-800"><ShoppingCart size={16}/> Venda rápida</button>}
           {pode('produtos','criar') && <button onClick={abrirNovo} className="btn-primary"><Plus size={16}/> Novo Produto</button>}
         </div>

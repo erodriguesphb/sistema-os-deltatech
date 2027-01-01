@@ -309,7 +309,7 @@ Relatórios → botão **"MEI e contador"** (`MeiContador.jsx`, rota `src/servid
 - Três caminhos, com ou sem leitor: botão **Vender** no produto, **Venda rápida** (vários itens: leitor, nome ou toque na foto) e **Vendas** (histórico). Telas em `VendaLoja.jsx`, rotas em `rotas/vendas-loja.js` (`/loja/vendas`, montada antes de `/loja`).
 - Tabela `loja_vendas`: uma linha por produto, `grupo` = a venda. **Desfazer** marca `desfeita_em` e devolve ao estoque; nunca apague a linha.
 - **Desconto** (14.2) em R$ ou % da venda inteira, dividido entre os itens em centavos. Preço cheio, desconto e custo do dia ficam em `loja_venda_valores`; `loja_vendas.valor_unitario` já é com desconto. "Vendas" mostra Bruto, Desconto, Entrou (bruto − desconto) e Líquido (entrou − custo, só Administrador).
-- **Cartão "Líquido da Loja"** (14.3, `CartaoVendas`): no alto da aba, só Administrador, pelo mês da loja, no estilo do "Líquido do mês" do Painel. Não soma com o do Painel.
+- **Cartão "Líquido da Loja"** (14.3, `CartaoVendas`): no alto da aba, só Administrador, pelo mês da loja, no estilo do "Líquido do mês" do Painel. Não soma com o do Painel. Clicar nele abre as vendas; o botão "Vendas" só aparece para técnico, que não vê o cartão (14.4).
 - Sem estoque suficiente avisa e deixa vender assim mesmo (estoque negativo). A conta é sempre do servidor.
 - **Fora de relatórios, Painel e MEI** (escolha do dono). Para o MEI, a venda ainda precisa ser lançada em Outras receitas.
 - Permissão própria `vendas_loja` (desligada para técnicos até o dono ligar). Quem edita produto também vende e pode dar desconto (o preço só é digitado se o cadastro está zerado). Técnico vê e desfaz só as próprias vendas.
