@@ -7,6 +7,7 @@ import { useAuth } from '../context/AuthContext';
 import EditarFotoPeca from '../components/EditarFotoPeca';
 import { FotoPeca } from '../utils/iconePeca';
 import { BarraVendida, CartaoVendas, HistoricoVendas, RankingVendas, VendaRapida, VenderProduto } from '../components/VendaLoja';
+import { RankingOS } from '../components/Ranking';
 import ViewToggle, { useViewMode } from '../components/ViewToggle';
 
 const marcaModelo = p => [p.marca, p.modelo].filter(Boolean).join(' · ');
@@ -212,6 +213,7 @@ export default function Produtos({ loja = false }) {
         </div>
       </div>
 
+      {!loja && isAdmin && <RankingOS tipo="produto" fotos={fotos} sinal={lista}/>}
       {loja && isAdmin && <CartaoVendas sinal={lista} onAbrir={() => setHistorico('mes')} onRanking={() => setVerRanking(true)}/>}
 
       <div className="flex gap-3 flex-wrap items-stretch">

@@ -771,6 +771,26 @@ router.get('/pecas-usadas', exigirPermissao('relatorios','visualizar'), (req, re
   res.json(ehAdmin(req) ? rows : semCampos(rows, CAMPOS_ITENS_VALOR));
 });
 
+// ─── GET /api/relatorios/ranking-itens?tipo=servico|produto&periodo=mes|30|tudo ───
+// Botão "ranking" de Serviços e de Peças / Estoque. Mesma conta dos relatórios acima, juntando por cadastro.
+router.get('/ranking-itens', apenasAdmin, (req, res) => {
+  const tipo = req.query.tipo === 'produto' ? 'produto' : 'servico', tabela = tipo === 'produto' ? 'produtos' : 'servicos';
+  const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const hoje = new Date();
+  let inicio = '0000-01-01', fim = '9999-12-31';
+  if (req.query.periodo === 'mes') { const p = periodoDe(hoje, 'ciclo'); [inicio, fim] = limitesPeriodo(p.ano, p.mes, 'ciclo').map(iso); }
+  if (req.query.periodo === '30') { inicio = iso(new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate() - 29)); fim = iso(hoje); }
+  const m = new Map();
+  for (const r of itensUsados(tipo, tabela, `x.id AS id, ${tipo === 'produto' ? 'x.unidade' : "'x'"} AS unidade,`, inicio, fim)) {
+    const k = r.id || `avulso ${String(r.nome || '').trim().toLowerCase()}`;
+    const p = m.get(k) || { k, id: r.id, nome: r.nome, categoria: r.categoria, unidade: r.unidade || 'un', quantidade: 0, entrou: 0 };
+    p.quantidade += r.quantidade; p.entrou += r.receita_total;
+    m.set(k, p);
+  }
+  const { n } = db.prepare(`SELECT COUNT(DISTINCT os.id) AS n FROM itens_os io JOIN ordens_servico os ON os.id = io.ordem_id WHERE io.tipo = ? AND ${PAGA} AND ${noPeriodo}`).get(tipo, inicio, fim);
+  res.json({ total: n, lista: [...m.values()].sort((a, b) => b.quantidade - a.quantidade || b.entrou - a.entrou || String(a.nome).localeCompare(String(b.nome))) });
+});
+
 // ─── GET /api/relatorios/tecnicos?inicio=&fim= ───────────────────────────────
 router.get('/tecnicos', exigirPermissao('relatorios','visualizar'), (req, res) => {
   const { inicio = '0000-01-01', fim = '9999-12-31' } = req.query;

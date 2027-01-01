@@ -6,6 +6,7 @@ import { usePermissoes } from '../context/PermissoesContext';
 import { useAuth } from '../context/AuthContext';
 import { IconeServico, tipoDoServico } from '../utils/iconeServico';
 import { normalizar } from '../utils/iconePeca';
+import { RankingOS } from '../components/Ranking';
 import ViewToggle, { useViewMode } from '../components/ViewToggle';
 
 const EMPTY = { nome:'', descricao:'', preco:0, preco_custo:0, categoria:'' };
@@ -154,6 +155,8 @@ export default function Servicos() {
         <h1 className="titulo-metal">Serviços</h1>
         {pode('servicos','criar') && <button onClick={abrirNovo} className="btn-primary"><Plus size={16}/> Novo Serviço</button>}
       </div>
+
+      {isAdmin && <RankingOS tipo="servico" sinal={todos}/>}
 
       <div className="flex gap-3 items-stretch flex-wrap">
         <div className="relative flex-1 min-w-48">
