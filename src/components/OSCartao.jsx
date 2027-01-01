@@ -25,7 +25,7 @@ export const COR = {
 // Etapas: Entrada → Bancada → Pronto → Entregue
 const ETAPA = { orcamento: 1, aberto: 1, em_andamento: 2, aguardando_peca: 2, aguardando_cliente: 2, finalizado: 3, aguardando_pagamento: 3, entregue: 4, sem_reparo: 4, cancelado: 1 };
 
-const AVISO = {
+export const AVISO = {
   verde:    'bg-green-100 text-green-800',
   vermelho: 'bg-red-100 text-red-800',
   amarelo:  'bg-amber-100 text-amber-800',

@@ -60,6 +60,14 @@ export function limitesPeriodo(ano, mes, modo) {
   if (modo === 'ciclo') return [new Date(ano, mes - 2, DIA_VIRADA), new Date(ano, mes - 1, DIA_VIRADA - 1)];
   return [new Date(ano, mes - 1, 1), new Date(ano, mes, 0)];
 }
+// Período dos rankings: 'mes' (mês da loja), '30' (dias), '2026' (ano da loja) ou tudo. Devolve [início, fim] em AAAA-MM-DD.
+export function limitesRanking(periodo, hoje = new Date()) {
+  const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  if (periodo === 'mes') { const p = periodoDe(hoje, 'ciclo'); return limitesPeriodo(p.ano, p.mes, 'ciclo').map(iso); }
+  if (/^20\d\d$/.test(periodo || '')) return [iso(limitesPeriodo(Number(periodo), 1, 'ciclo')[0]), iso(limitesPeriodo(Number(periodo), 12, 'ciclo')[1])];
+  if (periodo === '30') return [iso(new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate() - 29)), iso(hoje)];
+  return ['0000-01-01', '9999-12-31'];
+}
 // Se o intervalo (AAAA-MM-DD) é UM mês da loja (começa no dia 22 e termina até o dia 21 seguinte),
 // devolve { ano, mes, inicio, fim (Date), dias_total, dias_passados }. Senão, null.
 export function mesDaLojaDoIntervalo(inicioIso, fimIso, agora = new Date()) {

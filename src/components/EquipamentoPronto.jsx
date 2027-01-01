@@ -36,7 +36,7 @@ const textoTempo = o => o.situacao === 'avisar'
   ? (o.dias_pronto ? `pronto há ${dias(o.dias_pronto)}` : 'pronto hoje')
   : (o.dias_aviso ? `avisado há ${dias(o.dias_aviso)}` : 'avisado hoje');
 
-async function abrirWhatsApp(o, empresa) {
+export async function abrirWhatsApp(o, empresa) {
   const link = await linkDaOS(o).then(i => i?.url || '').catch(() => '');
   window.open(`https://wa.me/${normalizarTelefone(o.cliente_telefone)}?text=${encodeURIComponent(textoProntoWhatsApp(o, empresa, link))}`, '_blank', 'noopener,noreferrer');
 }

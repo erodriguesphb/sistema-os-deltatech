@@ -4,7 +4,7 @@ import { Router, multer, path, fs, __dirname } from '../roteador.js';
 import { autenticar, apenasAdmin } from '../middleware.js';
 import { exigirPermissao } from '../middleware.js';
 import { lerContas } from './lembretes-contas.js';
-import { calcularPrevisao, periodoDe, limitesPeriodo, sqlPeriodo, INICIO_LOJA, mesDaLojaDoIntervalo } from '../previsao.js';
+import { calcularPrevisao, periodoDe, limitesPeriodo, limitesRanking, sqlPeriodo, INICIO_LOJA, mesDaLojaDoIntervalo } from '../previsao.js';
 import { horasDeLoja, HORAS_DIA } from '../../utils/horarioLoja.js';
 import { ESPERA, deUtc, inicioEspera, periodosDeEspera, horasSemEspera } from '../../utils/esperaCliente.js';
 import { sqDesde, sqHistorico } from '../espera.js';
@@ -54,7 +54,7 @@ const FINALIZADA = `os.status IN ('entregue','sem_reparo')`;   // concluída: o 
 const PAGA = `os.status = 'entregue'`;
 // Retorno em garantia: OS aberta porque um aparelho voltou (tabela os_retornos_garantia).
 // Não entra no "Total de OS" (só OS novas); tem contador próprio (regra do dono em 22/12/2026).
-const RETORNO = `EXISTS (SELECT 1 FROM os_retornos_garantia rg WHERE rg.ordem_id = os.id)`;   // custos, peças, mão de obra e desconto: só de OS entregue
+export const RETORNO = `EXISTS (SELECT 1 FROM os_retornos_garantia rg WHERE rg.ordem_id = os.id)`;   // custos, peças, mão de obra e desconto: só de OS entregue
 const sqAnalise = `COALESCE((SELECT a.valor FROM os_analise_cobrada a WHERE a.ordem_id = os.id), 0)`;
 const sqRecebido = `(CASE WHEN os.status = 'entregue' THEN os.valor_total WHEN os.status = 'sem_reparo' OR ${TAXA_CANCELADA} THEN ${sqAnalise} ELSE 0 END)`;
 const RECEBEU = `(os.status = 'entregue' OR (os.status = 'sem_reparo' AND ${sqAnalise} > 0) OR ${TAXA_CANCELADA})`;
@@ -776,12 +776,7 @@ router.get('/pecas-usadas', exigirPermissao('relatorios','visualizar'), (req, re
 // serviço conta uma vez por OS, mesmo com vários aparelhos (ex.: 10 ONTs numa OS = 1 reparo, regra do dono em 01/01/2027).
 router.get('/ranking-itens', apenasAdmin, (req, res) => {
   const tipo = req.query.tipo === 'produto' ? 'produto' : 'servico', tabela = tipo === 'produto' ? 'produtos' : 'servicos';
-  const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-  const hoje = new Date();
-  let inicio = '0000-01-01', fim = '9999-12-31';
-  if (req.query.periodo === 'mes') { const p = periodoDe(hoje, 'ciclo'); [inicio, fim] = limitesPeriodo(p.ano, p.mes, 'ciclo').map(iso); }
-  if (/^20\d\d$/.test(req.query.periodo || '')) { const a = Number(req.query.periodo); inicio = iso(limitesPeriodo(a, 1, 'ciclo')[0]); fim = iso(limitesPeriodo(a, 12, 'ciclo')[1]); }
-  if (req.query.periodo === '30') { inicio = iso(new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate() - 29)); fim = iso(hoje); }
+  const [inicio, fim] = limitesRanking(req.query.periodo);
   const m = new Map();
   for (const r of itensUsados(tipo, tabela, `x.id AS id, ${tipo === 'produto' ? 'x.unidade' : "'OS'"} AS unidade, GROUP_CONCAT(DISTINCT io.ordem_id) AS ordens,`, inicio, fim)) {
     if (!r.id && !String(r.nome || '').trim() && !r.receita_total) continue;   // linha em branco, de R$ 0,00, não é serviço

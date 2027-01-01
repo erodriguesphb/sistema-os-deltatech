@@ -1,6 +1,7 @@
 import { apagarSenhas } from '../senhas.js';
 import { CANAIS, ehUsada, textoAprovacao } from '../../utils/textosLei.js';
-import { sqDataRecebimento } from './relatorios.js';
+import { sqDataRecebimento, RETORNO } from './relatorios.js';
+import { limitesRanking } from '../previsao.js';
 import { sqDataServico } from './mei.js';
 import { diaLocal, lerDatas, guardarDatas, aoFechar, erroNaSaida, erroNoPagamento } from '../datasFechamento.js';
 import { levarAparelho } from '../trocarCliente.js';
@@ -183,6 +184,48 @@ router.get('/prontas', (req, res) => {
     return { ...o, dias_pronto: o.pronto_em ? diasDeLoja(utc(o.pronto_em), agora) : null, dias_aviso,
       avisado_em: vale ? aviso : null, avisado_por: vale ? aviso_por : null, situacao: situacaoDoAviso(vale, dias_aviso) };
   }));
+});
+
+// GET /api/ordens/abertas — tudo o que ainda não saiu da loja ou não foi pago, da mais parada para a mais nova.
+// status_desde: desde quando está no status (ou desde quando espera o cliente, se a loja informou).
+// IMPORTANTE: precisa vir ANTES de /:id
+router.get('/abertas', (req, res) => {
+  res.json(db.prepare(`
+    SELECT * FROM (
+      SELECT os.id, os.numero, os.status, os.created_at, os.data_entrada, os.data_previsao, os.data_pagamento_prometida, os.valor_total,
+             COALESCE((SELECT COALESCE(${sqDesde}, h.inicio) FROM os_status_historico h WHERE h.ordem_id = os.id ORDER BY h.inicio DESC, h.id DESC LIMIT 1), os.data_entrada) AS status_desde,
+             c.nome AS cliente_nome, c.telefone AS cliente_telefone,
+             e.tipo AS equip_tipo, e.marca AS equip_marca, e.modelo AS equip_modelo
+      FROM ordens_servico os
+      LEFT JOIN clientes c ON c.id = os.cliente_id
+      LEFT JOIN equipamentos e ON e.id = os.equipamento_id
+      WHERE os.status NOT IN ('entregue','sem_reparo','cancelado'))
+    ORDER BY status_desde, id`).all());
+});
+
+// GET /api/ordens/ranking-aparelhos?por=tipo|marca&periodo= — aparelhos que mais chegam, pela data de entrada.
+// Igual ao "Total de OS": conta toda OS nova, menos retorno em garantia. Não tem valor nenhum: todos podem ver.
+// IMPORTANTE: precisa vir ANTES de /:id
+router.get('/ranking-aparelhos', (req, res) => {
+  const por = req.query.por === 'marca' ? 'marca' : 'tipo', outro = por === 'marca' ? 'tipo' : 'marca';
+  const [inicio, fim] = limitesRanking(req.query.periodo);
+  const limpo = v => String(v || '').trim().replace(/\s+/g, ' ');
+  const chave = v => limpo(v).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const vazio = v => /^(|-+|n\/?a|s\/?m|sem marca|nao informad[oa])$/.test(chave(v));
+  const linhas = db.prepare(`SELECT e.tipo, e.marca FROM ordens_servico os LEFT JOIN equipamentos e ON e.id = os.equipamento_id
+    WHERE NOT ${RETORNO} AND date(os.data_entrada, 'localtime') BETWEEN ? AND ? ORDER BY os.id DESC`).all(inicio, fim);
+  const soma = (m, v) => { const k = chave(v), p = m.get(k) || { k, nome: limpo(v), n: 0 }; p.n++; m.set(k, p); return p; };
+  const maior = m => [...m.values()].sort((a, b) => b.n - a.n)[0]?.nome || null;
+  const mapa = new Map(), dentro = new Map();
+  let sem = 0;
+  for (const l of linhas) {
+    if (vazio(l[por])) { sem++; continue; }
+    const { k } = soma(mapa, l[por]);
+    if (!dentro.has(k)) dentro.set(k, new Map());
+    if (!vazio(l[outro])) soma(dentro.get(k), l[outro]);
+  }
+  res.json({ total: linhas.length, sem, lista: [...mapa.values()].map(p => ({ k: p.k, nome: p.nome, unidade: 'OS', quantidade: p.n, mais: maior(dentro.get(p.k)) }))
+    .sort((a, b) => b.quantidade - a.quantidade || a.nome.localeCompare(b.nome)) });
 });
 
 // GET /api/ordens?busca=&status=&periodo_inicio=&periodo_fim=&nf_pj=

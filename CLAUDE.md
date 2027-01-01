@@ -324,6 +324,13 @@ Relatórios → botão **"MEI e contador"** (`MeiContador.jsx`, rota `src/servid
 - Nome repetido só avisa no formulário, não trava.
 - **Categoria sempre em maiúsculo** (14.0) em Serviços, Peças e Loja: `categoriaMaiuscula` em `src/utils/categoria.js`, ao gravar e ao ler.
 
+## Ordens de Serviço: em aberto, aparelhos e status (Versão 15.0, 01/01/2027)
+
+- `OSAbertas.jsx`, no alto da tela. **OS em aberto:** o que fazer em cada uma, da mais parada para a mais nova (rota `GET /ordens/abertas`), com WhatsApp. O número é o do Painel (sem as Finalizado); as prontas aparecem à parte.
+- **Aparelhos e ranking:** por tipo ou marca, pela data de entrada, sem retorno em garantia (rota `GET /ordens/ranking-aparelhos`). Não tem valores, então todos veem. "Notebook" e "NOTEBOOK" contam juntos; marca vazia ou "N/A" fica fora.
+- **Status em botões** com a quantidade, já com a busca aplicada. Status sem nenhuma OS não aparece.
+- Períodos dos rankings das OS: `limitesRanking` em `previsao.js`.
+
 ## Canceladas e filtro por status (Versão 12.1, 28/12/2026)
 
 - Painel → "OS por Status" conta também as canceladas (antes ficavam escondidas).

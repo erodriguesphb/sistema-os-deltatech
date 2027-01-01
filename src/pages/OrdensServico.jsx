@@ -5,9 +5,15 @@ import api, { fmt, STATUS_LABELS, STATUS_COLORS } from '../utils/api';
 import { usePermissoes } from '../context/PermissoesContext';
 import { useAuth } from '../context/AuthContext';
 import GarantiaBadge from '../components/GarantiaBadge';
+import { CartaoAbertas, RankingAparelhos } from '../components/OSAbertas';
+import { COR } from '../components/OSCartao';
 import ViewToggle, { useViewMode } from '../components/ViewToggle';
 
-const STATUSES = ['', 'orcamento', 'aberto', 'em_andamento', 'aguardando_peca', 'aguardando_cliente', 'finalizado', 'aguardando_pagamento', 'entregue', 'sem_reparo', 'cancelado'];
+const STATUSES = ['orcamento', 'aberto', 'em_andamento', 'aguardando_peca', 'aguardando_cliente', 'finalizado', 'aguardando_pagamento', 'entregue', 'sem_reparo', 'cancelado'];
+
+// "Em aberto" = o mesmo número do Painel (sem as prontas)
+const FORA_DE_ABERTO = ['finalizado', 'entregue', 'sem_reparo', 'cancelado'];
+const passa = (os, status) => !status || (status === 'ativas' ? !FORA_DE_ABERTO.includes(os.status) : os.status === status);
 
 // Versão GitHub: nota fiscal retirada do sistema — etiqueta "NF PJ" não aparece mais
 function NfPjBadge() {
@@ -26,7 +32,7 @@ export default function OrdensServico() {
   const isAdmin = usuario?.perfil === 'admin';
   const [searchParams, setSearchParams] = useSearchParams();
   const [modo, setModo] = useViewMode('ordens');
-  const [ordens, setOrdens] = useState([]);
+  const [todas, setTodas] = useState([]);   // já com a busca; o status é filtrado na tela, para os botões terem a quantidade
   const [busca, setBusca] = useState('');
   const [status, setStatus] = useState(searchParams.get('status') || '');
   const [nfPj, setNfPj] = useState('');
@@ -42,15 +48,27 @@ export default function OrdensServico() {
     setCarregando(true);
     const params = new URLSearchParams();
     if (busca) params.set('busca', busca);
-    if (status) params.set('status', status);
     if (clienteId) params.set('cliente_id', clienteId);
     if (nfPj) params.set('nf_pj', nfPj);
     api.get(`/ordens?${params}`)
-      .then(r => setOrdens(r.data))
+      .then(r => setTodas(r.data))
       .finally(() => setCarregando(false));
   }
 
-  useEffect(() => { load(); }, [busca, status, clienteId, nfPj]);
+  useEffect(() => { load(); }, [busca, clienteId, nfPj]);
+
+  const ordens = todas.filter(os => passa(os, status));
+  const chip = (k, nome) => {
+    const n = todas.filter(os => passa(os, k)).length, ativo = status === k;
+    if (!n && k && !ativo) return null;
+    return (
+      <button key={k} type="button" onClick={() => setStatus(ativo ? '' : k)} aria-pressed={ativo}
+        className={`flex-shrink-0 inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors ${ativo ? 'bg-blue-600 border-blue-600 text-white' : 'bg-white border-slate-200 text-slate-600 hover:border-blue-300'}`}>
+        {COR[k] && <span className={`w-2 h-2 rounded-full ring-1 ring-white ${COR[k].ponto}`}/>}
+        {nome} <span className={ativo ? 'text-blue-100' : 'text-slate-400'}>{n}</span>
+      </button>
+    );
+  };
 
   return (
     <div className="space-y-5">
@@ -58,6 +76,8 @@ export default function OrdensServico() {
         <h1 className="titulo-metal">Ordens de Serviço</h1>
         {pode('ordens','criar') && <Link to="/ordens/nova" className="btn-primary"><Plus size={16}/> Nova OS</Link>}
       </div>
+
+      {!clienteId && <div className="flex gap-3 flex-wrap"><CartaoAbertas sinal={todas}/><RankingAparelhos sinal={todas}/></div>}
 
       {clienteId && (
         <div className="flex items-center gap-2 bg-blue-50 border border-blue-200 rounded-lg px-4 py-2 text-sm text-blue-700">
@@ -73,12 +93,12 @@ export default function OrdensServico() {
           <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"/>
           <input className="input-field pl-9" placeholder="Buscar número, cliente, modelo..." value={busca} onChange={e => setBusca(e.target.value)}/>
         </div>
-        <select className="input-field w-auto" value={status} onChange={e => setStatus(e.target.value)}>
-          <option value="">Todos os status</option>
-          <option value="ativas">Em aberto (todas ativas)</option>
-          {STATUSES.slice(1).map(s => <option key={s} value={s}>{STATUS_LABELS[s]}</option>)}
-        </select>
         <ViewToggle modo={modo} onChange={setModo}/>
+      </div>
+      <div className="flex gap-2 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0">
+        {chip('', 'Todas')}
+        {chip('ativas', 'Em aberto')}
+        {STATUSES.map(s => chip(s, STATUS_LABELS[s]))}
       </div>
 
       {/* Lista */}
