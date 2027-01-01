@@ -9,15 +9,39 @@ const negativo = b => ['preco_custo', 'preco_venda', 'estoque_minimo'].some(c =>
 
 // As mesmas rotas servem Peças / Estoque e a Loja (vitrine para consulta de preço), cada uma com as suas tabelas.
 // A Loja não entra em OS, relatórios, Painel nem sino. As permissões são as de Peças / Estoque.
-function criarRotas(tabela, fotos) {
+// detalhes: tabela de marca e modelo (só a Loja). Fica à parte, e não em colunas novas, para não travar a sincronização
+// dos aparelhos ainda na versão antiga. O código interno usa a coluna "codigo", que já existia.
+function criarRotas(tabela, fotos, detalhes) {
 const router = Router();
 router.use(autenticar);
 
+const detalhe = c => `(SELECT d.${c} FROM ${detalhes} d WHERE d.produto_id = ${tabela}.id ORDER BY d.id DESC LIMIT 1)`;
+const colunas = detalhes ? `*, ${detalhe('marca')} AS marca, ${detalhe('modelo')} AS modelo` : '*';
+const limpo = v => String(v ?? '').trim() || null;
+function gravarDetalhes(id, b) {
+  if (!detalhes) return;
+  const atual = db.prepare(`SELECT id FROM ${detalhes} WHERE produto_id = ? ORDER BY id DESC LIMIT 1`).get(id);
+  if (atual) db.prepare(`UPDATE ${detalhes} SET marca = ?, modelo = ? WHERE id = ?`).run(limpo(b.marca), limpo(b.modelo), atual.id);
+  else if (limpo(b.marca) || limpo(b.modelo)) db.prepare(`INSERT INTO ${detalhes} (produto_id, marca, modelo) VALUES (?, ?, ?)`).run(id, limpo(b.marca), limpo(b.modelo));
+}
+// Na Loja o código é o que o leitor de mão lê: dois produtos com o mesmo código abririam o errado
+function codigoRepetido(codigo, id = 0) {
+  if (!detalhes || !limpo(codigo)) return null;
+  const p = db.prepare(`SELECT nome FROM ${tabela} WHERE norm(codigo) = norm(?) AND id <> ?`).get(limpo(codigo), id);
+  return p ? `O código ${limpo(codigo)} já está no produto "${p.nome}".` : null;
+}
+
 router.get('/', (req, res) => {
-  const { busca, baixo_estoque } = req.query;
-  let sql = `SELECT * FROM ${tabela} WHERE 1=1`;
+  const { busca, baixo_estoque, codigo } = req.query;
+  let sql = `SELECT ${colunas} FROM ${tabela} WHERE 1=1`;
   const params = [];
-  if (busca) { sql += ' AND (norm(nome) LIKE norm(?) OR norm(codigo) LIKE norm(?))'; params.push(`%${busca}%`, `%${busca}%`); }
+  if (codigo) { sql += ' AND norm(codigo) = norm(?)'; params.push(codigo.trim()); }   // leitor de mão: código inteiro
+  if (busca && detalhes) {   // Loja: cada palavra pode estar no nome, na marca, no modelo, na categoria ou no código
+    for (const palavra of busca.trim().split(/\s+/)) {
+      sql += ` AND norm(nome || ' ' || COALESCE(codigo, '') || ' ' || COALESCE(categoria, '') || ' ' || COALESCE(${detalhe('marca')}, '') || ' ' || COALESCE(${detalhe('modelo')}, '')) LIKE norm(?)`;
+      params.push(`%${palavra}%`);
+    }
+  } else if (busca) { sql += ' AND (norm(nome) LIKE norm(?) OR norm(codigo) LIKE norm(?))'; params.push(`%${busca}%`, `%${busca}%`); }
   if (baixo_estoque === '1') { sql += ' AND estoque <= estoque_minimo AND ativo = 1'; }
   sql += ' ORDER BY nome';
   res.json(db.prepare(sql).all(...params).map(semCusto(req)));
@@ -41,7 +65,7 @@ router.put('/:id/foto', exigirPermissao('produtos', 'editar', 'criar'), (req, re
 });
 
 router.get('/:id', (req, res) => {
-  const p = db.prepare(`SELECT * FROM ${tabela} WHERE id = ?`).get(req.params.id);
+  const p = db.prepare(`SELECT ${colunas} FROM ${tabela} WHERE id = ?`).get(req.params.id);
   if (!p) return res.status(404).json({ erro: 'Produto não encontrado.' });
   res.json(semCusto(req)(p));
 });
@@ -50,10 +74,12 @@ router.post('/', exigirPermissao('produtos','criar'), (req, res) => {
   const { nome, descricao, codigo, categoria, preco_custo, preco_venda, estoque, estoque_minimo, unidade } = req.body;
   if (!nome) return res.status(400).json({ erro: 'Nome é obrigatório.' });
   if (negativo(req.body)) return res.status(400).json({ erro: negativo(req.body) });
+  if (codigoRepetido(codigo)) return res.status(400).json({ erro: codigoRepetido(codigo) });
   const r = db.prepare(`
     INSERT INTO ${tabela} (nome, descricao, codigo, categoria, preco_custo, preco_venda, estoque, estoque_minimo, unidade)
     VALUES (?,?,?,?,?,?,?,?,?)
-  `).run(nome, descricao??null, codigo??null, categoria??null, preco_custo||0, preco_venda||0, estoque||0, estoque_minimo||0, unidade||'un');
+  `).run(nome, descricao??null, limpo(codigo), categoria??null, preco_custo||0, preco_venda||0, estoque||0, estoque_minimo||0, unidade||'un');
+  gravarDetalhes(r.lastInsertRowid, req.body);
   res.status(201).json({ id: r.lastInsertRowid });
 });
 
@@ -62,6 +88,7 @@ router.put('/:id', exigirPermissao('produtos','editar'), (req, res) => {
   const atual = db.prepare(`SELECT estoque, preco_custo FROM ${tabela} WHERE id = ?`).get(req.params.id);
   if (!atual) return res.status(404).json({ erro: 'Produto não encontrado.' });
   if (negativo(req.body)) return res.status(400).json({ erro: negativo(req.body) });
+  if (codigoRepetido(codigo, req.params.id)) return res.status(400).json({ erro: codigoRepetido(codigo, req.params.id) });
   // Só troca o estoque se a pessoa mudou o número no formulário. Senão mantém o do banco:
   // uma OS pode ter dado baixa enquanto o formulário estava aberto (antes essa baixa se perdia).
   const mudouEstoque = estoque_lido === undefined || Number(estoque) !== Number(estoque_lido);
@@ -69,7 +96,8 @@ router.put('/:id', exigirPermissao('produtos','editar'), (req, res) => {
   db.prepare(`
     UPDATE ${tabela} SET nome=?, descricao=?, codigo=?, categoria=?, preco_custo=?, preco_venda=?,
     estoque=?, estoque_minimo=?, unidade=?, ativo=?, updated_at=CURRENT_TIMESTAMP WHERE id=?
-  `).run(nome, descricao??null, codigo??null, categoria??null, (ehAdmin(req) ? preco_custo : atual.preco_custo)||0, preco_venda||0, estoqueFinal, estoque_minimo||0, unidade||'un', ativo??1, req.params.id);
+  `).run(nome, descricao??null, limpo(codigo), categoria??null, (ehAdmin(req) ? preco_custo : atual.preco_custo)||0, preco_venda||0, estoqueFinal, estoque_minimo||0, unidade||'un', ativo??1, req.params.id);
+  gravarDetalhes(req.params.id, req.body);
   res.json({ mensagem: 'Produto atualizado.' });
 });
 
@@ -92,6 +120,7 @@ router.patch('/:id/estoque', exigirPermissao('produtos','editar'), (req, res) =>
 
 router.delete('/:id', exigirPermissao('produtos','excluir'), (req, res) => {
   db.prepare(`DELETE FROM ${fotos} WHERE produto_id = ?`).run(req.params.id);
+  if (detalhes) db.prepare(`DELETE FROM ${detalhes} WHERE produto_id = ?`).run(req.params.id);
   db.prepare(`DELETE FROM ${tabela} WHERE id = ?`).run(req.params.id);
   res.json({ mensagem: 'Produto excluído.' });
 });
@@ -100,4 +129,4 @@ return router;
 }
 
 export default criarRotas('produtos', 'produto_fotos');
-export const loja = criarRotas('loja_produtos', 'loja_fotos');
+export const loja = criarRotas('loja_produtos', 'loja_fotos', 'loja_detalhes');

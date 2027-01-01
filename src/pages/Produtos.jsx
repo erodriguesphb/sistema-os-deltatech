@@ -8,9 +8,10 @@ import EditarFotoPeca from '../components/EditarFotoPeca';
 import { FotoPeca } from '../utils/iconePeca';
 import ViewToggle, { useViewMode } from '../components/ViewToggle';
 
+const marcaModelo = p => [p.marca, p.modelo].filter(Boolean).join(' · ');
 const EMPTY = { nome:'', descricao:'', categoria:'', preco_custo:0, preco_venda:0, estoque:0, estoque_minimo:0, unidade:'un' };
 
-function ModalVisualizacao({ produto, foto, onFoto, onFechar, onEditar, podeEditar }) {
+function ModalVisualizacao({ produto, foto, loja, onFoto, onFechar, onEditar, podeEditar }) {
   const critico = produto.estoque <= produto.estoque_minimo;
 
   return (
@@ -56,6 +57,12 @@ function ModalVisualizacao({ produto, foto, onFoto, onFechar, onEditar, podeEdit
 
           {/* Grid de info */}
           <div className="grid grid-cols-2 gap-3">
+            {loja && [['Marca', produto.marca], ['Modelo', produto.modelo], ['Código interno', produto.codigo]].map(([rotulo, v]) => (
+              <div key={rotulo} className={`bg-slate-50 rounded-xl p-3 ${rotulo === 'Código interno' ? 'col-span-2' : ''}`}>
+                <p className="text-xs text-slate-400 font-medium mb-1">{rotulo}</p>
+                <p className="text-slate-700 font-semibold text-sm break-words">{v || '—'}</p>
+              </div>
+            ))}
             <div className="bg-slate-50 rounded-xl p-3">
               <p className="text-xs text-slate-400 font-medium mb-1">Valor de Venda</p>
               <p className="text-slate-800 font-bold text-base">{fmt.moeda(produto.preco_venda)}</p>
@@ -128,6 +135,18 @@ export default function Produtos({ loja = false }) {
 
   useEffect(() => { load(); }, [busca, apenasEsgotados]);
 
+  // Leitor de mão: digita o código e aperta Enter. Código inteiro abre o produto; o texto fica marcado para a próxima leitura.
+  async function lerCodigo(e) {
+    if (!loja || e.key !== 'Enter') return;
+    const campo = e.target, codigo = campo.value.trim();
+    if (!codigo) return;
+    e.preventDefault();
+    campo.select();
+    const r = await api.get(`${rota}?${new URLSearchParams({ codigo })}`).catch(() => null);
+    if (r?.data?.length === 1) setVisualizando(r.data[0]);
+    else setVisualizando(null);
+  }
+
   function abrirNovo() { setForm(EMPTY); setFotoForm(null); setEditando(null); setModal(true); }
   function abrirEditar(p) { setForm({ ...p, estoque_lido: p.estoque }); setFotoForm(fotos[p.id] || null); setEditando(p.id); setModal(true); }
 
@@ -172,7 +191,8 @@ export default function Produtos({ loja = false }) {
       <div className="flex gap-3 flex-wrap items-stretch">
         <div className="relative flex-1 min-w-48">
           <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"/>
-          <input className="input-field pl-9" placeholder="Buscar produto..." value={busca} onChange={e => setBusca(e.target.value)}/>
+          <input className="input-field pl-9" placeholder={loja ? 'Buscar por nome, marca, modelo ou código...' : 'Buscar produto...'} value={busca} onChange={e => setBusca(e.target.value)}
+            onKeyDown={lerCodigo} autoFocus={loja && !window.matchMedia?.('(pointer: coarse)').matches}/>
         </div>
         <button onClick={() => setApenasEsgotados(v => !v)} className={`btn-secondary ${apenasEsgotados ? 'border-orange-400 text-orange-600' : ''}`}>
           <AlertTriangle size={15}/> {apenasEsgotados ? 'Todos' : 'Estoque crítico'}
@@ -198,7 +218,9 @@ export default function Produtos({ loja = false }) {
                 <div className="flex items-start gap-3 min-w-0">
                   <div className="min-w-0 flex-1">
                     <p className="font-semibold text-slate-700 break-words">{p.nome}</p>
+                    {loja && marcaModelo(p) && <p className="text-xs text-slate-500 truncate">{marcaModelo(p)}</p>}
                     {p.categoria && <p className="text-xs text-slate-400 truncate">{p.categoria}</p>}
+                    {loja && p.codigo && <p className="text-xs text-slate-400 truncate">Cód. {p.codigo}</p>}
                   </div>
                 </div>
 
@@ -260,6 +282,7 @@ export default function Produtos({ loja = false }) {
                           <FotoPeca produto={p} foto={fotos[p.id]} icone={20} className="w-11 h-11 rounded-lg border border-slate-200 flex-shrink-0" />
                           <div className="min-w-0">
                             <p className="font-medium text-slate-700">{p.nome}</p>
+                            {loja && (marcaModelo(p) || p.codigo) && <p className="text-xs text-slate-500">{[marcaModelo(p), p.codigo && `Cód. ${p.codigo}`].filter(Boolean).join(' · ')}</p>}
                             {p.descricao && <p className="text-xs text-slate-400">{p.descricao}</p>}
                           </div>
                         </div>
@@ -293,6 +316,8 @@ export default function Produtos({ loja = false }) {
       {visualizando && (
         <ModalVisualizacao
           produto={visualizando}
+          key={visualizando.id}
+          loja={loja}
           foto={fotos[visualizando.id]}
           onFoto={pode('produtos','editar') ? f => gravarFoto(visualizando.id, f) : null}
           onFechar={() => setVisualizando(null)}
@@ -318,6 +343,16 @@ export default function Produtos({ loja = false }) {
                   <label className="label">Nome *</label>
                   <input required className="input-field" value={form.nome||''} onChange={upd('nome')}/>
                 </div>
+                {loja && <>
+                  <Field label="Marca"  value={form.marca}  onChange={upd('marca')} />
+                  <Field label="Modelo" value={form.modelo} onChange={upd('modelo')} />
+                  <div className="sm:col-span-2">
+                    <label className="label">Código interno</label>
+                    {/* O leitor de mão termina com Enter: aqui ele não pode salvar o formulário */}
+                    <input className="input-field" placeholder="Digite ou leia o código de barras" value={form.codigo || ''} onChange={upd('codigo')}
+                      onKeyDown={e => { if (e.key === 'Enter') e.preventDefault(); }}/>
+                  </div>
+                </>}
                 <Field label="Categoria"           value={form.categoria}      onChange={upd('categoria')} />
                 {isAdmin && <Field label="Preço de Custo (R$)" value={form.preco_custo}    onChange={upd('preco_custo')} type="number" />}
                 <Field label="Preço de Venda (R$)" value={form.preco_venda}    onChange={upd('preco_venda')} type="number" />

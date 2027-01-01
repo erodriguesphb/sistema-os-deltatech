@@ -299,6 +299,7 @@ Relatórios → botão **"MEI e contador"** (`MeiContador.jsx`, rota `src/servid
 
 - Menu entre Peças / Estoque e Cupons: vitrine para **consulta de preço**, com foto. Mesma tela (`Produtos.jsx` com `loja`) e mesmas rotas (`criarRotas` em `rotas/produtos.js`, em `/loja`).
 - Tabelas próprias: `loja_produtos` e `loja_fotos`. **Não entra** em relatórios, Painel, sino, MEI nem na lista de peças da OS (pedido do dono).
+- **Marca, modelo e código interno** (13.5): marca e modelo na tabela `loja_detalhes` (e não em colunas novas, por causa dos aparelhos em versão antiga); o código usa `loja_produtos.codigo` e não pode repetir. A busca olha nome, marca, modelo, categoria e código. **Leitor de mão:** ele digita e manda Enter; na busca, o código inteiro abre o produto, e no formulário o Enter não salva.
 - Usa as permissões de Peças / Estoque (`produtos`). O técnico não vê o custo.
 
 ## Canceladas e filtro por status (Versão 12.1, 28/12/2026)
