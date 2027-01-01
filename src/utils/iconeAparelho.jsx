@@ -54,7 +54,7 @@ const REGRAS = [
   ['celular',    /celular|smart ?phone|iphone|telefone|galaxy|redmi|xiaomi|motorola|\bmoto\b/],
   ['cpu',        /\bcpu\b|gabinete|desktop|computador|\bpc\b|torre|mini ?pc|workstation/],
   ['servidor',   /servidor|server|\bnas\b/],
-  ['monitor',    /monitor|all ?in ?one|\baio\b|imac|tela/],
+  ['monitor',    /monitor|all[ -]?in[ -]?one|\baio\b|imac|tela/],
   ['tv',         /\btv\b|televis|smart ?tv/],
   ['projetor',   /projetor|data ?show/],
   ['roteador',   /roteador|router|\bont\b|modem|wi-?fi|repetidor|switch.*(rede|porta|giga|poe)|access point/],

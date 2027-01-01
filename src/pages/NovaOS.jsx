@@ -13,7 +13,7 @@ const CONDICOES = [
   {value:'quebrado', label:'Quebrado'},
   {value:'N/A', label:'N/A (Não se aplica)'},
 ];
-import { juntarTipos } from '../utils/tiposEquipamento';
+import { juntarTipos, EXPLICA_TIPO } from '../utils/tiposEquipamento';
 import { ICONES_APARELHO, adivinharIcone } from '../utils/iconeAparelho';
 import SeloPagador, { SeloDoCliente, useSelosClientes } from '../components/SeloPagador';
 
@@ -506,7 +506,7 @@ export default function NovaOS() {
                     </div>
                   ) : (
                     <select className="input-field" value={form.equip_tipo ?? ''} onChange={upd('equip_tipo')}>
-                      {tiposEquip.map(o => <option key={o} value={o}>{o}</option>)}
+                      {tiposEquip.map(o => <option key={o} value={o}>{o}{EXPLICA_TIPO[o] ? ` (${EXPLICA_TIPO[o]})` : ''}</option>)}
                     </select>
                   )}
                 </div>

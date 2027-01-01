@@ -2,6 +2,7 @@ import { apagarSenhas } from '../senhas.js';
 import { CANAIS, ehUsada, textoAprovacao } from '../../utils/textosLei.js';
 import { sqDataRecebimento, RETORNO } from './relatorios.js';
 import { limitesRanking } from '../previsao.js';
+import { padronizarTipo } from '../../utils/tiposEquipamento.js';
 import { sqDataServico } from './mei.js';
 import { diaLocal, lerDatas, guardarDatas, aoFechar, erroNaSaida, erroNoPagamento } from '../datasFechamento.js';
 import { levarAparelho } from '../trocarCliente.js';
@@ -219,6 +220,8 @@ router.get('/ranking-aparelhos', (req, res) => {
   const mapa = new Map(), dentro = new Map();
   let sem = 0;
   for (const l of linhas) {
+    l.tipo = padronizarTipo(l.tipo);
+    if (chave(padronizarTipo(l.marca)) === 'cpu') l.marca = '';   // "CPU" no campo da marca não é marca
     if (vazio(l[por])) { sem++; continue; }
     const { k } = soma(mapa, l[por]);
     if (!dentro.has(k)) dentro.set(k, new Map());
@@ -456,7 +459,7 @@ router.post('/', exigirPermissao('ordens','criar'), (req, res) => {
         acessorios, condicao_tela, condicao_carcaca, condicao_bateria, condicao_carregador, observacoes)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
-      cliente_id, equip_tipo, equip_marca, equip_modelo, equip_serie, equip_imei, equip_cor,
+      cliente_id, padronizarTipo(equip_tipo), equip_marca, equip_modelo, equip_serie, equip_imei, equip_cor,
       equip_senha, equip_acessorios, equip_tela||'bom', equip_carcaca||'bom', equip_bateria||'bom',
       equip_carregador||'nao_informado', equip_obs
     );
@@ -797,7 +800,7 @@ router.put('/:id', exigirPermissao('ordens','editar'), (req, res) => {
         condicao_bateria=COALESCE(?,condicao_bateria)
       WHERE id=?
     `).run(
-      (equip_tipo||'').trim()||null,
+      padronizarTipo((equip_tipo||'').trim())||null,
       equip_marca !== undefined ? 1 : 0, (equip_marca||'').trim()||null,
       equip_modelo !== undefined ? 1 : 0, (equip_modelo||'').trim()||null,
       senha_aparelho !== undefined ? 1 : 0, senha_aparelho||null,

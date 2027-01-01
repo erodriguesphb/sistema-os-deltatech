@@ -63,7 +63,7 @@ export function semear(db) {
   const c2 = cli('Cliente Teste Dois', '(86) 90000-0002', 'Parnaíba');
   const c3 = cli('Cliente Teste Três', '(86) 90000-0003', 'Luís Correia');
   const e1 = equip(c1, 'Notebook', 'Dell', 'Inspiron 15 3520');
-  const e2 = equip(c2, 'Desktop', 'Montado', 'PC Gamer');
+  const e2 = equip(c2, 'CPU', 'Montado', 'PC Gamer');
   const e3 = equip(c3, 'Notebook', 'Lenovo', 'IdeaPad 3');
 
   // ── OS de teste em situações diferentes ──

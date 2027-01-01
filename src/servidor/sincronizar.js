@@ -14,6 +14,7 @@
 // ============================================================
 import { apagarSenhas } from './senhas.js';
 import { acertarCodigos } from './codigos.js';
+import { acertarTipos } from './tiposAparelho.js';
 import db, { aoGravar, nomesTabelas, chaveDe, lerTabela, substituirTabelas, iniciarBanco, lerBaseSync, gravarBaseSync, guardarCopiaAntes } from './banco.js';
 import { registrarGravacao } from './gravacoes';
 import { comoTexto, juntarTudo } from './juntar.js';
@@ -207,6 +208,7 @@ function corrigirFormaPagamento() {
 // Uma tentativa completa. Devolve false se outro aparelho gravou no meio (tenta de novo).
 async function umaRodada() {
   corrigirFormaPagamento();
+  if (acertarTipos()) { sujo = true; window.dispatchEvent(new Event('dados-sincronizados')); window.dispatchEvent(new Event('os-atualizada')); }
   if (apagarSenhas()) { sujo = true; window.dispatchEvent(new Event('dados-sincronizados')); }
   const gh = fabricaApi(lerToken());
   const cabeca = await gh.lerRef();

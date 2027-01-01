@@ -1,5 +1,5 @@
 import db from '../banco.js';
-import { juntarTipos } from '../../utils/tiposEquipamento.js';
+import { juntarTipos, padronizarTipo } from '../../utils/tiposEquipamento.js';
 import { Router, multer, path, fs, __dirname } from '../roteador.js';
 import { autenticar, apenasAdmin } from '../middleware.js';
 
@@ -144,7 +144,7 @@ router.get('/tipos-equipamento', autenticar, (req, res) => {
 
 // POST /api/configuracoes/tipos-equipamento — cria um tipo novo (qualquer usuário logado)
 router.post('/tipos-equipamento', autenticar, (req, res) => {
-  const nome = String(req.body?.nome || '').trim().replace(/\s+/g, ' ');
+  const nome = padronizarTipo(String(req.body?.nome || '').trim().replace(/\s+/g, ' '));
   if (!nome) return res.status(400).json({ erro: 'Digite o nome do tipo.' });
   if (nome.length > 40) return res.status(400).json({ erro: 'Nome muito grande (máximo 40 letras).' });
   const icone = chaveIconeValida(req.body?.icone) ? req.body.icone : null;
