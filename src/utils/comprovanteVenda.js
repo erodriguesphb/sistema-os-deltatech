@@ -25,7 +25,8 @@ const nomeDa = e => e?.nome_fantasia || e?.razao_social || 'DELTATECH PHB';
 function partes(c, e = {}) {
   const troco = trocoDe(c);
   return {
-    loja: [e.razao_social || nomeDa(e), e.cnpj && `CNPJ: ${e.cnpj}`, e.endereco, [e.telefone && `Tel: ${e.telefone}`, e.email].filter(Boolean).join(' · ')].filter(Boolean),
+    // Sem razão social e sem e-mail, a pedido do dono (15.4): a logo já traz o nome, e o CNPJ identifica a loja
+    loja: [e.cnpj && `CNPJ: ${e.cnpj}`, e.endereco, e.telefone && `Tel: ${e.telefone}`].filter(Boolean),
     venda: [['Venda nº', c.numero], ['Data', quando(c)], c.vendedor && ['Vendedor', c.vendedor]].filter(Boolean),
     itens: c.itens.map((i, n) => ({ titulo: `${String(n + 1).padStart(3, '0')} ${[i.codigo, i.nome].filter(Boolean).join(' ')}`, conta: `${qtd(i.quantidade)} ${i.unidade} x ${num(i.unitario)}`, total: num(i.bruto) })),
     contas: [['Qtd. de produtos', String(c.itens.length)], ...(c.desconto > 0 ? [['Subtotal', fmt.moeda(c.bruto)], ['Desconto', `- ${fmt.moeda(c.desconto)}`]] : [])],
@@ -54,7 +55,6 @@ ${p.pagamento.length ? `<div class="divider"></div>${p.pagamento.map(linha).join
 ${p.cliente.length ? `<div class="divider"></div><div class="sec">CLIENTE</div>${p.cliente.map(l => `<div style="word-break:break-word">${esc(l)}</div>`).join('')}` : ''}
 <div class="divider"></div>
 <div class="peq">${esc(GARANTIA_PRODUTO)}</div>
-<div class="peq" style="margin-top:0.8mm">Guarde este comprovante.</div>
 <div class="divider-solid"></div>
 <div class="center">Obrigado pela preferência!</div>`;
 }
@@ -94,6 +94,6 @@ export async function comprovanteBluetooth(c, empresa, bobina) {
   doc.bold(true).size(0x01).col2('TOTAL', fmt.moeda(c.total)).size(0).bold(false);
   if (p.pagamento.length) { doc.divider(); p.pagamento.forEach(linha); }
   if (p.cliente.length) { doc.divider().bold(true).line('CLIENTE').bold(false); p.cliente.forEach(l => doc.multiline(l)); }
-  doc.divider().multiline(GARANTIA_PRODUTO).multiline('Guarde este comprovante.').divider('=');
+  doc.divider().multiline(GARANTIA_PRODUTO).divider('=');
   return doc.center('Obrigado pela preferência!').lf(4).cut();
 }
