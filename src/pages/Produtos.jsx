@@ -15,8 +15,8 @@ function ModalVisualizacao({ produto, foto, loja, onFoto, onFechar, onEditar, po
   const critico = produto.estoque <= produto.estoque_minimo;
 
   return (
-    <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4" onClick={onFechar}>
-      <div className="bg-white rounded-2xl w-full max-w-md shadow-2xl overflow-y-auto max-h-[92vh]" onClick={e => e.stopPropagation()}>
+    <div className="fixed inset-0 !mt-0 bg-black/50 z-50 flex items-center justify-center p-4" onClick={onFechar}>
+      <div className="bg-white rounded-2xl w-full max-w-md md:max-w-4xl shadow-2xl overflow-y-auto max-h-[92vh]" onClick={e => e.stopPropagation()}>
         {/* Cabeçalho */}
         <div className={`px-6 py-5 flex items-start justify-between ${critico ? 'bg-gradient-to-r from-orange-500 to-orange-600' : 'bg-gradient-to-r from-blue-600 to-blue-700'}`}>
           <div className="flex items-center gap-3">
@@ -36,9 +36,13 @@ function ModalVisualizacao({ produto, foto, loja, onFoto, onFechar, onEditar, po
         </div>
 
         {/* Corpo */}
-        <div className="p-6 space-y-4">
-          {foto && <FotoPeca produto={produto} foto={foto} className="w-full h-52 rounded-xl border border-slate-200" />}
-          {onFoto && <EditarFotoPeca produto={produto} foto={foto} onFoto={onFoto} semMiniatura={!!foto} />}
+        {/* No computador fica na horizontal: foto à esquerda, informações à direita */}
+        <div className="p-6 grid gap-4 md:grid-cols-2 md:gap-6">
+          <div className="min-w-0 flex flex-col gap-4">
+            <FotoPeca produto={produto} foto={foto} icone={72} className="w-full h-52 md:h-auto md:flex-1 md:min-h-[16rem] md:max-h-[24rem] rounded-xl border border-slate-200" />
+            {onFoto && <EditarFotoPeca produto={produto} foto={foto} onFoto={onFoto} semMiniatura />}
+          </div>
+          <div className="min-w-0 space-y-3">
 
           {/* Estoque em destaque */}
           <div className={`flex items-center justify-between rounded-xl px-5 py-4 ${critico ? 'bg-orange-50 border border-orange-200' : 'bg-blue-50'}`}>
@@ -83,6 +87,7 @@ function ModalVisualizacao({ produto, foto, loja, onFoto, onFechar, onEditar, po
               <p className="text-slate-700 text-sm leading-relaxed">{produto.descricao}</p>
             </div>
           )}
+          </div>
         </div>
 
         {/* Rodapé */}
@@ -328,7 +333,7 @@ export default function Produtos({ loja = false }) {
 
       {/* Modal edição (admin) */}
       {modal && (
-        <div className="fixed inset-0 bg-black/50 z-50 flex items-start justify-center p-4 overflow-y-auto">
+        <div className="fixed inset-0 !mt-0 bg-black/50 z-50 flex items-start justify-center p-4 overflow-y-auto">
           <div className="bg-white rounded-2xl w-full max-w-lg my-8 shadow-2xl">
             <div className="flex items-center justify-between px-6 py-4 border-b">
               <h2 className="font-bold text-slate-800">{editando ? 'Editar Produto' : 'Novo Produto'}</h2>
@@ -381,7 +386,7 @@ export default function Produtos({ loja = false }) {
 
       {/* Modal ajuste estoque */}
       {ajusteModal && (
-        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 !mt-0 bg-black/50 z-50 flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl w-full max-w-sm shadow-2xl p-6 space-y-4">
             <h2 className="font-bold text-slate-800">Ajustar Estoque</h2>
             <SelectField label="Operação" value={ajusteOp} onChange={e => setAjusteOp(e.target.value)}
