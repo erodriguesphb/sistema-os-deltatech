@@ -47,6 +47,7 @@ export const LIGACOES = {
   produto_fotos:       { produto_id: 'produtos', usuario_id: 'usuarios' },
   servico_codigos:     { servico_id: 'servicos' },
   loja_vendas:         { produto_id: 'loja_produtos', usuario_id: 'usuarios', desfeita_por: 'usuarios' },
+  loja_venda_valores:  { venda_id: 'loja_vendas' },
   loja_codigos:        { produto_id: 'loja_produtos' },
   loja_detalhes:       { produto_id: 'loja_produtos' },
   loja_fotos:          { produto_id: 'loja_produtos', usuario_id: 'usuarios' },
@@ -59,7 +60,7 @@ function mesmoRegistro(t, a, b) {
   if (t === 'itens_os') return ['ordem_id', 'tipo', 'item_id', 'descricao'].every(c => eq(a[c], b[c]));
   const relogio = RELOGIOS.find(c => a[c]);
   if (!relogio || a[relogio] !== b[relogio]) return false;
-  const fixos = { ordens_servico: ['numero', 'data_entrada', 'criado_por_id', 'problema_descrito'], cupons: ['codigo'], produto_fotos: ['produto_id', 'foto'], loja_fotos: ['produto_id', 'foto'], loja_produtos: ['nome'], loja_detalhes: ['produto_id'], loja_codigos: ['uid'], loja_vendas: ['grupo', 'produto_id'], servico_codigos: ['uid'], os_status_historico: ['status', 'ordem_id'] }[t] || ['ordem_id'];
+  const fixos = { ordens_servico: ['numero', 'data_entrada', 'criado_por_id', 'problema_descrito'], cupons: ['codigo'], produto_fotos: ['produto_id', 'foto'], loja_fotos: ['produto_id', 'foto'], loja_produtos: ['nome'], loja_detalhes: ['produto_id'], loja_codigos: ['uid'], loja_vendas: ['grupo', 'produto_id'], loja_venda_valores: ['grupo', 'venda_id'], servico_codigos: ['uid'], os_status_historico: ['status', 'ordem_id'] }[t] || ['ordem_id'];
   return fixos.every(c => eq(a[c], b[c]));
 }
 

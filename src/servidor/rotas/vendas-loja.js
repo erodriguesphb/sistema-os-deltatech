@@ -1,4 +1,5 @@
 // Vendas da Loja: dá baixa no estoque e guarda o que saiu, por quanto, quem vendeu e quando.
+// O preço cheio, o desconto e o custo do dia ficam em loja_venda_valores; em loja_vendas, valor_unitario já é com desconto.
 // Não entra em OS, relatórios, Painel nem MEI (pedido do dono em 01/01/2027).
 // Cada linha é um produto; "grupo" junta os itens da mesma venda. Desfazer não apaga a linha: marca e devolve ao estoque.
 import db from '../banco.js';
@@ -15,13 +16,20 @@ router.use((req, res, next) => (temPermissao(req.usuario, 'vendas_loja', 'criar'
   : res.status(403).json({ erro: 'Você não tem permissão para vender na Loja.' }));
 
 const cent = n => Math.round(n * 100) / 100;
+// Desconto da venda inteira, em centavos: { tipo: 'real' | 'porcento', valor }. Devolve null se for inválido.
+function descontoEmCentavos(d, bruto) {
+  const v = Number(d?.valor) || 0;
+  if (!d || !v) return 0;
+  const c = d.tipo === 'porcento' ? Math.round(bruto * v / 100) : Math.round(v * 100);
+  return v < 0 || c > bruto ? null : c;
+}
 const emTransacao = fn => {
   db.exec('BEGIN');
   try { fn(); db.exec('COMMIT'); } catch (e) { db.exec('ROLLBACK'); throw e; }
 };
 const mexerEstoque = (id, qtd) => db.prepare('UPDATE loja_produtos SET estoque = COALESCE(estoque, 0) + ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?').run(qtd, id);
 
-// POST /api/loja/vendas { itens: [{ produto_id, quantidade, valor_unitario? }], forcar }
+// POST /api/loja/vendas { itens: [{ produto_id, quantidade, valor_unitario? }], desconto?: { tipo, valor }, forcar }
 // Sem estoque suficiente responde 409 com a lista; "forcar" vende assim mesmo e o estoque fica negativo (mostra a falta).
 router.post('/', (req, res) => {
   const pedidos = new Map();   // o mesmo produto duas vezes vira uma linha só
@@ -35,31 +43,49 @@ router.post('/', (req, res) => {
 
   const itens = [], faltas = [];
   for (const [id, { q, v }] of pedidos) {
-    const p = db.prepare(`SELECT id, nome, estoque, unidade, preco_venda, ${codigosLoja.sqlDoCadastro} AS codigo FROM loja_produtos WHERE id = ?`).get(id);
+    const p = db.prepare(`SELECT id, nome, estoque, unidade, preco_venda, preco_custo, ${codigosLoja.sqlDoCadastro} AS codigo FROM loja_produtos WHERE id = ?`).get(id);
     if (!p) return res.status(404).json({ erro: 'Um dos produtos foi excluído. Feche e abra a venda de novo.' });
     const valor = mudaPreco(req) && v !== undefined && v !== null && v !== '' ? Number(v) : (p.preco_venda || 0);
     if (!Number.isFinite(valor) || valor < 0) return res.status(400).json({ erro: `Valor inválido em "${p.nome}".` });
     if ((p.estoque || 0) < q) faltas.push({ nome: p.nome, estoque: p.estoque || 0, unidade: p.unidade || 'un' });
-    itens.push({ p, q, valor: cent(valor) });
+    itens.push({ p, q, bruto: Math.round(q * cent(valor) * 100) });   // centavos
   }
+  const bruto = itens.reduce((s, i) => s + i.bruto, 0);
+  if (Number(req.body.desconto?.valor) && !mudaPreco(req)) return res.status(403).json({ erro: 'Você não tem permissão para dar desconto.' });
+  const desconto = descontoEmCentavos(req.body.desconto, bruto);
+  if (desconto === null) return res.status(400).json({ erro: 'O desconto não pode ser maior que o total da venda.' });
+  // Divide o desconto entre os itens, na proporção do valor, sem sobrar nem faltar centavo
+  let soma = 0, dado = 0;
+  for (const i of itens) { soma += i.bruto; const ate = bruto ? Math.round(desconto * soma / bruto) : 0; i.desconto = ate - dado; dado = ate; }
+
   if (faltas.length && !req.body.forcar) return res.status(409).json({ erro: 'Estoque insuficiente.', faltas });
 
   const grupo = crypto.randomUUID?.() || `${Date.now()}-${Math.random()}`;
-  emTransacao(() => itens.forEach(({ p, q, valor }) => {
-    db.prepare('INSERT INTO loja_vendas (grupo, produto_id, nome, codigo, quantidade, unidade, valor_unitario, usuario_id) VALUES (?,?,?,?,?,?,?,?)')
-      .run(grupo, p.id, p.nome, p.codigo, q, p.unidade || 'un', valor, req.usuario.id);
+  emTransacao(() => itens.forEach(({ p, q, bruto: b, desconto: d }) => {
+    const r = db.prepare('INSERT INTO loja_vendas (grupo, produto_id, nome, codigo, quantidade, unidade, valor_unitario, usuario_id) VALUES (?,?,?,?,?,?,?,?)')
+      .run(grupo, p.id, p.nome, p.codigo, q, p.unidade || 'un', (b - d) / 100 / q, req.usuario.id);
+    db.prepare('INSERT INTO loja_venda_valores (venda_id, grupo, bruto, desconto, custo) VALUES (?,?,?,?,?)')
+      .run(r.lastInsertRowid, grupo, b / 100, d / 100, cent(q * (p.preco_custo || 0)));
     mexerEstoque(p.id, -q);
   }));
-  res.status(201).json({ grupo, total: cent(itens.reduce((s, i) => s + i.q * i.valor, 0)), itens: itens.length });
+  res.status(201).json({ grupo, total: (bruto - desconto) / 100, desconto: desconto / 100, itens: itens.length });
 });
 
 // GET /api/loja/vendas?dias=1|7|30 — o técnico vê só as próprias vendas
 router.get('/', (req, res) => {
   const dias = Math.min(366, Math.max(1, parseInt(req.query.dias, 10) || 1));
   const meu = ehAdmin(req) ? '' : ' AND v.usuario_id = ?';
-  res.json(db.prepare(`SELECT v.*, u.nome AS usuario FROM loja_vendas v LEFT JOIN usuarios u ON u.id = v.usuario_id
+  // Venda feita antes da 14.2 não tem linha de valores: sem desconto, e com o custo de hoje do produto
+  const linhas = db.prepare(`SELECT v.*, u.nome AS usuario, x.bruto, x.desconto, COALESCE(x.custo, v.quantidade * p.preco_custo) AS custo
+    FROM loja_vendas v LEFT JOIN usuarios u ON u.id = v.usuario_id
+    LEFT JOIN loja_venda_valores x ON x.venda_id = v.id LEFT JOIN loja_produtos p ON p.id = v.produto_id
     WHERE date(v.criado_em, 'localtime') >= date('now', 'localtime', ?)${meu} ORDER BY v.criado_em DESC, v.id DESC`)
-    .all(`-${dias - 1} days`, ...(ehAdmin(req) ? [] : [req.usuario.id])));
+    .all(`-${dias - 1} days`, ...(ehAdmin(req) ? [] : [req.usuario.id]));
+  res.json(linhas.map(({ custo, ...l }) => {
+    const entrou = cent(l.quantidade * l.valor_unitario);
+    const v = { ...l, bruto: l.bruto ?? entrou, desconto: l.desconto || 0, entrou };
+    return ehAdmin(req) ? { ...v, custo: cent(custo || 0) } : v;   // custo não vai para o técnico
+  }));
 });
 
 // PUT /api/loja/vendas/desfazer { grupo } (venda inteira) ou { id } (um item)
