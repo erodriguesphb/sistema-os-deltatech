@@ -90,6 +90,39 @@ router.get('/', (req, res) => {
   }));
 });
 
+// Comprovante de venda: os itens que valem (os desfeitos ficam de fora) e o que foi informado no comprovante.
+// O número sai da data e do "grupo", que já é único: dois aparelhos vendendo juntos nunca repetem.
+function lerComprovante(req, res) {
+  const grupo = String(req.params.grupo || '');
+  const todas = db.prepare(`SELECT v.*, u.nome AS usuario, x.bruto, x.desconto, date(v.criado_em, 'localtime') AS dia
+    FROM loja_vendas v LEFT JOIN usuarios u ON u.id = v.usuario_id LEFT JOIN loja_venda_valores x ON x.venda_id = v.id WHERE v.grupo = ? ORDER BY v.id`).all(grupo);
+  if (!todas.length) { res.status(404).json({ erro: 'Venda não encontrada.' }); return null; }
+  if (!ehAdmin(req) && todas.some(l => l.usuario_id !== req.usuario.id)) { res.status(403).json({ erro: 'Só o Administrador vê a venda de outra pessoa.' }); return null; }
+  const validas = todas.filter(l => !l.desfeita_em);
+  if (!validas.length) { res.status(400).json({ erro: 'Esta venda foi desfeita e não tem comprovante.' }); return null; }
+  const itens = validas.map(l => {
+    const total = cent(l.quantidade * l.valor_unitario), bruto = l.bruto ?? total;
+    return { codigo: l.codigo, nome: l.nome, quantidade: l.quantidade, unidade: l.unidade || 'un', unitario: cent(bruto / l.quantidade), bruto, desconto: l.desconto || 0 };
+  });
+  const soma = c => cent(itens.reduce((s, i) => s + i[c], 0));
+  const extra = db.prepare('SELECT forma_pagamento, recebido, cliente, documento FROM loja_venda_comprovante WHERE grupo = ? ORDER BY id DESC LIMIT 1').get(grupo);
+  return { forma_pagamento: null, recebido: null, cliente: null, documento: null, ...extra, grupo, itens, bruto: soma('bruto'), desconto: soma('desconto'), total: cent(soma('bruto') - soma('desconto')),
+    numero: `VD-${todas[0].dia.slice(2).replace(/-/g, '')}-${grupo.replace(/[^a-z0-9]/gi, '').slice(0, 5).toUpperCase()}`, criado_em: todas[0].criado_em, vendedor: todas[0].usuario };
+}
+router.get('/comprovante/:grupo', (req, res) => { const c = lerComprovante(req, res); if (c) res.json(c); });
+
+// PUT /api/loja/vendas/comprovante/:grupo { forma_pagamento, recebido, cliente, documento } — só o que sai impresso; não muda a venda
+router.put('/comprovante/:grupo', (req, res) => {
+  if (!lerComprovante(req, res)) return;
+  const texto = (v, n) => String(v || '').trim().slice(0, n) || null;
+  const recebido = Number(req.body.recebido) > 0 ? cent(Number(req.body.recebido)) : null;
+  const valores = [texto(req.body.forma_pagamento, 40), recebido, texto(req.body.cliente, 120), texto(req.body.documento, 20)];
+  const ja = db.prepare('SELECT id FROM loja_venda_comprovante WHERE grupo = ? ORDER BY id DESC LIMIT 1').get(req.params.grupo);
+  if (ja) db.prepare('UPDATE loja_venda_comprovante SET forma_pagamento = ?, recebido = ?, cliente = ?, documento = ? WHERE id = ?').run(...valores, ja.id);
+  else db.prepare('INSERT INTO loja_venda_comprovante (forma_pagamento, recebido, cliente, documento, grupo, usuario_id) VALUES (?,?,?,?,?,?)').run(...valores, req.params.grupo, req.usuario.id);
+  res.json(lerComprovante(req, res));
+});
+
 // PUT /api/loja/vendas/desfazer { grupo } (venda inteira) ou { id } (um item)
 router.put('/desfazer', (req, res) => {
   const { grupo, id } = req.body;

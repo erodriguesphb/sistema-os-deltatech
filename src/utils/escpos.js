@@ -203,6 +203,13 @@ export class EscPos {
     return this.lf().align(0);
   }
 
+  // Imagem 1-bit já pronta (GS v 0): { bytesLinha, altura, dados }
+  imagem(b) {
+    this.align(1).raw(GS, 0x76, 0x30, 0, b.bytesLinha & 0xFF, b.bytesLinha >> 8, b.altura & 0xFF, b.altura >> 8);
+    for (let i = 0; i < b.dados.length; i++) this.buf.push(b.dados[i]);
+    return this.lf().align(0);
+  }
+
   // Corte do papel (parcial)
   cut() { return this.raw(GS, 0x56, 0x41, 0x10); }
 

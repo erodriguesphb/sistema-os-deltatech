@@ -4,12 +4,13 @@
 //   HistoricoVendas o que saiu, com desfazer
 //   CartaoVendas   líquido e quanto entrou no mês da loja, no alto da aba
 //   RankingVendas  quantas vendas e os produtos mais vendidos (diamante, ouro, prata, bronze)
-//   BarraVendida   aviso depois da venda, com "Desfazer"
+//   BarraVendida   aviso com "Desfazer", depois de fechar o comprovante (ComprovanteVenda.jsx abre ao confirmar a venda)
 import { useEffect, useRef, useState } from 'react';
-import { DollarSign, Eye, EyeOff, Minus, Plus, Search, ShoppingCart, Trash2, Undo2, X, AlertTriangle } from 'lucide-react';
+import { DollarSign, Eye, EyeOff, Minus, Plus, Printer, Search, ShoppingCart, Trash2, Undo2, X, AlertTriangle } from 'lucide-react';
 import api, { fmt } from '../utils/api';
 import { chaveMesLoja, dataLocal, infoMesLoja } from '../utils/mesLoja';
 import Janela from './Janela';
+import ComprovanteVenda from './ComprovanteVenda';
 import { CartaoRanking, JanelaRanking } from './Ranking';
 import { lerNumeroBR } from '../utils/numeroBR';
 import { FotoPeca, normalizar } from '../utils/iconePeca';
@@ -316,6 +317,7 @@ export function RankingVendas({ fotos, onFechar }) {
 }
 
 export function HistoricoVendas({ inicial = 1, isAdmin, onFechar, onMudou }) {
+  const [comprovante, setComprovante] = useState(null);   // grupo da venda
   const [dias, setDias] = useState(inicial);          // 1, 7, 30 ou 'mes' (mês da loja)
   const [vendas, setVendas] = useState(null);
   const ler = () => api.get(`/loja/vendas?${dias === 'mes' ? 'periodo=mes' : `dias=${dias}`}`).then(r => setVendas(r.data)).catch(() => setVendas([]));
@@ -367,10 +369,14 @@ export function HistoricoVendas({ inicial = 1, isAdmin, onFechar, onMudou }) {
             </div>
             <span className={`text-sm font-bold text-slate-700 whitespace-nowrap ${v.desfeita_em ? 'line-through' : ''}`}>{fmt.moeda(v.entrou)}</span>
             {v.desfeita_em ? <span className="text-xs text-slate-500 w-20 text-right">Desfeita</span>
-              : <button type="button" onClick={() => desfazer(v)} className="text-xs text-blue-600 hover:underline inline-flex items-center justify-end gap-1 w-20"><Undo2 size={13}/> Desfazer</button>}
+              : <span className="flex flex-col items-end gap-2 w-24 flex-shrink-0">
+                  <button type="button" onClick={() => setComprovante(v.grupo)} className="text-xs text-blue-600 hover:underline inline-flex items-center gap-1"><Printer size={13}/> Comprovante</button>
+                  <button type="button" onClick={() => desfazer(v)} className="text-xs text-blue-600 hover:underline inline-flex items-center gap-1"><Undo2 size={13}/> Desfazer</button>
+                </span>}
           </div>
         ))}
       </div>
+      {comprovante && <ComprovanteVenda grupo={comprovante} onFechar={() => setComprovante(null)}/>}
     </Janela>
   );
 }
