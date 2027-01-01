@@ -432,14 +432,16 @@ export default function Clientes() {
       }
 
       {modal && (
-        <div className="fixed inset-0 bg-black/50 z-50 flex items-start justify-center p-4 overflow-y-auto">
-          <div className="bg-white rounded-2xl w-full max-w-2xl my-8 shadow-2xl">
+        <div className="fixed inset-0 !mt-0 bg-black/50 z-50 flex items-start justify-center p-4 overflow-y-auto">
+          <div className="bg-white rounded-2xl w-full max-w-2xl md:max-w-5xl my-8 md:my-auto shadow-2xl">
             <div className="flex items-center justify-between px-6 py-4 border-b">
               <h2 className="font-bold text-slate-800">{editando ? 'Editar Cliente' : 'Novo Cliente'}</h2>
               <button onClick={fecharModal} className="text-slate-400 hover:text-slate-600 text-2xl leading-none">×</button>
             </div>
             <form onSubmit={salvar} className="p-6">
-
+              {/* No computador fica na horizontal: cliente à esquerda, endereço à direita (15.8) */}
+              <div className="grid gap-4 md:gap-8 md:grid-cols-2">
+              <div className="min-w-0">
               {/* Foto — ao editar envia na hora; no novo cliente é enviada ao salvar */}
               <div className="flex items-center gap-5 pb-5 mb-4 border-b border-slate-100">
                   <div className="relative flex-shrink-0">
@@ -472,7 +474,7 @@ export default function Clientes() {
                   </div>
                 </div>
 
-              <div className="grid sm:grid-cols-2 gap-4">
+              <div className="grid sm:grid-cols-2 gap-4 md:gap-3">
                 <div className="sm:col-span-2">
                   <label className="label">Nome *</label>
                   <input required className="input-field" value={form.nome||''} onChange={upd('nome')}/>
@@ -482,15 +484,20 @@ export default function Clientes() {
                 <SelectField label="Aceita receber promoções?" value={form.aceita_promocoes ?? ''} onChange={upd('aceita_promocoes')}
                   options={[{ value: '', label: 'Não informado' }, { value: 1, label: 'Sim' }, { value: 0, label: 'Não' }]} />
                 <Field label="CPF / CNPJ"  value={form.cpf_cnpj}    onChange={upd('cpf_cnpj')} />
+                <Field label="Data de nascimento 🎂" value={form.data_nascimento} onChange={upd('data_nascimento')} type="date" />
+              </div>
+              </div>
+
+              <div className="min-w-0 grid sm:grid-cols-2 gap-4 md:gap-3 content-start">
                 <Field label="CEP"         value={form.cep}         onChange={upd('cep')} />
+                <Field label="Estado (UF)" value={form.estado}      onChange={upd('estado')} />
                 <Field label="Logradouro"  value={form.logradouro}  onChange={upd('logradouro')} span={2} />
                 <Field label="Número"      value={form.numero}      onChange={upd('numero')} />
                 <Field label="Complemento" value={form.complemento} onChange={upd('complemento')} />
                 <Field label="Bairro"      value={form.bairro}      onChange={upd('bairro')} />
                 <Field label="Cidade"      value={form.cidade}      onChange={upd('cidade')} />
-                <Field label="Estado (UF)" value={form.estado}      onChange={upd('estado')} />
-                <Field label="Data de nascimento 🎂" value={form.data_nascimento} onChange={upd('data_nascimento')} type="date" />
-                <Field label="Observações" value={form.observacoes} onChange={upd('observacoes')} rows={2} span={2} />
+                <Field label="Observações" value={form.observacoes} onChange={upd('observacoes')} rows={3} span={2} />
+              </div>
               </div>
               {editando && <div className="mt-5"><PagamentosCliente clienteId={editando} /></div>}
               <div className="flex items-center justify-between gap-3 mt-6">
