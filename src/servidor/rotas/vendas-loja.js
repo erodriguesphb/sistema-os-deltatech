@@ -6,6 +6,7 @@ import db from '../banco.js';
 import { Router } from '../roteador.js';
 import { autenticar, temPermissao } from '../middleware.js';
 import { codigosLoja } from '../codigos.js';
+import { limitesPeriodo, periodoDe } from '../previsao.js';
 
 const router = Router();
 router.use(autenticar);
@@ -71,16 +72,17 @@ router.post('/', (req, res) => {
   res.status(201).json({ grupo, total: (bruto - desconto) / 100, desconto: desconto / 100, itens: itens.length });
 });
 
-// GET /api/loja/vendas?dias=1|7|30 — o técnico vê só as próprias vendas
+// GET /api/loja/vendas?dias=1|7|30 ou ?periodo=mes (mês da loja, 22 a 21) — o técnico vê só as próprias vendas
 router.get('/', (req, res) => {
+  const inicioMes = () => { const p = periodoDe(new Date(), 'ciclo'), d = limitesPeriodo(p.ano, p.mes, 'ciclo')[0]; return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
   const dias = Math.min(366, Math.max(1, parseInt(req.query.dias, 10) || 1));
   const meu = ehAdmin(req) ? '' : ' AND v.usuario_id = ?';
   // Venda feita antes da 14.2 não tem linha de valores: sem desconto, e com o custo de hoje do produto
   const linhas = db.prepare(`SELECT v.*, u.nome AS usuario, x.bruto, x.desconto, COALESCE(x.custo, v.quantidade * p.preco_custo) AS custo
     FROM loja_vendas v LEFT JOIN usuarios u ON u.id = v.usuario_id
     LEFT JOIN loja_venda_valores x ON x.venda_id = v.id LEFT JOIN loja_produtos p ON p.id = v.produto_id
-    WHERE date(v.criado_em, 'localtime') >= date('now', 'localtime', ?)${meu} ORDER BY v.criado_em DESC, v.id DESC`)
-    .all(`-${dias - 1} days`, ...(ehAdmin(req) ? [] : [req.usuario.id]));
+    WHERE date(v.criado_em, 'localtime') >= date(?, ?)${meu} ORDER BY v.criado_em DESC, v.id DESC`)
+    .all(...(req.query.periodo === 'mes' ? [inicioMes(), '+0 days'] : [db.prepare("SELECT date('now', 'localtime') d").get().d, `-${dias - 1} days`]), ...(ehAdmin(req) ? [] : [req.usuario.id]));
   res.json(linhas.map(({ custo, ...l }) => {
     const entrou = cent(l.quantidade * l.valor_unitario);
     const v = { ...l, bruto: l.bruto ?? entrou, desconto: l.desconto || 0, entrou };

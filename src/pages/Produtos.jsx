@@ -6,7 +6,7 @@ import { usePermissoes } from '../context/PermissoesContext';
 import { useAuth } from '../context/AuthContext';
 import EditarFotoPeca from '../components/EditarFotoPeca';
 import { FotoPeca } from '../utils/iconePeca';
-import { BarraVendida, HistoricoVendas, VendaRapida, VenderProduto } from '../components/VendaLoja';
+import { BarraVendida, CartaoVendas, HistoricoVendas, VendaRapida, VenderProduto } from '../components/VendaLoja';
 import ViewToggle, { useViewMode } from '../components/ViewToggle';
 
 const marcaModelo = p => [p.marca, p.modelo].filter(Boolean).join(' · ');
@@ -134,7 +134,7 @@ export default function Produtos({ loja = false }) {
   const podeVender = loja && (pode('vendas_loja', 'criar') || pode('produtos', 'editar'));
   const [vendendo, setVendendo] = useState(null);
   const [vendaRapida, setVendaRapida] = useState(false);
-  const [historico, setHistorico] = useState(false);
+  const [historico, setHistorico] = useState(null);        // período que abre: 1 (hoje) ou 'mes'
   const [vendida, setVendida] = useState(null);            // última venda, para o "Desfazer" da barra
   function vendeu(v) { setVendendo(null); setVendaRapida(false); setVisualizando(null); setVendida(v); load(); }
 
@@ -205,11 +205,13 @@ export default function Produtos({ loja = false }) {
       <div className="flex items-center justify-between gap-3 flex-wrap">
         <h1 className="titulo-metal">{loja ? 'Loja' : 'Peças & Estoque'}</h1>
         <div className="flex gap-2 flex-wrap">
-          {podeVender && <button onClick={() => setHistorico(true)} className="btn-secondary"><History size={16}/> Vendas</button>}
+          {podeVender && <button onClick={() => setHistorico(1)} className="btn-secondary"><History size={16}/> Vendas</button>}
           {podeVender && <button onClick={() => setVendaRapida(true)} className="btn-primary !bg-green-700 hover:!bg-green-800"><ShoppingCart size={16}/> Venda rápida</button>}
           {pode('produtos','criar') && <button onClick={abrirNovo} className="btn-primary"><Plus size={16}/> Novo Produto</button>}
         </div>
       </div>
+
+      {loja && isAdmin && <CartaoVendas sinal={lista} onAbrir={() => setHistorico('mes')}/>}
 
       <div className="flex gap-3 flex-wrap items-stretch">
         <div className="relative flex-1 min-w-48">
@@ -354,7 +356,7 @@ export default function Produtos({ loja = false }) {
 
       {vendendo && <VenderProduto produto={vendendo} foto={fotos[vendendo.id]} mudaPreco={pode('produtos','editar')} onFechar={() => setVendendo(null)} onVendeu={vendeu}/>}
       {vendaRapida && <VendaRapida fotos={fotos} mudaPreco={pode('produtos','editar')} onFechar={() => setVendaRapida(false)} onVendeu={vendeu}/>}
-      {historico && <HistoricoVendas isAdmin={isAdmin} onFechar={() => setHistorico(false)} onMudou={load}/>}
+      {historico && <HistoricoVendas inicial={historico} isAdmin={isAdmin} onFechar={() => setHistorico(null)} onMudou={load}/>}
       {vendida && <BarraVendida key={vendida.grupo} venda={vendida} onFechar={() => setVendida(null)} onDesfez={() => { setVendida(null); load(); }}/>}
 
       {/* Modal edição (admin) */}

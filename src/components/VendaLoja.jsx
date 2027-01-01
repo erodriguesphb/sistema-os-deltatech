@@ -2,10 +2,12 @@
 //   VenderProduto  um produto só (botão "Vender")
 //   VendaRapida    vários produtos: lê o código, digita o nome ou toca na foto
 //   HistoricoVendas o que saiu, com desfazer
+//   CartaoVendas   líquido e bruto do mês da loja, no alto da aba
 //   BarraVendida   aviso depois da venda, com "Desfazer"
 import { useEffect, useRef, useState } from 'react';
-import { Minus, Plus, Search, ShoppingCart, Trash2, Undo2, X, AlertTriangle } from 'lucide-react';
+import { DollarSign, Eye, EyeOff, Minus, Plus, Search, ShoppingCart, Trash2, Undo2, X, AlertTriangle } from 'lucide-react';
 import api, { fmt } from '../utils/api';
+import { chaveMesLoja, infoMesLoja } from '../utils/mesLoja';
 import { lerNumeroBR } from '../utils/numeroBR';
 import { FotoPeca, normalizar } from '../utils/iconePeca';
 
@@ -264,13 +266,43 @@ export function VendaRapida({ fotos, mudaPreco, onFechar, onVendeu }) {
   );
 }
 
-export function HistoricoVendas({ isAdmin, onFechar, onMudou }) {
-  const [dias, setDias] = useState(1);
+// Somas das vendas que valem (as desfeitas ficam de fora)
+const somar = (vendas, c) => vendas.reduce((s, v) => s + (v.desfeita_em ? 0 : v[c] || 0), 0);
+
+// Mesmo cartão "Líquido do mês" do Painel, só com as vendas da Loja. O olho é o mesmo do Painel: escondeu lá, esconde aqui.
+const CHAVE_OLHO = 'dt_faturamento_visivel';
+export function CartaoVendas({ sinal, onAbrir }) {
+  const [vendas, setVendas] = useState([]);
+  const [visivel, setVisivel] = useState(() => localStorage.getItem(CHAVE_OLHO) !== 'false');
+  useEffect(() => { api.get('/loja/vendas?periodo=mes').then(r => setVendas(r.data)).catch(() => {}); }, [sinal]);
+  const mes = infoMesLoja(chaveMesLoja());
+  const liquido = somar(vendas, 'entrou') - somar(vendas, 'custo'), desconto = somar(vendas, 'desconto');
+  const valor = v => visivel ? fmt.moeda(v) : '•••••••';
+  function trocarOlho() { setVisivel(!visivel); localStorage.setItem(CHAVE_OLHO, String(!visivel)); }
+  return (
+    <div className="relative w-full sm:w-96">
+      <button type="button" onClick={onAbrir} title="Ver as vendas que formam este valor"
+        className="w-full text-left bg-white rounded-xl shadow-sm border border-slate-200 p-4 flex items-start gap-3 hover:shadow-md transition-shadow">
+        <span className="p-3 rounded-xl flex-shrink-0 bg-emerald-600"><DollarSign size={18} className="text-white"/></span>
+        <span className="min-w-0 flex-1 pr-6">
+          <span className="block text-slate-500 text-xs font-medium">Líquido da Loja <span className="text-slate-400 font-normal whitespace-nowrap">· {mes.inicio}–{mes.fim}</span></span>
+          <span className={`block text-xl font-bold mt-0.5 ${visivel && liquido < 0 ? 'text-red-500' : 'text-slate-800'}`}>{valor(liquido)}</span>
+          <span className="block text-xs font-medium mt-0.5 text-slate-400">Bruto: {valor(somar(vendas, 'bruto'))}{desconto > 0 && <> · Desconto: {valor(desconto)}</>}</span>
+        </span>
+      </button>
+      <button type="button" onClick={trocarOlho} title={visivel ? 'Ocultar valores' : 'Mostrar valores'} aria-label={visivel ? 'Ocultar valores' : 'Mostrar valores'}
+        className="absolute top-2 right-2 p-1.5 rounded-full hover:bg-slate-100 text-slate-400 hover:text-slate-700">{visivel ? <Eye size={14}/> : <EyeOff size={14}/>}</button>
+    </div>
+  );
+}
+
+export function HistoricoVendas({ inicial = 1, isAdmin, onFechar, onMudou }) {
+  const [dias, setDias] = useState(inicial);          // 1, 7, 30 ou 'mes' (mês da loja)
   const [vendas, setVendas] = useState(null);
-  const ler = () => api.get(`/loja/vendas?dias=${dias}`).then(r => setVendas(r.data)).catch(() => setVendas([]));
+  const ler = () => api.get(`/loja/vendas?${dias === 'mes' ? 'periodo=mes' : `dias=${dias}`}`).then(r => setVendas(r.data)).catch(() => setVendas([]));
   useEffect(() => { ler(); }, [dias]);
   const validas = (vendas || []).filter(v => !v.desfeita_em);
-  const soma = c => validas.reduce((s, v) => s + (v[c] || 0), 0);
+  const soma = c => somar(validas, c);
   const semCusto = isAdmin ? new Set(validas.filter(v => !v.custo).map(v => v.nome)).size : 0;
   const cartoes = [['Bruto', soma('bruto'), 'Preço cheio', 'text-slate-700'], ['Desconto', soma('desconto'), 'O que você deixou de receber', 'text-orange-700'], ['Entrou', soma('entrou'), 'Bruto menos desconto', 'text-blue-700'],
     ...(isAdmin ? [['Líquido', soma('entrou') - soma('custo'), 'Entrou menos o custo', 'text-green-700']] : [])];
@@ -287,8 +319,8 @@ export function HistoricoVendas({ isAdmin, onFechar, onMudou }) {
   return (
     <Janela titulo="Vendas da Loja" larga="max-w-3xl" onFechar={onFechar}>
       <div className="p-4 flex items-center justify-between gap-3 flex-wrap border-b border-slate-100">
-        <div className="flex gap-2">
-          {[[1, 'Hoje'], [7, '7 dias'], [30, '30 dias']].map(([d, nome]) => (
+        <div className="flex gap-2 flex-wrap">
+          {[[1, 'Hoje'], [7, '7 dias'], [30, '30 dias'], ['mes', 'Mês da loja']].map(([d, nome]) => (
             <button key={d} type="button" onClick={() => setDias(d)} aria-pressed={dias === d}
               className={`rounded-full border px-3 py-1.5 text-xs font-semibold ${dias === d ? 'bg-blue-600 border-blue-600 text-white' : 'bg-white border-slate-200 text-slate-600'}`}>{nome}</button>
           ))}
