@@ -2,6 +2,7 @@ import db from '../banco.js';
 import { Router, multer, path, fs, __dirname } from '../roteador.js';
 import { autenticar } from '../middleware.js';
 import { exigirPermissao } from '../middleware.js';
+import { SQL_CODIGO, SQL_CODIGO_DO_PRODUTO, pareceInterno, darCodigo, aposentarCodigo } from '../codigosLoja.js';
 
 const ehAdmin = req => req.usuario.perfil === 'admin';
 const semCusto = req => p => { if (ehAdmin(req)) return p; const { preco_custo, ...r } = p; return r; };   // custo não vai para o técnico
@@ -10,13 +11,14 @@ const negativo = b => ['preco_custo', 'preco_venda', 'estoque_minimo'].some(c =>
 // As mesmas rotas servem Peças / Estoque e a Loja (vitrine para consulta de preço), cada uma com as suas tabelas.
 // A Loja não entra em OS, relatórios, Painel nem sino. As permissões são as de Peças / Estoque.
 // detalhes: tabela de marca e modelo (só a Loja). Fica à parte, e não em colunas novas, para não travar a sincronização
-// dos aparelhos ainda na versão antiga. O código interno usa a coluna "codigo", que já existia.
+// dos aparelhos ainda na versão antiga. O código interno (LJ0001) é automático (codigosLoja.js); a coluna
+// "codigo" da Loja guarda o código de barras da embalagem.
 function criarRotas(tabela, fotos, detalhes) {
 const router = Router();
 router.use(autenticar);
 
 const detalhe = c => `(SELECT d.${c} FROM ${detalhes} d WHERE d.produto_id = ${tabela}.id ORDER BY d.id DESC LIMIT 1)`;
-const colunas = detalhes ? `*, ${detalhe('marca')} AS marca, ${detalhe('modelo')} AS modelo` : '*';
+const colunas = detalhes ? `*, ${detalhe('marca')} AS marca, ${detalhe('modelo')} AS modelo, ${SQL_CODIGO_DO_PRODUTO} AS codigo_interno` : '*';
 const limpo = v => String(v ?? '').trim() || null;
 function gravarDetalhes(id, b) {
   if (!detalhes) return;
@@ -27,18 +29,22 @@ function gravarDetalhes(id, b) {
 // Na Loja o código é o que o leitor de mão lê: dois produtos com o mesmo código abririam o errado
 function codigoRepetido(codigo, id = 0) {
   if (!detalhes || !limpo(codigo)) return null;
+  if (pareceInterno(codigo)) return 'Códigos que começam com LJ são os internos, criados pelo sistema. Use aqui o código de barras da embalagem.';
   const p = db.prepare(`SELECT nome FROM ${tabela} WHERE norm(codigo) = norm(?) AND id <> ?`).get(limpo(codigo), id);
-  return p ? `O código ${limpo(codigo)} já está no produto "${p.nome}".` : null;
+  return p ? `O código de barras ${limpo(codigo)} já está no produto "${p.nome}".` : null;
 }
 
 router.get('/', (req, res) => {
   const { busca, baixo_estoque, codigo } = req.query;
   let sql = `SELECT ${colunas} FROM ${tabela} WHERE 1=1`;
   const params = [];
-  if (codigo) { sql += ' AND norm(codigo) = norm(?)'; params.push(codigo.trim()); }   // leitor de mão: código inteiro
+  if (codigo) {
+    sql += ` AND (norm(codigo) = norm(?)${detalhes ? ` OR id IN (SELECT c.produto_id FROM loja_codigos c WHERE norm(${SQL_CODIGO}) = norm(?))` : ''})`;
+    params.push(...Array(detalhes ? 2 : 1).fill(codigo.trim()));
+  }   // leitor de mão: código inteiro
   if (busca && detalhes) {   // Loja: cada palavra pode estar no nome, na marca, no modelo, na categoria ou no código
     for (const palavra of busca.trim().split(/\s+/)) {
-      sql += ` AND norm(nome || ' ' || COALESCE(codigo, '') || ' ' || COALESCE(categoria, '') || ' ' || COALESCE(${detalhe('marca')}, '') || ' ' || COALESCE(${detalhe('modelo')}, '')) LIKE norm(?)`;
+      sql += ` AND norm(nome || ' ' || COALESCE(codigo, '') || ' ' || COALESCE(${SQL_CODIGO_DO_PRODUTO}, '') || ' ' || COALESCE(categoria, '') || ' ' || COALESCE(${detalhe('marca')}, '') || ' ' || COALESCE(${detalhe('modelo')}, '')) LIKE norm(?)`;
       params.push(`%${palavra}%`);
     }
   } else if (busca) { sql += ' AND (norm(nome) LIKE norm(?) OR norm(codigo) LIKE norm(?))'; params.push(`%${busca}%`, `%${busca}%`); }
@@ -79,6 +85,7 @@ router.post('/', exigirPermissao('produtos','criar'), (req, res) => {
     INSERT INTO ${tabela} (nome, descricao, codigo, categoria, preco_custo, preco_venda, estoque, estoque_minimo, unidade)
     VALUES (?,?,?,?,?,?,?,?,?)
   `).run(nome, descricao??null, limpo(codigo), categoria??null, preco_custo||0, preco_venda||0, estoque||0, estoque_minimo||0, unidade||'un');
+  if (detalhes) darCodigo(r.lastInsertRowid);
   gravarDetalhes(r.lastInsertRowid, req.body);
   res.status(201).json({ id: r.lastInsertRowid });
 });
@@ -120,7 +127,10 @@ router.patch('/:id/estoque', exigirPermissao('produtos','editar'), (req, res) =>
 
 router.delete('/:id', exigirPermissao('produtos','excluir'), (req, res) => {
   db.prepare(`DELETE FROM ${fotos} WHERE produto_id = ?`).run(req.params.id);
-  if (detalhes) db.prepare(`DELETE FROM ${detalhes} WHERE produto_id = ?`).run(req.params.id);
+  if (detalhes) {
+    db.prepare(`DELETE FROM ${detalhes} WHERE produto_id = ?`).run(req.params.id);
+    aposentarCodigo(req.params.id);
+  }
   db.prepare(`DELETE FROM ${tabela} WHERE id = ?`).run(req.params.id);
   res.json({ mensagem: 'Produto excluído.' });
 });

@@ -13,6 +13,7 @@
 //    internet), o daqui ganha um número novo — nada se perde.
 // ============================================================
 import { apagarSenhas } from './senhas.js';
+import { acertarCodigos } from './codigosLoja.js';
 import db, { aoGravar, nomesTabelas, chaveDe, lerTabela, substituirTabelas, iniciarBanco, lerBaseSync, gravarBaseSync, guardarCopiaAntes } from './banco.js';
 import { registrarGravacao } from './gravacoes';
 import { comoTexto, juntarTudo } from './juntar.js';
@@ -284,6 +285,8 @@ async function umaRodada() {
   } else {
     await gravarBase({ commit: cabeca, dados: juntos, shas: remoto.shas });
   }
+  // Depois de juntar, e não antes: um aparelho que acabou de atualizar ainda não tem os códigos dados pelos outros
+  if (acertarCodigos()) { sujo = true; window.dispatchEvent(new Event('dados-sincronizados')); }
   return true;
 }
 

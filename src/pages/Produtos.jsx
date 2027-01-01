@@ -57,8 +57,8 @@ function ModalVisualizacao({ produto, foto, loja, onFoto, onFechar, onEditar, po
 
           {/* Grid de info */}
           <div className="grid grid-cols-2 gap-3">
-            {loja && [['Marca', produto.marca], ['Modelo', produto.modelo], ['Código interno', produto.codigo]].map(([rotulo, v]) => (
-              <div key={rotulo} className={`bg-slate-50 rounded-xl p-3 ${rotulo === 'Código interno' ? 'col-span-2' : ''}`}>
+            {loja && [['Marca', produto.marca], ['Modelo', produto.modelo], ['Código interno', produto.codigo_interno], ['Código de barras', produto.codigo]].map(([rotulo, v]) => (
+              <div key={rotulo} className="bg-slate-50 rounded-xl p-3">
                 <p className="text-xs text-slate-400 font-medium mb-1">{rotulo}</p>
                 <p className="text-slate-700 font-semibold text-sm break-words">{v || '—'}</p>
               </div>
@@ -167,9 +167,9 @@ export default function Produtos({ loja = false }) {
     } catch (err) { alert(err.response?.data?.erro || 'Erro ao salvar o produto.'); }
   }
 
-  async function excluir(id) {
-    if (!confirm('Excluir este produto?')) return;
-    await api.delete(`${rota}/${id}`); load();
+  async function excluir(p) {
+    if (!confirm(`Excluir este produto?${p.codigo_interno ? ` O código ${p.codigo_interno} sai junto e nunca será usado em outro.` : ''}`)) return;
+    await api.delete(`${rota}/${p.id}`); load();
   }
 
   async function ajustarEstoque() {
@@ -220,7 +220,7 @@ export default function Produtos({ loja = false }) {
                     <p className="font-semibold text-slate-700 break-words">{p.nome}</p>
                     {loja && marcaModelo(p) && <p className="text-xs text-slate-500 truncate">{marcaModelo(p)}</p>}
                     {p.categoria && <p className="text-xs text-slate-400 truncate">{p.categoria}</p>}
-                    {loja && p.codigo && <p className="text-xs text-slate-400 truncate">Cód. {p.codigo}</p>}
+                    {loja && p.codigo_interno && <p className="text-xs font-semibold text-slate-500 truncate">{p.codigo_interno}</p>}
                   </div>
                 </div>
 
@@ -247,7 +247,7 @@ export default function Produtos({ loja = false }) {
                 <div className="flex items-center justify-end gap-1 pt-2 border-t border-slate-100 mt-auto">
                   {pode('produtos','editar') && <button onClick={e => { e.stopPropagation(); setAjusteModal(p.id); setAjusteQtd(0); setAjusteOp('add'); }} className="text-xs text-blue-600 hover:underline px-1" title="Ajustar estoque">ajustar</button>}
                   {pode('produtos','editar')  && <button onClick={e => { e.stopPropagation(); abrirEditar(p); }} className="p-1.5 hover:bg-blue-50 rounded text-blue-600" title="Editar"><Edit size={14}/></button>}
-                  {pode('produtos','excluir') && <button onClick={e => { e.stopPropagation(); excluir(p.id); }} className="p-1.5 hover:bg-red-50 rounded text-red-500" title="Excluir"><Trash2 size={14}/></button>}
+                  {pode('produtos','excluir') && <button onClick={e => { e.stopPropagation(); excluir(p); }} className="p-1.5 hover:bg-red-50 rounded text-red-500" title="Excluir"><Trash2 size={14}/></button>}
                 </div>
               </div>
             );
@@ -282,7 +282,7 @@ export default function Produtos({ loja = false }) {
                           <FotoPeca produto={p} foto={fotos[p.id]} icone={20} className="w-11 h-11 rounded-lg border border-slate-200 flex-shrink-0" />
                           <div className="min-w-0">
                             <p className="font-medium text-slate-700">{p.nome}</p>
-                            {loja && (marcaModelo(p) || p.codigo) && <p className="text-xs text-slate-500">{[marcaModelo(p), p.codigo && `Cód. ${p.codigo}`].filter(Boolean).join(' · ')}</p>}
+                            {loja && (marcaModelo(p) || p.codigo_interno) && <p className="text-xs text-slate-500">{[p.codigo_interno, marcaModelo(p)].filter(Boolean).join(' · ')}</p>}
                             {p.descricao && <p className="text-xs text-slate-400">{p.descricao}</p>}
                           </div>
                         </div>
@@ -301,7 +301,7 @@ export default function Produtos({ loja = false }) {
                       <td className="px-4 py-3">
                         <div className="flex gap-1 justify-end">
                           {pode('produtos','editar')  && <button onClick={e => { e.stopPropagation(); abrirEditar(p); }} className="p-1.5 hover:bg-blue-50 rounded text-blue-600"><Edit size={15}/></button>}
-                          {pode('produtos','excluir') && <button onClick={e => { e.stopPropagation(); excluir(p.id); }} className="p-1.5 hover:bg-red-50 rounded text-red-500"><Trash2 size={15}/></button>}
+                          {pode('produtos','excluir') && <button onClick={e => { e.stopPropagation(); excluir(p); }} className="p-1.5 hover:bg-red-50 rounded text-red-500"><Trash2 size={15}/></button>}
                         </div>
                       </td>
                     </tr>
@@ -346,10 +346,14 @@ export default function Produtos({ loja = false }) {
                 {loja && <>
                   <Field label="Marca"  value={form.marca}  onChange={upd('marca')} />
                   <Field label="Modelo" value={form.modelo} onChange={upd('modelo')} />
-                  <div className="sm:col-span-2">
+                  <div>
                     <label className="label">Código interno</label>
+                    <p className="input-field font-semibold" style={{ opacity: .7 }} title="Criado pelo sistema. Não muda e não se repete.">{form.codigo_interno || 'Criado ao salvar'}</p>
+                  </div>
+                  <div>
+                    <label className="label">Código de barras</label>
                     {/* O leitor de mão termina com Enter: aqui ele não pode salvar o formulário */}
-                    <input className="input-field" placeholder="Digite ou leia o código de barras" value={form.codigo || ''} onChange={upd('codigo')}
+                    <input className="input-field" placeholder="Da embalagem, se tiver" value={form.codigo || ''} onChange={upd('codigo')}
                       onKeyDown={e => { if (e.key === 'Enter') e.preventDefault(); }}/>
                   </div>
                 </>}
