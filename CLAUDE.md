@@ -331,6 +331,7 @@ Relatórios → botão **"MEI e contador"** (`MeiContador.jsx`, rota `src/servid
 - `OSAbertas.jsx`, no alto da tela. **OS em aberto:** o que fazer em cada uma, da mais parada para a mais nova (rota `GET /ordens/abertas`), com WhatsApp. O número é o do Painel (sem as Finalizado); as prontas aparecem à parte.
 - **Aparelhos e ranking:** por tipo ou marca, pela data de entrada, sem retorno em garantia (rota `GET /ordens/ranking-aparelhos`). Só o Administrador vê (15.6, pedido do dono). "Notebook" e "NOTEBOOK" contam juntos; marca vazia ou "N/A" fica fora.
 - **Tipos de computador** (15.1, regra do dono): **CPU** (PC normal, grande; Desktop é a mesma coisa), **CPU Mini** (era Mini PC) e **All in One**. `padronizarTipo` em `tiposEquipamento.js` troca os outros nomes ao gravar, e `acertarTipos` corrige os antigos ao sincronizar (e três cadastros com o tipo errado, em `CORRECOES`, 15.2).
+- **Janelas** (`Janela.jsx`, 15.7): fecham no X, ao clicar fora e no Esc. Formulário de cadastro não fecha ao clicar fora, para não perder o que foi digitado.
 - **Status em botões** com a quantidade, já com a busca aplicada. Status sem nenhuma OS não aparece.
 - Períodos dos rankings das OS: `limitesRanking` em `previsao.js`.
 

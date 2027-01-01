@@ -101,7 +101,7 @@ export default function OSEtiqueta({ os, empresa = {}, onClose }) {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60" onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
       <div className="bg-white rounded-2xl shadow-2xl w-full max-w-sm flex flex-col max-h-[90vh]">
         <div className="flex items-center justify-between px-4 py-3 border-b border-slate-100">
           <h2 className="font-bold text-slate-800 flex items-center gap-2"><Tag size={16} className="text-blue-600" /> Etiqueta do aparelho</h2>

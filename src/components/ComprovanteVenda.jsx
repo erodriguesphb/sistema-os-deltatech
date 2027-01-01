@@ -37,7 +37,7 @@ function CampoCliente({ id, rotulo, max, minimo, valor, onDigitar, onEscolher })
     if (!achados?.length) return;
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); setMarcado(m => (m + (e.key === 'ArrowDown' ? 1 : -1) + achados.length) % achados.length); }
     else if (e.key === 'Enter') { e.preventDefault(); escolher(achados[marcado]); }
-    else if (e.key === 'Escape') fechar();
+    else if (e.key === 'Escape') { e.preventDefault(); fechar(); }
   }
   return (
     <div className="relative">
