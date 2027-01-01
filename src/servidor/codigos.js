@@ -1,6 +1,6 @@
 // ============================================================
-//  CÓDIGO INTERNO DOS PRODUTOS DA LOJA (LJ0001…) E DOS SERVIÇOS (SV0001…)
-//  O número é o id da linha no "livro" (loja_codigos, servico_codigos), que guarda todos os códigos já dados.
+//  CÓDIGO INTERNO DOS PRODUTOS DA LOJA (LJ0001…), DAS PEÇAS (PE0001…) E DOS SERVIÇOS (SV0001…)
+//  O número é o id da linha no "livro" (loja_codigos, produto_codigos, servico_codigos), que guarda todos os códigos já dados.
 //  A linha NUNCA é apagada: quando o cadastro é excluído, ela fica sem dono e o número não volta.
 //  Dois aparelhos que criam ao mesmo tempo pegam o mesmo número, e a junção (renumerar, em juntar.js) dá outro ao segundo.
 //  "uid" é o que diz se duas linhas de mesmo número são a mesma (envio repetido) ou de cadastros diferentes.
@@ -14,6 +14,7 @@ function criarLivro({ livro, tabela, coluna, prefixo }) {
   const aposentar = id => db.prepare(`UPDATE ${livro} SET ${coluna} = NULL, excluido_em = CURRENT_TIMESTAMP WHERE ${coluna} = ?`).run(id);
   return {
     sqlCodigo,
+    livro,
     // Vale o menor: se ganhou dois códigos (dois aparelhos numeraram juntos), o outro ainda acha o cadastro na busca
     sqlDoCadastro: `(SELECT ${sqlCodigo} FROM ${livro} c WHERE c.${coluna} = ${tabela}.id ORDER BY c.id LIMIT 1)`,
     parece: v => new RegExp(`^${prefixo}\\d+$`, 'i').test(String(v ?? '').trim()),
@@ -36,7 +37,8 @@ function criarLivro({ livro, tabela, coluna, prefixo }) {
 }
 
 export const codigosLoja = criarLivro({ livro: 'loja_codigos', tabela: 'loja_produtos', coluna: 'produto_id', prefixo: 'LJ' });
+export const codigosPeca = criarLivro({ livro: 'produto_codigos', tabela: 'produtos', coluna: 'produto_id', prefixo: 'PE' });
 export const codigosServico = criarLivro({ livro: 'servico_codigos', tabela: 'servicos', coluna: 'servico_id', prefixo: 'SV' });
 
 // Roda no fim da sincronização, já com os dados de todos
-export const acertarCodigos = () => [codigosLoja, codigosServico].map(c => c.acertar()).some(Boolean);
+export const acertarCodigos = () => [codigosLoja, codigosPeca, codigosServico].map(c => c.acertar()).some(Boolean);

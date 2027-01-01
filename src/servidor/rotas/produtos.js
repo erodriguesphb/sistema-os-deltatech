@@ -2,7 +2,7 @@ import db from '../banco.js';
 import { Router, multer, path, fs, __dirname } from '../roteador.js';
 import { autenticar } from '../middleware.js';
 import { exigirPermissao } from '../middleware.js';
-import { codigosLoja } from '../codigos.js';
+import { codigosLoja, codigosPeca } from '../codigos.js';
 import { categoriaMaiuscula } from '../../utils/categoria.js';
 
 const ehAdmin = req => req.usuario.perfil === 'admin';
@@ -12,14 +12,16 @@ const negativo = b => ['preco_custo', 'preco_venda', 'estoque_minimo'].some(c =>
 // As mesmas rotas servem Peças / Estoque e a Loja (vitrine para consulta de preço), cada uma com as suas tabelas.
 // A Loja não entra em OS, relatórios, Painel nem sino. As permissões são as de Peças / Estoque.
 // detalhes: tabela de marca e modelo (só a Loja). Fica à parte, e não em colunas novas, para não travar a sincronização
-// dos aparelhos ainda na versão antiga. O código interno (LJ0001) é automático (codigos.js); a coluna
+// dos aparelhos ainda na versão antiga. O código interno (LJ0001 na Loja, PE0001 nas peças) é automático (codigos.js); a coluna
 // "codigo" da Loja guarda o código de barras da embalagem.
-function criarRotas(tabela, fotos, detalhes) {
+function criarRotas(tabela, fotos, codigos, detalhes) {
 const router = Router();
 router.use(autenticar);
 
 const detalhe = c => `(SELECT d.${c} FROM ${detalhes} d WHERE d.produto_id = ${tabela}.id ORDER BY d.id DESC LIMIT 1)`;
-const colunas = detalhes ? `*, ${detalhe('marca')} AS marca, ${detalhe('modelo')} AS modelo, ${codigosLoja.sqlDoCadastro} AS codigo_interno` : '*';
+const colunas = `*, ${codigos.sqlDoCadastro} AS codigo_interno${detalhes ? `, ${detalhe('marca')} AS marca, ${detalhe('modelo')} AS modelo` : ''}`;
+// Onde a busca procura cada palavra
+const textoBusca = ['nome', 'codigo', codigos.sqlDoCadastro, 'categoria', ...(detalhes ? [detalhe('marca'), detalhe('modelo')] : [])].map(c => `COALESCE(${c}, '')`).join(" || ' ' || ");
 const limpo = v => String(v ?? '').trim() || null;
 function gravarDetalhes(id, b) {
   if (!detalhes) return;
@@ -40,15 +42,15 @@ router.get('/', (req, res) => {
   let sql = `SELECT ${colunas} FROM ${tabela} WHERE 1=1`;
   const params = [];
   if (codigo) {
-    sql += ` AND (norm(codigo) = norm(?)${detalhes ? ` OR id IN (SELECT c.produto_id FROM loja_codigos c WHERE norm(${codigosLoja.sqlCodigo}) = norm(?))` : ''})`;
-    params.push(...Array(detalhes ? 2 : 1).fill(codigo.trim()));
+    sql += ` AND (norm(codigo) = norm(?) OR id IN (SELECT c.produto_id FROM ${codigos.livro} c WHERE norm(${codigos.sqlCodigo}) = norm(?)))`;
+    params.push(codigo.trim(), codigo.trim());
   }   // leitor de mão: código inteiro
-  if (busca && detalhes) {   // Loja: cada palavra pode estar no nome, na marca, no modelo, na categoria ou no código
+  if (busca) {   // cada palavra pode estar no nome, na categoria, nos códigos ou, na Loja, na marca e no modelo
     for (const palavra of busca.trim().split(/\s+/)) {
-      sql += ` AND norm(nome || ' ' || COALESCE(codigo, '') || ' ' || COALESCE(${codigosLoja.sqlDoCadastro}, '') || ' ' || COALESCE(categoria, '') || ' ' || COALESCE(${detalhe('marca')}, '') || ' ' || COALESCE(${detalhe('modelo')}, '')) LIKE norm(?)`;
+      sql += ` AND norm(${textoBusca}) LIKE norm(?)`;
       params.push(`%${palavra}%`);
     }
-  } else if (busca) { sql += ' AND (norm(nome) LIKE norm(?) OR norm(codigo) LIKE norm(?))'; params.push(`%${busca}%`, `%${busca}%`); }
+  }
   if (baixo_estoque === '1') { sql += ' AND estoque <= estoque_minimo AND ativo = 1'; }
   sql += ' ORDER BY nome';
   res.json(db.prepare(sql).all(...params).map(semCusto(req)));
@@ -86,7 +88,7 @@ router.post('/', exigirPermissao('produtos','criar'), (req, res) => {
     INSERT INTO ${tabela} (nome, descricao, codigo, categoria, preco_custo, preco_venda, estoque, estoque_minimo, unidade)
     VALUES (?,?,?,?,?,?,?,?,?)
   `).run(nome, descricao??null, limpo(codigo), categoriaMaiuscula(categoria), preco_custo||0, preco_venda||0, estoque||0, estoque_minimo||0, unidade||'un');
-  if (detalhes) codigosLoja.dar(r.lastInsertRowid);
+  codigos.dar(r.lastInsertRowid);
   gravarDetalhes(r.lastInsertRowid, req.body);
   res.status(201).json({ id: r.lastInsertRowid });
 });
@@ -128,10 +130,8 @@ router.patch('/:id/estoque', exigirPermissao('produtos','editar'), (req, res) =>
 
 router.delete('/:id', exigirPermissao('produtos','excluir'), (req, res) => {
   db.prepare(`DELETE FROM ${fotos} WHERE produto_id = ?`).run(req.params.id);
-  if (detalhes) {
-    db.prepare(`DELETE FROM ${detalhes} WHERE produto_id = ?`).run(req.params.id);
-    codigosLoja.aposentar(req.params.id);
-  }
+  if (detalhes) db.prepare(`DELETE FROM ${detalhes} WHERE produto_id = ?`).run(req.params.id);
+  codigos.aposentar(req.params.id);
   db.prepare(`DELETE FROM ${tabela} WHERE id = ?`).run(req.params.id);
   res.json({ mensagem: 'Produto excluído.' });
 });
@@ -139,5 +139,5 @@ router.delete('/:id', exigirPermissao('produtos','excluir'), (req, res) => {
 return router;
 }
 
-export default criarRotas('produtos', 'produto_fotos');
-export const loja = criarRotas('loja_produtos', 'loja_fotos', 'loja_detalhes');
+export default criarRotas('produtos', 'produto_fotos', codigosPeca);
+export const loja = criarRotas('loja_produtos', 'loja_fotos', codigosLoja, 'loja_detalhes');
