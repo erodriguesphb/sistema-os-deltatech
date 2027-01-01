@@ -365,7 +365,10 @@ export default function Produtos({ loja = false }) {
                       onKeyDown={e => { if (e.key === 'Enter') e.preventDefault(); }}/>
                   </div>
                 </>}
-                <Field label="Categoria"           value={form.categoria}      onChange={upd('categoria')} />
+                <div>
+                  <label className="label">Categoria</label>
+                  <input className="input-field uppercase" value={form.categoria || ''} onChange={upd('categoria')}/>
+                </div>
                 {isAdmin && <Field label="Preço de Custo (R$)" value={form.preco_custo}    onChange={upd('preco_custo')} type="number" />}
                 <Field label="Preço de Venda (R$)" value={form.preco_venda}    onChange={upd('preco_venda')} type="number" />
                 <Field label="Estoque atual"        value={form.estoque}        onChange={upd('estoque')} type="number" />

@@ -310,6 +310,7 @@ Relatórios → botão **"MEI e contador"** (`MeiContador.jsx`, rota `src/servid
 - **Código** `SV0001`, com as regras do da Loja (`codigos.js`, livro `servico_codigos`: nunca apague linha).
 - **Usado em N OS:** conta as OS com o serviço, menos orçamento, cancelada e sem reparo. Não é número de relatório.
 - Nome repetido só avisa no formulário, não trava.
+- **Categoria sempre em maiúsculo** (14.0) em Serviços, Peças e Loja: `categoriaMaiuscula` em `src/utils/categoria.js`, ao gravar e ao ler.
 
 ## Canceladas e filtro por status (Versão 12.1, 28/12/2026)
 

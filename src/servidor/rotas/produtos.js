@@ -3,9 +3,10 @@ import { Router, multer, path, fs, __dirname } from '../roteador.js';
 import { autenticar } from '../middleware.js';
 import { exigirPermissao } from '../middleware.js';
 import { codigosLoja } from '../codigos.js';
+import { categoriaMaiuscula } from '../../utils/categoria.js';
 
 const ehAdmin = req => req.usuario.perfil === 'admin';
-const semCusto = req => p => { if (ehAdmin(req)) return p; const { preco_custo, ...r } = p; return r; };   // custo não vai para o técnico
+const semCusto = req => l => { const p = { ...l, categoria: categoriaMaiuscula(l.categoria) }; if (ehAdmin(req)) return p; const { preco_custo, ...r } = p; return r; };   // custo não vai para o técnico
 const negativo = b => ['preco_custo', 'preco_venda', 'estoque_minimo'].some(c => Number(b[c]) < 0) && 'Preço, custo e estoque mínimo não podem ser negativos.';
 
 // As mesmas rotas servem Peças / Estoque e a Loja (vitrine para consulta de preço), cada uma com as suas tabelas.
@@ -84,7 +85,7 @@ router.post('/', exigirPermissao('produtos','criar'), (req, res) => {
   const r = db.prepare(`
     INSERT INTO ${tabela} (nome, descricao, codigo, categoria, preco_custo, preco_venda, estoque, estoque_minimo, unidade)
     VALUES (?,?,?,?,?,?,?,?,?)
-  `).run(nome, descricao??null, limpo(codigo), categoria??null, preco_custo||0, preco_venda||0, estoque||0, estoque_minimo||0, unidade||'un');
+  `).run(nome, descricao??null, limpo(codigo), categoriaMaiuscula(categoria), preco_custo||0, preco_venda||0, estoque||0, estoque_minimo||0, unidade||'un');
   if (detalhes) codigosLoja.dar(r.lastInsertRowid);
   gravarDetalhes(r.lastInsertRowid, req.body);
   res.status(201).json({ id: r.lastInsertRowid });
@@ -103,7 +104,7 @@ router.put('/:id', exigirPermissao('produtos','editar'), (req, res) => {
   db.prepare(`
     UPDATE ${tabela} SET nome=?, descricao=?, codigo=?, categoria=?, preco_custo=?, preco_venda=?,
     estoque=?, estoque_minimo=?, unidade=?, ativo=?, updated_at=CURRENT_TIMESTAMP WHERE id=?
-  `).run(nome, descricao??null, limpo(codigo), categoria??null, (ehAdmin(req) ? preco_custo : atual.preco_custo)||0, preco_venda||0, estoqueFinal, estoque_minimo||0, unidade||'un', ativo??1, req.params.id);
+  `).run(nome, descricao??null, limpo(codigo), categoriaMaiuscula(categoria), (ehAdmin(req) ? preco_custo : atual.preco_custo)||0, preco_venda||0, estoqueFinal, estoque_minimo||0, unidade||'un', ativo??1, req.params.id);
   gravarDetalhes(req.params.id, req.body);
   res.json({ mensagem: 'Produto atualizado.' });
 });

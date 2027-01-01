@@ -685,7 +685,7 @@ function AbaServicos({ dados, isAdmin }) {
                   return (
                     <tr key={i} className="hover:bg-slate-50">
                       <td className="px-4 py-2 font-medium text-slate-700 text-xs">{r.nome}</td>
-                      <td className="px-4 py-2 text-slate-500 text-xs hidden md:table-cell">{r.categoria}</td>
+                      <td className="px-4 py-2 text-slate-500 text-xs uppercase hidden md:table-cell">{r.categoria}</td>
                       <td className="px-4 py-2 text-center font-bold text-slate-700">{r.total_executado}</td>
                       <td className="px-4 py-2 text-center text-slate-500 text-xs hidden sm:table-cell">{r.num_os}</td>
                       {isAdmin && <td className="px-4 py-2 text-right font-semibold text-xs">{fmt.moeda(r.receita_total)}</td>}
@@ -747,7 +747,7 @@ function AbaPecas({ dados, isAdmin }) {
                         <p className="font-medium text-slate-700">{r.nome}</p>
                         {r.codigo && <p className="text-slate-400 font-mono">{r.codigo}</p>}
                       </td>
-                      <td className="px-4 py-2 text-slate-500 text-xs hidden md:table-cell">{r.categoria}</td>
+                      <td className="px-4 py-2 text-slate-500 text-xs uppercase hidden md:table-cell">{r.categoria}</td>
                       <td className="px-4 py-2 text-center font-bold text-slate-700">{r.total_usado}</td>
                       <td className="px-4 py-2 text-center text-slate-500 text-xs hidden sm:table-cell">{r.num_os}</td>
                       {isAdmin && <td className="px-4 py-2 text-right font-semibold text-xs">{fmt.moeda(r.receita_total)}</td>}
@@ -1251,7 +1251,7 @@ function exportarAba(aba, dados, isAdmin, inicio, fim) {
     $('Motivo (cancelada ou sem reparo)', o => o.motivo_fim || ''),
   ]);
   const colsItens = qtd => so([
-    $('Nome', r => r.nome), $('Categoria', r => r.categoria), $('Quantidade', r => r[qtd]), $('Nº de OS', r => r.num_os),
+    $('Nome', r => r.nome), $('Categoria', r => r.categoria?.toLocaleUpperCase('pt-BR')), $('Quantidade', r => r[qtd]), $('Nº de OS', r => r.num_os),
     valor('Receita', r => r.receita_total), valor('Custo', r => r.custo_total), valor('Lucro', r => r.lucro_total),
   ]);
   const colsEquip = so([

@@ -3,11 +3,12 @@ import { Router, multer, path, fs, __dirname } from '../roteador.js';
 import { autenticar } from '../middleware.js';
 import { exigirPermissao } from '../middleware.js';
 import { codigosServico } from '../codigos.js';
+import { categoriaMaiuscula } from '../../utils/categoria.js';
 
 const router = Router();
 router.use(autenticar);
 const ehAdmin = req => req.usuario.perfil === 'admin';
-const semCusto = req => p => { if (ehAdmin(req)) return p; const { preco_custo, ...r } = p; return r; };   // custo não vai para o técnico
+const semCusto = req => l => { const p = { ...l, categoria: categoriaMaiuscula(l.categoria) }; if (ehAdmin(req)) return p; const { preco_custo, ...r } = p; return r; };   // custo não vai para o técnico
 const negativo = b => Number(b.preco) < 0 || Number(b.preco_custo) < 0;
 
 // Em quantas OS o serviço foi feito (orçamento, cancelada e sem reparo não contam) e a última entrada
@@ -35,7 +36,7 @@ router.post('/', exigirPermissao('servicos','criar'), (req, res) => {
   const { nome, descricao, preco, preco_custo, categoria } = req.body;
   if (!nome) return res.status(400).json({ erro: 'Nome é obrigatório.' });
   if (negativo(req.body)) return res.status(400).json({ erro: 'Preço e custo não podem ser negativos.' });
-  const r = db.prepare('INSERT INTO servicos (nome, descricao, preco, preco_custo, categoria) VALUES (?,?,?,?,?)').run(nome, descricao, preco||0, preco_custo||0, categoria);
+  const r = db.prepare('INSERT INTO servicos (nome, descricao, preco, preco_custo, categoria) VALUES (?,?,?,?,?)').run(nome, descricao, preco||0, preco_custo||0, categoriaMaiuscula(categoria));
   codigosServico.dar(r.lastInsertRowid);
   res.status(201).json({ id: r.lastInsertRowid });
 });
@@ -46,7 +47,7 @@ router.put('/:id', exigirPermissao('servicos','editar'), (req, res) => {
   if (negativo(req.body)) return res.status(400).json({ erro: 'Preço e custo não podem ser negativos.' });
   const custo = ehAdmin(req) ? preco_custo : db.prepare('SELECT preco_custo FROM servicos WHERE id = ?').get(req.params.id)?.preco_custo;
   db.prepare('UPDATE servicos SET nome=?, descricao=?, preco=?, preco_custo=?, categoria=?, ativo=? WHERE id=?')
-    .run(nome, descricao, preco||0, custo||0, categoria, ativo??1, req.params.id);
+    .run(nome, descricao, preco||0, custo||0, categoriaMaiuscula(categoria), ativo??1, req.params.id);
   res.json({ mensagem: 'Serviço atualizado.' });
 });
 

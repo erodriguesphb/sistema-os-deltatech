@@ -286,7 +286,7 @@ export default function Servicos() {
                   </div>
                   <div className={editando ? '' : 'sm:col-span-2'}>
                     <label className="label">Categoria</label>
-                    <input className="input-field" list="categorias-servico" value={form.categoria||''} onChange={upd('categoria')}/>
+                    <input className="input-field uppercase" list="categorias-servico" value={form.categoria||''} onChange={upd('categoria')}/>
                     <datalist id="categorias-servico">{sugestoes.map(c => <option key={c} value={c}/>)}</datalist>
                   </div>
                   {editando && (
