@@ -51,7 +51,7 @@ export default function EditarFotoPeca({ produto, foto, onFoto, semMiniatura = f
     } catch { setMsg('O navegador não deixou ler a imagem copiada. Permita o acesso ou use Ctrl+V.'); }
   }
   async function remover() {
-    if (!confirm('Tirar a foto desta peça?')) return;
+    if (!confirm('Tirar esta foto?')) return;
     setMsg('');
     try { await onFoto(null); } catch (e) { setMsg(e.response?.data?.erro || 'Não consegui tirar a foto.'); }
   }
@@ -74,7 +74,7 @@ export default function EditarFotoPeca({ produto, foto, onFoto, semMiniatura = f
         <div className="grid grid-cols-2 gap-1.5">
           {nome
             ? <a className={botao} target="_blank" rel="noreferrer" href={`https://www.google.com/search?tbm=isch&q=${encodeURIComponent(nome)}`}><Search size={14} /> Buscar foto</a>
-            : <button type="button" className={botao} disabled title="Escreva o nome da peça primeiro"><Search size={14} /> Buscar foto</button>}
+            : <button type="button" className={botao} disabled title="Escreva o nome primeiro"><Search size={14} /> Buscar foto</button>}
           <button type="button" className={botao} onClick={colar} disabled={ocupado}><ClipboardPaste size={14} /> Colar</button>
           {toque && <button type="button" className={botao} onClick={() => refCamera.current.click()} disabled={ocupado}><Camera size={14} /> Tirar foto</button>}
           <button type="button" className={botao} onClick={() => refArquivo.current.click()} disabled={ocupado}><ImagePlus size={14} /> {toque ? 'Galeria' : 'Arquivo'}</button>

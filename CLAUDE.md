@@ -295,6 +295,12 @@ Relatórios → botão **"MEI e contador"** (`MeiContador.jsx`, rota `src/servid
 - O sistema **não escolhe foto sozinho** e não usa busca paga: foto errada faz pegar a peça errada (decisão do dono).
 - Tabela nova `produto_fotos`, JPEG de até 480 px. Rotas `GET /produtos/fotos` e `PUT /produtos/:id/foto`. A lista de produtos **não** leva as fotos, porque o menu a pede o tempo todo.
 
+## Aba Loja (Versão 13.4, 01/01/2027)
+
+- Menu entre Peças / Estoque e Cupons: vitrine para **consulta de preço**, com foto. Mesma tela (`Produtos.jsx` com `loja`) e mesmas rotas (`criarRotas` em `rotas/produtos.js`, em `/loja`).
+- Tabelas próprias: `loja_produtos` e `loja_fotos`. **Não entra** em relatórios, Painel, sino, MEI nem na lista de peças da OS (pedido do dono).
+- Usa as permissões de Peças / Estoque (`produtos`). O técnico não vê o custo.
+
 ## Canceladas e filtro por status (Versão 12.1, 28/12/2026)
 
 - Painel → "OS por Status" conta também as canceladas (antes ficavam escondidas).

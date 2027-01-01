@@ -92,11 +92,13 @@ function ModalVisualizacao({ produto, foto, onFoto, onFechar, onEditar, podeEdit
   );
 }
 
-export default function Produtos() {
+// loja = aba Loja: mesma tela com as tabelas dela, só para consulta de preço (fora de OS, relatórios e avisos)
+export default function Produtos({ loja = false }) {
+  const rota = loja ? '/loja' : '/produtos';
   const { pode } = usePermissoes();
   const { usuario } = useAuth();
   const isAdmin = usuario?.perfil === 'admin';
-  const [modo, setModo] = useViewMode('produtos');
+  const [modo, setModo] = useViewMode(loja ? 'loja' : 'produtos', loja ? 'blocos' : 'lista');
   const [lista, setLista] = useState([]);
   const [busca, setBusca] = useState('');
   const [apenasEsgotados, setApenasEsgotados] = useState(false);
@@ -110,10 +112,10 @@ export default function Produtos() {
   const [fotos, setFotos] = useState({});                  // { id da peça: imagem }
   const [fotoForm, setFotoForm] = useState(null);          // foto no formulário: só grava ao clicar em Salvar
 
-  const lerFotos = () => api.get('/produtos/fotos').then(r => setFotos(r.data)).catch(() => {});
+  const lerFotos = () => api.get(`${rota}/fotos`).then(r => setFotos(r.data)).catch(() => {});
   useEffect(() => { lerFotos(); }, []);
   async function gravarFoto(id, foto) {
-    await api.put(`/produtos/${id}/foto`, { foto });
+    await api.put(`${rota}/${id}/foto`, { foto });
     setFotos(f => ({ ...f, [id]: foto }));
   }
 
@@ -121,7 +123,7 @@ export default function Produtos() {
     const params = new URLSearchParams();
     if (busca) params.set('busca', busca);
     if (apenasEsgotados) params.set('baixo_estoque', '1');
-    api.get(`/produtos?${params}`).then(r => setLista(r.data));
+    api.get(`${rota}?${params}`).then(r => setLista(r.data));
   }
 
   useEffect(() => { load(); }, [busca, apenasEsgotados]);
@@ -138,22 +140,22 @@ export default function Produtos() {
     e.preventDefault();
     try {
       let id = editando;
-      if (editando) await api.put(`/produtos/${editando}`, form);
-      else id = (await api.post('/produtos', form)).data.id;
+      if (editando) await api.put(`${rota}/${editando}`, form);
+      else id = (await api.post(rota, form)).data.id;
       setModal(false); load();
       // A peça já foi salva: se só a foto falhar, avisa sem deixar o formulário aberto (criaria a peça de novo)
-      if ((fotos[id] || null) !== fotoForm) await gravarFoto(id, fotoForm).catch(() => alert('A peça foi salva, mas a foto não. Abra a peça e coloque a foto de novo.'));
+      if ((fotos[id] || null) !== fotoForm) await gravarFoto(id, fotoForm).catch(() => alert('O produto foi salvo, mas a foto não. Abra o produto e coloque a foto de novo.'));
     } catch (err) { alert(err.response?.data?.erro || 'Erro ao salvar o produto.'); }
   }
 
   async function excluir(id) {
     if (!confirm('Excluir este produto?')) return;
-    await api.delete(`/produtos/${id}`); load();
+    await api.delete(`${rota}/${id}`); load();
   }
 
   async function ajustarEstoque() {
     try {
-      await api.patch(`/produtos/${ajusteModal}/estoque`, { quantidade: parseFloat(String(ajusteQtd).replace(',', '.')), operacao: ajusteOp });
+      await api.patch(`${rota}/${ajusteModal}/estoque`, { quantidade: parseFloat(String(ajusteQtd).replace(',', '.')), operacao: ajusteOp });
       setAjusteModal(null); setAjusteQtd(0); load();
     } catch (err) { alert(err.response?.data?.erro || 'Erro ao ajustar o estoque.'); }
   }
@@ -163,7 +165,7 @@ export default function Produtos() {
   return (
     <div className="space-y-5">
       <div className="flex items-center justify-between">
-        <h1 className="titulo-metal">Peças & Estoque</h1>
+        <h1 className="titulo-metal">{loja ? 'Loja' : 'Peças & Estoque'}</h1>
         {pode('produtos','criar') && <button onClick={abrirNovo} className="btn-primary"><Plus size={16}/> Novo Produto</button>}
       </div>
 

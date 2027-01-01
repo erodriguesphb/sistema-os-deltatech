@@ -45,6 +45,7 @@ export const LIGACOES = {
   os_datas_fechamento: { ordem_id: 'ordens_servico', usuario_id: 'usuarios' },
   mei_receitas:        { usuario_id: 'usuarios' },
   produto_fotos:       { produto_id: 'produtos', usuario_id: 'usuarios' },
+  loja_fotos:          { produto_id: 'loja_produtos', usuario_id: 'usuarios' },
 };
 
 // ── O mesmo registro, criado aqui, já está no GitHub? ──
@@ -54,7 +55,7 @@ function mesmoRegistro(t, a, b) {
   if (t === 'itens_os') return ['ordem_id', 'tipo', 'item_id', 'descricao'].every(c => eq(a[c], b[c]));
   const relogio = RELOGIOS.find(c => a[c]);
   if (!relogio || a[relogio] !== b[relogio]) return false;
-  const fixos = { ordens_servico: ['numero', 'data_entrada', 'criado_por_id', 'problema_descrito'], cupons: ['codigo'], produto_fotos: ['produto_id', 'foto'], os_status_historico: ['status', 'ordem_id'] }[t] || ['ordem_id'];
+  const fixos = { ordens_servico: ['numero', 'data_entrada', 'criado_por_id', 'problema_descrito'], cupons: ['codigo'], produto_fotos: ['produto_id', 'foto'], loja_fotos: ['produto_id', 'foto'], loja_produtos: ['nome'], os_status_historico: ['status', 'ordem_id'] }[t] || ['ordem_id'];
   return fixos.every(c => eq(a[c], b[c]));
 }
 
@@ -134,7 +135,7 @@ function juntarRegistro(t, b, l, r, remotoGanha, aoBrigar) {
     const mudouL = g.some(c => !eq(L[c], B[c])), mudouR = g.some(c => !eq(R[c], B[c]));
     const c0 = g[0];
     if (c0 === 'updated_at') { res[c0] = remotoGanha ? R[c0] : L[c0]; continue; }
-    if (t === 'produtos' && c0 === 'estoque') { res.estoque = (Number(L.estoque) || 0) + (Number(R.estoque) || 0) - (Number(B.estoque) || 0); continue; }
+    if ((t === 'produtos' || t === 'loja_produtos') && c0 === 'estoque') { res.estoque = (Number(L.estoque) || 0) + (Number(R.estoque) || 0) - (Number(B.estoque) || 0); continue; }
     const usarR = mudouR && (!mudouL || remotoGanha);
     for (const c of g) { const v = usarR ? R[c] : L[c]; if (v !== undefined) res[c] = v; }
     if (mudouL && mudouR) for (const c of g) if (!eq(L[c], R[c])) aoBrigar?.(c, usarR ? L[c] : R[c]);

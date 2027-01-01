@@ -10,7 +10,7 @@ import {
   Cloud,
   LayoutDashboard, Users, ClipboardList, Wrench, Package,
   BarChart2, LogOut, Menu, X, UserCog, ShieldCheck, DatabaseBackup,
-  Building2, Palette, Bell, Gauge, ChevronDown, MessageCircle, MessageSquare, ImagePlus, CalendarClock, TicketPercent, Cake, Gift, Plus, Clock,
+  Building2, Palette, Bell, Gauge, ChevronDown, MessageCircle, MessageSquare, ImagePlus, CalendarClock, TicketPercent, Cake, Gift, Plus, Clock, Store,
 } from 'lucide-react';
 import { enviarWhatsApp } from '../utils/cupons';
 import { usePermissoes } from '../context/PermissoesContext';
@@ -363,6 +363,7 @@ const navItems = [
   { to: '/clientes', label: 'Clientes',          icon: Users },
   { to: '/servicos', label: 'Serviços',           icon: Wrench },
   { to: '/produtos', label: 'Peças / Estoque',   icon: Package },
+  { to: '/loja',     label: 'Loja',              icon: Store },
 ];
 
 const navItemsAdmin = [

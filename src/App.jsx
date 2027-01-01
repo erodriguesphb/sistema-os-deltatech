@@ -88,7 +88,8 @@ export default function App() {
                 <Route path="ordens/:id" element={<OSDetalhe />} />
                 <Route path="etiqueta/:numero" element={<AbrirEtiqueta />} />
                 <Route path="servicos" element={<Servicos />} />
-                <Route path="produtos" element={<Produtos />} />
+                <Route path="produtos" element={<Produtos key="pecas" />} />
+                <Route path="loja" element={<Produtos key="loja" loja />} />
                 <Route path="relatorios" element={<Relatorios />} />
                 <Route path="cupons" element={<Cupons />} />
                 <Route path="usuarios"       element={<RotaAdmin><Usuarios /></RotaAdmin>} />
