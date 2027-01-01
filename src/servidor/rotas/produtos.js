@@ -13,7 +13,7 @@ const negativo = b => ['preco_custo', 'preco_venda', 'estoque_minimo'].some(c =>
 // A Loja não entra em OS, relatórios, Painel nem sino. As permissões são as de Peças / Estoque.
 // detalhes: tabela de marca e modelo (só a Loja). Fica à parte, e não em colunas novas, para não travar a sincronização
 // dos aparelhos ainda na versão antiga. O código interno (LJ0001 na Loja, PE0001 nas peças) é automático (codigos.js); a coluna
-// "codigo" da Loja guarda o código de barras da embalagem.
+// "codigo" guarda o código de barras da embalagem.
 function criarRotas(tabela, fotos, codigos, detalhes) {
 const router = Router();
 router.use(autenticar);
@@ -29,10 +29,10 @@ function gravarDetalhes(id, b) {
   if (atual) db.prepare(`UPDATE ${detalhes} SET marca = ?, modelo = ? WHERE id = ?`).run(limpo(b.marca), limpo(b.modelo), atual.id);
   else if (limpo(b.marca) || limpo(b.modelo)) db.prepare(`INSERT INTO ${detalhes} (produto_id, marca, modelo) VALUES (?, ?, ?)`).run(id, limpo(b.marca), limpo(b.modelo));
 }
-// Na Loja o código é o que o leitor de mão lê: dois produtos com o mesmo código abririam o errado
+// O código de barras é o que o leitor de mão lê: dois produtos com o mesmo código abririam o errado
 function codigoRepetido(codigo, id = 0) {
-  if (!detalhes || !limpo(codigo)) return null;
-  if (codigosLoja.parece(codigo)) return 'Códigos que começam com LJ são os internos, criados pelo sistema. Use aqui o código de barras da embalagem.';
+  if (!limpo(codigo)) return null;
+  if (codigos.parece(codigo)) return `Códigos que começam com ${codigos.prefixo} são os internos, criados pelo sistema. Use aqui o código de barras da embalagem.`;
   const p = db.prepare(`SELECT nome FROM ${tabela} WHERE norm(codigo) = norm(?) AND id <> ?`).get(limpo(codigo), id);
   return p ? `O código de barras ${limpo(codigo)} já está no produto "${p.nome}".` : null;
 }

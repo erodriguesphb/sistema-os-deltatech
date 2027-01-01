@@ -14,7 +14,7 @@ function criarLivro({ livro, tabela, coluna, prefixo }) {
   const aposentar = id => db.prepare(`UPDATE ${livro} SET ${coluna} = NULL, excluido_em = CURRENT_TIMESTAMP WHERE ${coluna} = ?`).run(id);
   return {
     sqlCodigo,
-    livro,
+    livro, prefixo,
     // Vale o menor: se ganhou dois códigos (dois aparelhos numeraram juntos), o outro ainda acha o cadastro na busca
     sqlDoCadastro: `(SELECT ${sqlCodigo} FROM ${livro} c WHERE c.${coluna} = ${tabela}.id ORDER BY c.id LIMIT 1)`,
     parece: v => new RegExp(`^${prefixo}\\d+$`, 'i').test(String(v ?? '').trim()),

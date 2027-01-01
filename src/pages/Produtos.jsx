@@ -64,7 +64,7 @@ function ModalVisualizacao({ produto, foto, loja, onFoto, onFechar, onEditar, po
 
           {/* Grid de info */}
           <div className="grid grid-cols-2 gap-3">
-            {(loja ? [['Marca', produto.marca], ['Modelo', produto.modelo], ['Código interno', produto.codigo_interno], ['Código de barras', produto.codigo]] : [['Código interno', produto.codigo_interno]]).map(([rotulo, v]) => (
+            {[...(loja ? [['Marca', produto.marca], ['Modelo', produto.modelo]] : []), ['Código interno', produto.codigo_interno], ['Código de barras', produto.codigo]].map(([rotulo, v]) => (
               <div key={rotulo} className="bg-slate-50 rounded-xl p-3">
                 <p className="text-xs text-slate-400 font-medium mb-1">{rotulo}</p>
                 <p className="text-slate-700 font-semibold text-sm break-words">{v || '—'}</p>
@@ -385,24 +385,20 @@ export default function Produtos({ loja = false }) {
                   <label className="label">Nome *</label>
                   <input required className="input-field" value={form.nome||''} onChange={upd('nome')}/>
                 </div>
-                {!loja && <div>
-                  <label className="label">Código interno</label>
-                  <p className="input-field font-semibold" style={{ opacity: .7 }} title="Criado pelo sistema. Não muda e não se repete.">{form.codigo_interno || 'Criado ao salvar'}</p>
-                </div>}
                 {loja && <>
                   <Field label="Marca"  value={form.marca}  onChange={upd('marca')} />
                   <Field label="Modelo" value={form.modelo} onChange={upd('modelo')} />
-                  <div>
-                    <label className="label">Código interno</label>
-                    <p className="input-field font-semibold" style={{ opacity: .7 }} title="Criado pelo sistema. Não muda e não se repete.">{form.codigo_interno || 'Criado ao salvar'}</p>
-                  </div>
-                  <div>
-                    <label className="label">Código de barras</label>
-                    {/* O leitor de mão termina com Enter: aqui ele não pode salvar o formulário */}
-                    <input className="input-field" placeholder="Da embalagem, se tiver" value={form.codigo || ''} onChange={upd('codigo')}
-                      onKeyDown={e => { if (e.key === 'Enter') e.preventDefault(); }}/>
-                  </div>
                 </>}
+                <div>
+                  <label className="label">Código interno</label>
+                  <p className="input-field font-semibold" style={{ opacity: .7 }} title="Criado pelo sistema. Não muda e não se repete.">{form.codigo_interno || 'Criado ao salvar'}</p>
+                </div>
+                <div>
+                  <label className="label">Código de barras</label>
+                  {/* O leitor de mão termina com Enter: aqui ele não pode salvar o formulário */}
+                  <input className="input-field" placeholder="Da embalagem, se tiver" value={form.codigo || ''} onChange={upd('codigo')}
+                    onKeyDown={e => { if (e.key === 'Enter') e.preventDefault(); }}/>
+                </div>
                 <div>
                   <label className="label">Categoria</label>
                   <input className="input-field uppercase" value={form.categoria || ''} onChange={upd('categoria')}/>
