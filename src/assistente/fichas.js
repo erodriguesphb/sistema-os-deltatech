@@ -13,6 +13,11 @@ import { tempoAtual, descrever } from '../utils/tempo.js';
 import { acharClientes } from '../utils/vozOS.js';
 import { chaveMesLoja, infoMesLoja } from '../utils/mesLoja.js';
 import { numeroDaOS, querAbrir, pedeTela, periodoFalado, nomeApos, osNaTela } from './entender.js';
+import { perguntaDeOS } from './conversa.js';
+import { dataLocal } from '../utils/mesLoja.js';
+import { nomeItem } from '../utils/textosLei.js';
+import { taxaDaOS } from '../utils/taxaBancada.js';
+import { telaOS } from '../utils/edicaoOS.js';
 import { HORARIO } from '../servidor/previsao.js';
 import { VERSAO_SISTEMA } from '../versaoSistema.js';
 import { estado } from '../servidor/sincronizar.js';
@@ -97,6 +102,21 @@ const DADOS_LOJA = [
 const SO_LOJA = /\b(qual|quais|que|e|eh|o|a|os|as|um|de|do|da|dos|das|no|na|nos|nas|em|para|pra|por|com|meu|minha|nosso|nossa|seu|sua|dessa|desta|empresa|empresas|loja|firma|assistencia|tecnica|delta|tech|deltatech|deltatechphb|phb|chave|chaves|numero|cadastro|cadastrad[oa]|mostra|mostrar|mostre|ver|passa|passar|informa|lembra|sabe|dados|dado|gente|aqui|funcionamento|atendimento|funciona|abr\w+|fech\w+|esta|fica|hoje|horas?|quando|social|estadual|onde|ele|cliente pagar|pagar|receber|fazer)\b/g;
 const horaFalada = h => `${Math.floor(h)}h${h % 1 ? String(Math.round(h % 1 * 60)).padStart(2, '0') : ''}`;
 const turnos = d => HORARIO[d].map(([a, b]) => `${horaFalada(a)} às ${horaFalada(b)}`).join(' e ') || 'fechado';
+
+// Cada informação da OS que dá para perguntar: [nome, rótulo, valor]. oculto = aparece na tela, mas não é falado.
+const DETALHES = [
+  ['status', 'Status', o => STATUS_LABELS[o.status]], ['cliente', 'Cliente', o => o.cliente_nome], ['telefone', 'Telefone', o => o.cliente_telefone, true], ['aparelho', 'Aparelho', o => equip(o)],
+  ['serie', 'Número de série', o => o.numero_serie], ['serie', 'IMEI', o => o.imei], ['acessorios', 'Acessórios', o => o.acessorios], ['defeito', 'Problema relatado', o => o.problema_descrito],
+  ['diagnostico', 'Diagnóstico', o => o.diagnostico], ['solucao', 'Solução aplicada', o => o.solucao],
+  ['itens', 'Serviços e peças', o => (o.itens || []).map(i => `${Number(i.quantidade) > 1 ? `${i.quantidade} x ` : ''}${nomeItem(i)}`).join('; ')],
+  ['valor', 'Total', o => (['sem_reparo', 'cancelado'].includes(o.status) ? `${fmt.moeda(o.valor_analise)} (cobrado pela análise)` : o.valor_total > 0 ? fmt.moeda(o.valor_total) : ''), true], ['valor', 'Análise Técnica combinada', o => (taxaDaOS(o) > 0 ? fmt.moeda(taxaDaOS(o)) : ''), true],
+  ['pagamento', 'Pagamento', o => (o.status === 'entregue' && o.valor_total > 0 ? `${o.forma_pagamento || 'forma não informada'}${o.pago_em ? `, em ${fmt.data(o.pago_em)}` : ''}` : o.status === 'aguardando_pagamento' ? `ainda não pagou${o.data_pagamento_prometida ? `, combinado para ${fmt.data(o.data_pagamento_prometida)}` : ''}` : '')],
+  ['entrada', 'Entrada', o => { const dias = Math.round((new Date().setHours(0, 0, 0, 0) - dataLocal(o.data_entrada)?.setHours(0, 0, 0, 0)) / 864e5); return `${fmt.data(o.data_entrada)}${['entregue', 'sem_reparo', 'cancelado'].includes(o.status) || !(dias >= 0) ? '' : dias ? `, há ${dias} ${dias === 1 ? 'dia' : 'dias'}` : ', hoje'}`; }],
+  ['previsao', 'Previsão de entrega', o => o.data_previsao && fmt.data(o.data_previsao)], ['saida', 'Saída', o => o.data_saida && fmt.data(o.data_saida)],
+  ['garantia', 'Garantia', o => { const d = ['entregue', 'aguardando_pagamento'].includes(o.status) && (/Z$|^\d{4}-\d{2}-\d{2}$/.test(o.data_saida || '') ? dataLocal(o.data_saida) : o.data_saida && new Date(o.data_saida)); if (!d || isNaN(d)) return ''; d.setDate(d.getDate() + 90); d.setHours(23, 59); return `${d >= new Date() ? 'vale até' : 'venceu em'} ${d.toLocaleDateString('pt-BR')}`; }],
+  ['garantia', 'Retorno em garantia de', o => o.retorno_de?.numero], ['tecnico', 'Técnico', o => o.tecnico_nome], ['observacoes', 'Observações', o => o.observacoes], ['observacoes', 'Observação do aparelho', o => o.equip_obs],
+];
+const NO_RESUMO = ['status', 'cliente', 'aparelho', 'defeito', 'diagnostico', 'solucao', 'itens', 'valor', 'previsao', 'tecnico'];
 
 export const FICHAS = [
   {
@@ -263,6 +283,47 @@ export const FICHAS = [
     quando: t => { const x = TELAS.find(([, , nomes]) => pedeTela(t, nomes)); return x ? { nome: x[0], rota: typeof x[1] === 'function' ? x[1]() : x[1], exige: x[3] } : null; },
     permissaoDe: a => a.exige,
     responder: ({ args }) => ({ texto: `Abrindo ${args.nome}.`, para: args.rota, abrir: true }),
+  },
+  {
+    // Perguntas sobre o conteúdo de uma OS. Sem número, quem diz qual é a conversa (conversa.js) ou a tela aberta.
+    id: 'os-detalhe', permissao: ['ordens', 'visualizar'], exemplos: ['Qual o defeito da OS 2?', 'O que tem na OS 2?'],
+    quando: t => { const a = numeroDaOS(t), p = a && perguntaDeOS(t); return p && p.topicos.join() !== 'status' ? { ...a, topicos: p.topicos } : null; },
+    permissaoDe: a => (a.topicos.join() === 'telefone' ? ['clientes', 'visualizar'] : null),
+    async responder({ api, args, pode }) {
+      let id = args.id;
+      if (!id) {
+        const achadas = (await api.get('/ordens')).data.filter(o => { const [, ano, seq] = String(o.numero).split('-'); return Number(seq) === args.n && (!args.ano || Number(ano) === args.ano); });
+        if (!achadas.length) return { texto: `Não achei a OS ${args.n}${args.ano ? ` de ${args.ano}` : ''}.` };
+        if (achadas.length > 1) return { texto: `Existe a OS ${args.n} em mais de um ano. Qual delas?`, escolher: true, itens: achadas.map(o => ({ ...itemOS(o), para: undefined, pedir: { ficha: 'os-detalhe', args: { id: o.id, topicos: args.topicos } } })) };
+        id = achadas[0].id;
+      }
+      const { data: o } = await api.get(`/ordens/${id}`), q = Number(o.numero.split('-')[2]), todos = !args.topicos.length;
+      const base = { para: `/ordens/${o.id}`, rotulo: 'Abrir a OS', assunto: { os: o.id }, nota: telaOS.temNaoSalvo?.() ? 'Aqui está o que já foi salvo. Há mudanças na tela que ainda não foram salvas.' : '' };
+      if (args.topicos.includes('senha')) return { ...base, texto: 'A senha do aparelho eu não mostro nem falo. Veja na tela da OS.' };
+      const pedidos = DETALHES.filter(([t]) => (todos ? NO_RESUMO : args.topicos).includes(t) && (t !== 'telefone' || pode('clientes', 'visualizar')))
+        .map(([, rotulo, valor, oculto]) => ({ rotulo, valor: String(valor(o) || '').trim(), oculto })), valores = pedidos.filter(v => v.valor);
+      if (!valores.length) {
+        const falta = args.topicos.includes('garantia') ? (['sem_reparo', 'cancelado'].includes(o.status) ? 'sem garantia, porque não teve reparo.' : 'a garantia começa quando o aparelho é entregue.') : `nada preenchido em ${pedidos[0]?.rotulo || 'telefone'}.`;
+        return { ...base, texto: `${o.numero}: ${falta}`, fala: `OS ${q}: ${falta}` };
+      }
+      const falados = valores.filter(v => !v.oculto);
+      return { ...base, texto: todos ? `O que tem na ${o.numero}:` : `${o.numero}:`, valores,
+        fala: `OS ${q}. ${falados.map(v => `${v.rotulo}: ${v.valor}.`).join(' ')}${valores.length > falados.length ? ` ${todos ? 'O valor está' : `${valores.find(v => v.oculto).rotulo} está`} na tela.` : ''}`.replace(/\.\./g, '.') };
+    },
+  },
+  {
+    // Só pela conversa: o cadastro do cliente de quem se está falando
+    id: 'cliente-detalhe', permissao: ['clientes', 'visualizar'], exemplos: [], quando: () => null,
+    async responder({ api, args, pode }) {
+      const id = args.id || (await api.get(`/ordens/${args.os}`)).data.cliente_id;
+      if (!id) return { texto: 'Esta OS está sem cliente.' };
+      const { data: c } = await api.get(`/clientes/${id}`), para = `/clientes/${id}`;
+      if (args.abrir) return { texto: `Abrindo o cadastro de ${c.nome}.`, para, abrir: true };
+      if (args.ordens) return pode('ordens', 'visualizar') ? FICHAS.find(f => f.id === 'os-cliente').responder({ api, args: { cliente: c } }) : { texto: 'O seu usuário não tem permissão para isso.' };
+      const end = [c.logradouro, c.numero, c.bairro, c.cidade].filter(Boolean).join(', ');
+      return { texto: `${c.nome}:`, fala: `${c.nome}. Os dados estão na tela.`, para, rotulo: 'Abrir o cadastro', assunto: args.os ? { os: args.os } : { cliente: id },
+        valores: [{ rotulo: 'Telefone', valor: c.telefone || 'não preenchido', oculto: true }, { rotulo: 'E-mail', valor: c.email || 'não preenchido', oculto: true }, { rotulo: 'Endereço', valor: end || 'não preenchido', oculto: true }] };
+    },
   },
   {
     id: 'os-numero', permissao: ['ordens', 'visualizar'], exemplos: ['Como está a OS 2?', 'Abrir a OS 2'],

@@ -26,7 +26,7 @@ async function vozBrasileira() {
 }
 
 // Termina quando acaba de falar. Sem voz em português, não fala: a pergunta já está escrita na tela.
-export async function falar(texto) {
+export async function falar(texto, { devagar } = {}) {
   calar();
   if (!window.speechSynthesis) return;
   let cancelado = false, fim;
@@ -35,8 +35,8 @@ export async function falar(texto) {
   if (cancelado || !voz) return;
   await new Promise(resolve => {
     const fala = new SpeechSynthesisUtterance(texto);
-    fala.voice = voz; fala.lang = voz.lang; fala.rate = 1.1;
-    const prazo = setTimeout(() => fim(), 4000 + texto.length * 110);   // às vezes o navegador não avisa que terminou
+    fala.voice = voz; fala.lang = voz.lang; fala.rate = devagar ? 0.8 : 1.1;
+    const prazo = setTimeout(() => fim(), 4000 + texto.length * (devagar ? 170 : 110));   // às vezes o navegador não avisa que terminou
     fim = () => { clearTimeout(prazo); resolve(); };
     fala.onend = fim; fala.onerror = fim;
     window.speechSynthesis.speak(fala);

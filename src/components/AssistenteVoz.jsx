@@ -11,6 +11,7 @@ import { comando, escolhaFalada } from '../utils/vozOS';
 import { OrbeVoz, LuzVoz } from './OrbeVoz';
 import { FICHAS, fichasDe, temAcesso } from '../assistente/fichas';
 import { VARIACOES } from '../assistente/variacoes';
+import { seguir, trocarAlvo, lembrar, leitura } from '../assistente/conversa';
 import { acharFicha, aproximar, parecidas, preparar } from '../assistente/entender';
 
 const PC = ehComputador();
@@ -38,6 +39,8 @@ export default function AssistenteVoz() {
   const [erro, setErro] = useState('');
   const [digitado, setDigitado] = useState('');
   const vez = useRef(0), ultima = useRef(null), abertoRef = useRef(false);
+  const memoria = useRef({});   // do que estamos falando: continua valendo ao fechar e abrir de novo (5 min), não ao trocar de usuário
+  useEffect(() => { memoria.current = {}; }, [usuario?.id]);
   const acesso = useRef(null);
   acesso.current = { usuario, pode };
 
@@ -78,20 +81,22 @@ export default function AssistenteVoz() {
   }
 
   // porVoz: responde falando e continua ouvindo. Digitado ou clicado: só mostra.
-  async function mostrar(r, porVoz) {
+  async function mostrar(r, porVoz, { ficha, ler, devagar, solto } = {}) {
     const minha = ++vez.current;
     ultima.current = r;
     setResposta(r); setErro('');
     if (r.abrir && r.para) navigate(r.para);
+    if (!solto) lembrar(memoria.current, r, ficha);   // solto = "não entendi": não apaga o assunto de antes
     if (r.abrir && r.para?.startsWith('/ordens/nova')) { fechar(); return; }   // dali em diante, quem fala é a Nova OS por voz
-    if (!porVoz) { setFase('parado'); return; }
+    if (!porVoz && !ler) { setFase('parado'); return; }   // "releia" fala mesmo quando o pedido foi digitado
     setFase('falando');
-    const fala = r.fala ?? r.texto;
-    if (fala) await falar(fala);
-    if (minha === vez.current) escutar({ continuando: true });
+    const fala = ler ? leitura(r, ler) : r.fala ?? r.texto;
+    if (fala) await falar(fala, { devagar });
+    if (minha !== vez.current) return;
+    if (porVoz) escutar({ continuando: true }); else setFase('parado');
   }
 
-  async function executar(ficha, args, porVoz) {
+  async function executar(ficha, args, porVoz, ler) {
     const minha = ++vez.current, ctx = acesso.current;
     if (!temAcesso(ficha.permissao, ctx) || !temAcesso(ficha.permissaoDe?.(args), ctx)) {
       mostrar({ texto: 'O seu usuário não tem permissão para isso.' }, porVoz);
@@ -101,7 +106,22 @@ export default function AssistenteVoz() {
     let r;
     try { r = await ficha.responder({ api, args, usuario: ctx.usuario, pode: ctx.pode, admin: ctx.usuario?.perfil === 'admin', liberadas: fichasDe(ctx) }); }
     catch (e) { r = { texto: e.response?.data?.erro || 'Não consegui consultar agora. Tente de novo.' }; }
-    if (minha === vez.current) mostrar(r, porVoz);
+    if (minha === vez.current) mostrar(r, porVoz, { ficha: { id: ficha.id, args }, ler });
+  }
+
+  // Continuação do que acabou de ser respondido (conversa.js). true = resolvido aqui.
+  function continuar(s, porVoz) {
+    const m = memoria.current, antes = m.resposta;
+    if (s.ficha) executar(FICHAS.find(f => f.id === s.ficha), s.args, porVoz, s.ler && 'tudo');
+    else if (s.ler) mostrar({ ...antes, abrir: false }, porVoz, { ler: s.ler, devagar: s.devagar });
+    else if (s.pedir) pedir([s.pedir], porVoz);
+    else if (s.mais) mostrar({ ...antes, texto: 'Os próximos:', fala: 'Veja os próximos na tela.', itens: antes.itens.slice(6) }, porVoz);
+    else if (s.voltar) mostrar({ ...m.lista, fala: 'Voltei para a lista.' }, porVoz);
+    else if (s.abrir) mostrar({ texto: 'Abrindo.', para: s.abrir, abrir: true }, porVoz);
+    else if (s.escolher) mostrar({ texto: 'De qual delas?', fala: 'De qual delas? Diga o número.', escolher: true, itens: s.escolher }, porVoz);
+    else if (s.qualOS) { m.espera = s.qualOS; mostrar({ texto: 'De qual OS? Diga o número.', pergunta: true }, porVoz); }
+    else if (s.semLeitura) mostrar({ texto: 'Esta tela eu ainda não leio inteira. Pergunte o que você quer saber dela.' }, porVoz);
+    else mostrar({ texto: 'Ainda não respondi nada para repetir. Faça uma pergunta primeiro.' }, porVoz);
   }
 
   function usarItem(item, porVoz) {
@@ -115,27 +135,33 @@ export default function AssistenteVoz() {
     setOuvido(textos[0]); setDigitado('');
     const t = preparar(textos[0]), c = comando(textos[0]), antes = ultima.current;
     if (c === 'cancelar' || /^(obrigad[oa]|valeu|tchau|isso e tudo|so isso|parar|pronto)\b|^(ja )?(acabei|acabou|terminei|chega|(pode )?(fechar|encerrar)|fecha)$/.test(t)) { fechar(); return; }
-    if (c === 'repetir' && antes) { mostrar({ ...antes, abrir: false }, porVoz); return; }
     if (antes?.para && !antes.abrir && /^(pode abrir|abre|abrir|abra|sim|abre ai|mostra|mostrar|ver na tela)$/.test(t)) { mostrar({ ...antes, texto: 'Abrindo.', fala: 'Abrindo.', valores: [], abrir: true }, porVoz); return; }
     const itens = antes?.itens?.slice(0, 6);
     if (itens?.length === 1 && !antes.para && /^(pode abrir|abre|abrir|abra|sim|abre ai|mostra|mostrar)$/.test(t)) { usarItem(itens[0], porVoz); return; }
     if (itens?.length) {
       for (const x of textos) {
         if (!antes.escolher && !ORDINAL.test(preparar(x))) continue;
-        const i = escolhaFalada(preparar(x).replace(/^(abr\w*|quero) /, ''), itens.map(o => o.titulo));
+        const i = escolhaFalada(preparar(x).replace(/^(abr\w*|quero) /, '').replace(/^(?:(?:a|o|e|da|de|do|os|ano) )+(?=20\d\d$)/, ''), itens.map(o => o.titulo));
         if (typeof i === 'number') { usarItem(itens[i], porVoz); return; }
       }
     }
+    for (const x of textos) {
+      const s = seguir(preparar(x), memoria.current);
+      if (s) { continuar(s, porVoz); return; }
+      if (acharFicha([x], FICHAS)) break;
+    }
     const achou = acharFicha(textos, FICHAS);
     if (achou) { executar(achou.ficha, achou.args, porVoz); return; }
+    const outro = trocarAlvo(t, memoria.current);
+    if (outro) { continuar(outro, porVoz); return; }
     const { certa, sugestoes } = aproximar(textos[0], fichasDe(acesso.current), VARIACOES);
     if (certa) { executar(certa.ficha, certa.args, porVoz); return; }
     if (sugestoes.length) {
       mostrar({ texto: 'Não entendi bem. Você quis dizer:', fala: sugestoes.length > 1 ? 'Não entendi bem. Se for um destes, diga o número.' : 'Não entendi bem. Se for isto, diga sim.',
-        itens: sugestoes.map(s => ({ titulo: s.frase[0].toUpperCase() + s.frase.slice(1), pedir: { ficha: s.ficha.id, args: s.args } })) }, porVoz);
+        itens: sugestoes.map(s => ({ titulo: s.frase[0].toUpperCase() + s.frase.slice(1), pedir: { ficha: s.ficha.id, args: s.args } })) }, porVoz, { solto: true });
       return;
     }
-    mostrar({ texto: 'Não entendi este pedido. Tente de outro jeito, por exemplo:', fala: 'Não entendi. Veja alguns exemplos na tela.', frases: parecidas(textos[0], fichasDe(acesso.current)) }, porVoz);
+    mostrar({ texto: 'Não entendi este pedido. Tente de outro jeito, por exemplo:', fala: 'Não entendi. Veja alguns exemplos na tela.', frases: parecidas(textos[0], fichasDe(acesso.current)) }, porVoz, { solto: true });
   }
 
   if (!PC || !aberto) return null;
@@ -189,7 +215,7 @@ export default function AssistenteVoz() {
             <p className="text-lg font-semibold text-slate-800">{r.texto}</p>
             {r.valores?.length > 0 && (
               <dl className="rounded-lg border border-slate-200 divide-y divide-slate-100">
-                {r.valores.map(v => <div key={v.rotulo} className="flex justify-between gap-3 px-3 py-2 text-sm"><dt className="text-slate-500">{v.rotulo}</dt><dd className="font-bold text-slate-800">{v.valor}</dd></div>)}
+                {r.valores.map(v => <div key={v.rotulo} className="flex justify-between gap-3 px-3 py-2 text-sm"><dt className="text-slate-500 flex-shrink-0">{v.rotulo}</dt><dd className="min-w-0 text-right break-words font-bold text-slate-800">{v.valor}</dd></div>)}
               </dl>
             )}
             {r.nota && <p className="text-xs text-slate-500">{r.nota}</p>}
