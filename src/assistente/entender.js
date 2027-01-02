@@ -11,6 +11,7 @@ const INICIO = new RegExp(`^(?:${ENFEITE}\\s+)+(?=.)`), FINAL = new RegExp(`^(\\
 export function preparar(texto) {
   return normalizar(texto).replace(/[^a-z0-9]+/g, ' ').replace(/\s+/g, ' ').trim()
     .replace(/\b(orde(?:m|ns)( de servicos?)?|o s|o esse|oesse|ios)\b/g, 'os').replace(/\baos (?=\d)/g, 'os ')   // "iOS 001", "aos 001": é assim que o navegador ouve "a OS 001"
+    .replace(/\bc ?n ?p ?j\b/g, 'cnpj')
     .replace(/\b(alguma|nenhuma|quantas|uma|nova|ultima) (?:s|esse|ess)\b(?! (?:mes|ano|dia|cliente|aparelho))/g, '$1 os')   // "tem alguma S vencida"
     .replace(/\b(\w{4,}) \1\b/g, '$1')   // "um produto produto na loja"
     .replace(/\bmaquinas\b(?! de)/g, 'aparelhos')

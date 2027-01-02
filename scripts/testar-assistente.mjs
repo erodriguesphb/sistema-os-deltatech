@@ -4,7 +4,7 @@ globalThis.window = globalThis; globalThis.addEventListener = () => {}; globalTh
 globalThis.localStorage = globalThis.sessionStorage = { getItem: () => null, setItem() {}, removeItem() {} };
 const casos={
 // Treino ao vivo com o dono em 02/01/2027, do jeito que o Chrome ouviu
-cadastro:['vamos cadastrar um produto produto na loja','vamos cadastrar no serviço'],relatorio:['me dê um relatório anual','passa um relatório anual','relatório de 2026'],versao:['Qual a versão do programa'],online:['programa está online','está sincronizado'],contas:['abrir a aba contas','abrir contas'],
+empresa:['qual é o C N P J da empresa','qual o CNPJ da Delta Tech','qual é o pics da loja','Pix','CNPJ','passa o pix para o cliente pagar'],cadastro:['vamos cadastrar um produto produto na loja','vamos cadastrar no serviço'],relatorio:['me dê um relatório anual','passa um relatório anual','relatório de 2026'],versao:['Qual a versão do programa'],online:['programa está online','está sincronizado'],contas:['abrir a aba contas','abrir contas'],
 imprimir:['Abrir cupom da os 001','quero imprimir iOS 001','quero imprimir aos 001','etiqueta da OS 3','recibo da OS 2','imprimir'],
 'novo-cliente':['quero cadastrar um cliente','cadastrar cliente novo','novo cliente','criar um cadastro de cliente'],
 ranking:['serviço mais foi feito na loja','qual o serviço mais foi feito esse mês','Qual o serviço mais feito nesse mês','qual o produto mais foi vendido na loja','Qual o serviço foi mais feito na datatec','peça mais usada este mês','qual o produto mais vendido'],
@@ -45,7 +45,7 @@ relatorio:['quero um resumo mensal','me faz o fechamento de dezembro'],atrasadas
 dinheiro:['quanto a gente apurou de dinheiro esse mês'],'os-entradas':['quantas máquinas chegaram hoje'],abertas:['quais máquinas estão pendentes']};
 for(const[id,fs]of Object.entries(INEDITAS))for(const f of fs){t++;const r=jeito(f);if(r.direto?r.direto!==id:!r.sugere.includes(id)){e++;console.log('INEDITA',f,'esperado',id,JSON.stringify(r))}else if(!r.direto)console.log('  sugere:',f,'->',r.sugere.join(', '))}
 // Assunto de fora ou com palavra desconhecida: nunca responde direto
-for(const f of ['bolo de chocolate','qual a capital da França','quem ganhou o jogo do Flamengo ontem','quem não está devendo','toca uma música','me conta uma piada','aparelho','qual o salário do técnico','liga para o fornecedor de peças']){t++;const r=jeito(f);if(r.direto){e++;console.log('ADIVINHOU',f,r.direto)}}
+for(const f of ['bolo de chocolate','qual a capital da França','quem ganhou o jogo do Flamengo ontem','quem não está devendo','toca uma música','me conta uma piada','aparelho','qual o CNPJ da padaria','qual o Pix do João','endereço','qual o salário do técnico','liga para o fornecedor de peças']){t++;const r=jeito(f);if(r.direto){e++;console.log('ADIVINHOU',f,r.direto)}}
 for(const f of FICHAS)if(!VARIACOES[f.id]&&f.exemplos.length&&!['tela','os-numero','imprimir','produto','os-cliente','telefone','cliente'].includes(f.id))console.log('SEM VARIACOES:',f.id);
 for(const[id,fs]of Object.entries(casos))for(const f of fs){t++;const r=E.acharFicha([f],FICHAS);if((r?.ficha.id||'nada')!==id){e++;console.log('ERRO',f,'=>',r?.ficha.id,JSON.stringify(r?.args),'esperado',id)}}
 for(const f of FICHAS)for(const x of f.exemplos){t++;const r=E.acharFicha([x],FICHAS);if(r?.ficha.id!==f.id){e++;console.log('EXEMPLO',x,r?.ficha.id)}}

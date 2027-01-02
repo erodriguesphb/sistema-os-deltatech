@@ -8,6 +8,8 @@ export const VARIACOES = {
   versao: ['qual a versão do programa', 'versão do sistema', 'em que versão estamos', 'que versão é essa', 'o sistema está atualizado'],
   online: ['o programa está online', 'está conectado na internet', 'tem internet', 'os dados estão salvos', 'está tudo sincronizado', 'o sistema está no ar'],
   quem: ['quem está usando o sistema', 'qual usuário está logado', 'quem está logado', 'quem sou eu', 'com qual usuário eu entrei'],
+  empresa: ['qual o CNPJ da empresa', 'qual é o CNPJ', 'CNPJ da loja', 'nosso CNPJ', 'me passa o CNPJ', 'qual o Pix da empresa', 'qual é a chave Pix', 'chave Pix da loja', 'qual o nosso Pix', 'qual o número do Pix', 'o Pix da empresa é qual', 'CNPJ e Pix da empresa',
+    'qual o telefone da loja', 'qual o endereço da loja', 'qual o e-mail da empresa', 'qual a razão social da empresa', 'qual o horário da loja', 'que horas a loja abre', 'que horas a loja fecha', 'horário de funcionamento'],
   hora: ['que horas são', 'qual a hora', 'que dia é hoje', 'qual a data de hoje', 'hoje é que dia'],
   tempo: ['quantos graus está fazendo', 'qual a temperatura', 'vai chover hoje', 'como está o clima', 'está quente lá fora', 'previsão do tempo'],
   usuarios: ['quais usuários eu tenho cadastrado no programa', 'quantos usuários temos', 'quem são os usuários', 'lista de usuários', 'quem tem acesso ao sistema', 'quais técnicos estão cadastrados', 'usuários cadastrados'],

@@ -13,6 +13,7 @@ import { tempoAtual, descrever } from '../utils/tempo.js';
 import { acharClientes } from '../utils/vozOS.js';
 import { chaveMesLoja, infoMesLoja } from '../utils/mesLoja.js';
 import { numeroDaOS, querAbrir, pedeTela, periodoFalado, nomeApos, osNaTela } from './entender.js';
+import { HORARIO } from '../servidor/previsao.js';
 import { VERSAO_SISTEMA } from '../versaoSistema.js';
 import { estado } from '../servidor/sincronizar.js';
 
@@ -85,6 +86,18 @@ async function rankingLoja(api, esteMes, p) {
     itens: l.map(x => ({ titulo: x.nome, detalhe: `${x.quantidade} ${x.unidade}`, para: `/loja?busca=${encodeURIComponent(x.nome)}` })), para: '/loja', rotulo: 'Abrir a Loja' };
 }
 
+// Dados da própria loja. A chave Pix é o CNPJ (informado pelo dono em 02/01/2027); não há campo de Pix no sistema.
+const DADOS_LOJA = [
+  ['pix', /\b(pix|pics|piques)\b/, 'Chave Pix (CNPJ)', 'cnpj'], ['cnpj', /\bcnpj\b/, 'CNPJ', 'cnpj'], ['razao', /\brazao social\b/, 'Razão social', 'razao_social'],
+  ['fantasia', /\bnome (fantasia|(da|de|dessa|desta|minha|nossa) (empresa|loja))\b/, 'Nome fantasia', 'nome_fantasia'], ['inscricao', /\binscricao( estadual)?\b/, 'Inscrição estadual', 'inscricao_estadual'],
+  ['telefone', /\b(telefone|whatsapp|zap|contato|celular)\b/, 'Telefone', 'telefone'], ['email', /\be ?mail\b/, 'E-mail', 'email'], ['endereco', /\bendereco\b|\bonde (fica|e|eh)\b/, 'Endereço', 'endereco'],
+  ['horario', /\bhorarios?\b|\bque horas?\b.*\b(abr|fech)\w*|\bquando\b.*\b(abr|fech)\w*/, 'Horário'],
+];
+// Sobrou alguma palavra fora destas: o pedido é de outra pessoa ou empresa ("CNPJ do Fulano"), e a ficha não responde
+const SO_LOJA = /\b(qual|quais|que|e|eh|o|a|os|as|um|de|do|da|dos|das|no|na|nos|nas|em|para|pra|por|com|meu|minha|nosso|nossa|seu|sua|dessa|desta|empresa|empresas|loja|firma|assistencia|tecnica|delta|tech|deltatech|deltatechphb|phb|chave|chaves|numero|cadastro|cadastrad[oa]|mostra|mostrar|mostre|ver|passa|passar|informa|lembra|sabe|dados|dado|gente|aqui|funcionamento|atendimento|funciona|abr\w+|fech\w+|esta|fica|hoje|horas?|quando|social|estadual|onde|ele|cliente pagar|pagar|receber|fazer)\b/g;
+const horaFalada = h => `${Math.floor(h)}h${h % 1 ? String(Math.round(h % 1 * 60)).padStart(2, '0') : ''}`;
+const turnos = d => HORARIO[d].map(([a, b]) => `${horaFalada(a)} às ${horaFalada(b)}`).join(' e ') || 'fechado';
+
 export const FICHAS = [
   {
     id: 'ajuda', permissao: null, exemplos: ['O que você sabe fazer?'],
@@ -135,6 +148,29 @@ export const FICHAS = [
     responder() {
       const diz = { ok: 'Está online e sincronizado.', sincronizando: 'Está online, sincronizando agora.', sem_internet: 'Está sem internet. O que for feito fica neste aparelho e sobe depois.', erro: 'A sincronização deu erro. Veja na tela de Sincronização.', desligado: 'Este aparelho não está conectado ao GitHub: os dados ficam só nele.' };
       return { texto: navigator.onLine ? diz[estado.situacao] || diz.desligado : diz.sem_internet };
+    },
+  },
+  {
+    id: 'empresa', permissao: null, exemplos: ['Qual o CNPJ da empresa?', 'Qual a chave Pix?', 'Qual o horário da loja?'],
+    quando: t => {
+      const achados = DADOS_LOJA.filter(([, re]) => re.test(t));
+      if (!achados.length || /^(abr|edit|mud|alter|troc|cadastr)/.test(t)) return null;
+      if (achados.reduce((s, [, re]) => s.replace(re, ' '), t).replace(SO_LOJA, ' ').trim()) return null;
+      // Telefone, e-mail e endereço também são de cliente: só responde se falou da loja
+      if (achados.every(([id]) => ['telefone', 'email', 'endereco'].includes(id)) && !/\b(empresa|loja|firma|assistencia|delta\w*|noss[oa]|meu|minha)\b/.test(t)) return null;
+      return { dados: achados.map(([id]) => id) };
+    },
+    async responder({ api, args, admin }) {
+      const { data: e } = await api.get('/configuracoes/empresa'), pedidos = DADOS_LOJA.filter(([id]) => args.dados.includes(id));
+      const abrir = admin ? { para: '/dados-empresa', rotulo: 'Abrir Dados da Empresa' } : {};
+      if (args.dados.includes('horario')) return { texto: 'Horário da loja.', fala: `De segunda a sexta, ${turnos(1)}. Sábado, ${turnos(6)}. Domingo, ${turnos(0)}.`,
+        valores: [{ rotulo: 'Segunda a sexta', valor: turnos(1) }, { rotulo: 'Sábado', valor: turnos(6) }, { rotulo: 'Domingo', valor: turnos(0) }] };
+      const tem = pedidos.filter(([, , , campo]) => String(e?.[campo] || '').trim()), falta = pedidos.filter(x => !tem.includes(x)).map(x => x[2]);
+      if (!tem.length) return { texto: `Não está preenchido em Dados da Empresa: ${falta.join(', ')}.`, fala: 'Esse dado não está preenchido.', ...abrir };
+      const soNumero = tem.every(([, , , campo]) => campo === 'cnpj'), pix = args.dados.includes('pix');
+      return { texto: pix ? 'A chave Pix da empresa é o CNPJ.' : tem.length === 1 ? `${tem[0][2]} da empresa.` : 'Dados da empresa.',
+        fala: soNumero ? `${pix ? 'A chave Pix é o CNPJ' : 'O CNPJ é'}: ${String(e.cnpj).replace(/\D/g, '').split('').join(' ')}.` : 'Está na tela.',
+        valores: tem.map(([, , rotulo, campo]) => ({ rotulo, valor: e[campo] })), nota: falta.length ? `Não preenchido: ${falta.join(', ')}.` : '', ...abrir };
     },
   },
   {
