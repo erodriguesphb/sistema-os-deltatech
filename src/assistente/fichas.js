@@ -4,7 +4,7 @@
 //   quando(t) – recebe a frase já preparada (sem acento nem pontuação) e devolve os dados do pedido, true ou null
 //   responder – usa as MESMAS rotas das telas, para os números baterem. Devolve:
 //     texto (na tela) · fala (em voz alta; sem ela, fala o texto) · valores [{rotulo, valor}] (dinheiro: SÓ na tela, nunca falado)
-//     itens [{ titulo, detalhe, para | pedir: { ficha, args } }] · para (link da tela) · abrir: true = já abre a tela
+//     itens [{ titulo, detalhe, para | pedir: { ficha, args } }] · para (link da tela) · abrir: true = já abre a tela e o painel desce para a barra
 // Só consulta e abre telas: nada aqui grava. Gravar exige clique da pessoa (etapa 2).
 // A ordem importa: vale a primeira ficha que reconhecer a frase.
 import { fmt, STATUS_LABELS } from '../utils/api.js';
@@ -129,7 +129,7 @@ export const FICHAS = [
   {
     id: 'contas', permissao: null, exemplos: [],   // quem pode é o menu que diz (podeVerLembretesContas)
     quando: t => pedeTela(t, 'contas|contas fixas|contas a pagar|contas da loja|lembretes? de contas|aluguel') || null,
-    responder: () => (window.dispatchEvent(new CustomEvent('abrir-contas', { cancelable: true })) ? { texto: 'O seu usuário não tem permissão para isso.' } : { texto: 'Abrindo Contas.' }),
+    responder: () => (window.dispatchEvent(new CustomEvent('abrir-contas', { cancelable: true })) ? { texto: 'O seu usuário não tem permissão para isso.' } : { texto: 'Abrindo Contas.', abrir: true }),
   },
   {
     // Abre a prévia; imprimir é sempre no clique da pessoa

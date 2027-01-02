@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Mic, Volume2, Check, Pencil, UserPlus, ShieldCheck, Keyboard } from 'lucide-react';
 import Janela from './Janela';
+import { LuzVoz } from './OrbeVoz';
 import { EXPLICA_TIPO, padronizarTipo } from '../utils/tiposEquipamento';
 import api from '../utils/api';
 import { normalizar } from '../utils/texto';
@@ -218,6 +219,7 @@ export default function VozNovaOS({ tipos, taxa, criando, onFechar, onUsar }) {
 
   return (
     <Janela titulo="Nova OS por voz" icone={Mic} larga="max-w-2xl" onFechar={fechar}>
+      <LuzVoz fase={fase}/>
       <div className="p-5 space-y-4 overflow-y-auto">
         <div className={`rounded-xl border p-4 space-y-3 ${fase === 'ouvindo' ? 'border-green-400 bg-green-50' : 'border-slate-200 bg-slate-50'}`}>
           <p className="text-lg font-semibold text-slate-800" aria-live="polite">{pergunta || 'Um momento…'}</p>

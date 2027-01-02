@@ -2,12 +2,13 @@
 // Só ouve depois do clique (ou F2) e para sozinho no silêncio: nunca fica escutando a loja.
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Mic, X, Keyboard, ArrowRight, ChevronRight } from 'lucide-react';
+import { Mic, X, Keyboard, ArrowRight, ChevronRight, Maximize2 } from 'lucide-react';
 import api from '../utils/api';
 import { useAuth } from '../context/AuthContext';
 import { usePermissoes } from '../context/PermissoesContext';
 import { ehComputador, navegadorOuve, falar, ouvir, calar } from '../utils/voz';
 import { comando, escolhaFalada } from '../utils/vozOS';
+import { OrbeVoz, LuzVoz } from './OrbeVoz';
 import { FICHAS, fichasDe, temAcesso } from '../assistente/fichas';
 import { acharFicha, parecidas, preparar } from '../assistente/entender';
 
@@ -80,8 +81,8 @@ export default function AssistenteVoz() {
     const minha = ++vez.current;
     ultima.current = r;
     setResposta(r); setErro('');
-    if (r.abrir) navigate(r.para);
-    if (r.abrir && r.para.startsWith('/ordens/nova')) { fechar(); return; }   // dali em diante, quem fala é a Nova OS por voz
+    if (r.abrir && r.para) navigate(r.para);
+    if (r.abrir && r.para?.startsWith('/ordens/nova')) { fechar(); return; }   // dali em diante, quem fala é a Nova OS por voz
     if (!porVoz) { setFase('parado'); return; }
     setFase('falando');
     const fala = r.fala ?? r.texto;
@@ -131,25 +132,53 @@ export default function AssistenteVoz() {
 
   if (!PC || !aberto) return null;
   const r = resposta;
-  return (
-    <section aria-label="Assistente de voz" className="fixed top-16 right-4 z-40 w-[420px] max-w-[calc(100vw-2rem)] max-h-[calc(100vh-5rem)] flex flex-col bg-white rounded-2xl border border-slate-200 shadow-2xl overflow-hidden">
-      <div className="flex items-center gap-3 px-4 py-3 border-b border-slate-100">
-        <button type="button" disabled={!navegadorOuve()} onClick={() => (fase === 'ouvindo' ? (vez.current++, calar(), setFase('parado')) : (calar(), escutar()))}
-          title={fase === 'ouvindo' ? 'Parar de ouvir' : 'Falar'} aria-label={fase === 'ouvindo' ? 'Parar de ouvir' : 'Falar'}
-          className={`w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0 text-white disabled:opacity-40 ${fase === 'ouvindo' ? 'bg-green-600 animate-pulse' : 'bg-blue-700 hover:bg-blue-800'}`}><Mic size={18}/></button>
-        <div className="flex-1 min-w-0" aria-live="polite">
-          <p className="text-sm font-semibold text-slate-800">{{ ligando: 'Ligando o microfone… se o navegador pedir, permita', ouvindo: 'Ouvindo… pode falar', pensando: 'Procurando…', falando: 'Respondendo…', parado: 'Assistente de voz' }[fase]}</p>
-          <p className="text-sm text-slate-500 truncate">{ouvido ? `“${ouvido}”` : 'Pergunte sobre OS, clientes, peças e dinheiro'}</p>
-        </div>
-        <button type="button" onClick={fechar} title="Fechar" aria-label="Fechar" className="text-slate-400 hover:text-slate-600"><X size={18}/></button>
-      </div>
+  const encostado = !!r?.abrir;   // abriu uma tela: o painel desce para uma barra, para não cobrir o que a pessoa pediu para ver
+  const ativo = fase === 'ouvindo' || fase === 'ligando';
+  const titulo = { ligando: 'Ligando o microfone… se o navegador pedir, permita', ouvindo: 'Ouvindo… pode falar', pensando: 'Procurando…', falando: 'Respondendo…', parado: 'Assistente de voz' }[fase];
+  const microfone = tamanho => (
+    <button type="button" disabled={!navegadorOuve()} onClick={() => (ativo ? (vez.current++, calar(), setFase('parado')) : (calar(), escutar()))}
+      title={ativo ? 'Parar de ouvir' : 'Clique para falar'} aria-label={ativo ? 'Parar de ouvir' : 'Falar'} className="relative rounded-full leading-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-blue-600 disabled:opacity-40">
+      <OrbeVoz fase={fase} fala={ouvido} tamanho={tamanho}/>
+      {fase === 'parado' && <Mic aria-hidden="true" size={Math.round(tamanho * 0.36)} className="absolute inset-0 m-auto text-white drop-shadow"/>}
+    </button>
+  );
+  const botaoFechar = <button type="button" onClick={fechar} title="Fechar (Esc)" aria-label="Fechar" className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100"><X size={18}/></button>;
 
-      <div className="overflow-y-auto px-4 py-3 space-y-3">
+  if (encostado) return (
+    <>
+      <LuzVoz fase={fase}/>
+      <section key="barra" aria-label="Assistente de voz" className="painel-voz fixed bottom-5 inset-x-0 mx-auto z-40 w-[520px] max-w-[calc(100vw-2rem)] flex items-center gap-4 bg-white rounded-full border border-slate-200 shadow-2xl pl-4 pr-3 py-2.5">
+        {microfone(44)}
+        <div className="flex-1 min-w-0" aria-live="polite">
+          <p className="text-sm font-semibold text-slate-800 truncate">{erro || titulo}</p>
+          <p className="text-sm text-slate-500 truncate">{ativo && ouvido ? `“${ouvido}”` : r.texto}</p>
+        </div>
+        <button type="button" onClick={() => setResposta(p => ({ ...p, abrir: false }))} title="Voltar ao meio da tela" aria-label="Voltar ao meio da tela" className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100"><Maximize2 size={16}/></button>
+        {botaoFechar}
+      </section>
+    </>
+  );
+  return (
+    <>
+    <div aria-hidden="true" className="fixed inset-0 z-40 bg-slate-900/30" onClick={fechar}/>
+    <LuzVoz fase={fase}/>
+    <div className="fixed inset-0 z-40 flex items-center justify-center p-8 pointer-events-none">
+    <section key="meio" aria-label="Assistente de voz" className="painel-voz pointer-events-auto relative w-full max-w-[600px] max-h-full flex flex-col bg-white rounded-3xl border border-slate-200 shadow-2xl overflow-hidden">
+      <div className="flex flex-col items-center text-center px-12 pt-8 pb-4">
+        <div className="order-first mb-5">{microfone(r ? 64 : 104)}</div>
+        <div className="w-full" aria-live="polite">
+          <p className="text-sm font-medium text-slate-500">{titulo}</p>
+          <p className="mt-1 text-xl font-semibold text-slate-800 break-words">{ouvido ? `“${ouvido}”` : 'Pergunte sobre OS, clientes, peças e dinheiro'}</p>
+        </div>
+      </div>
+      <div className="absolute top-3 right-3">{botaoFechar}</div>
+
+      <div className={`overflow-y-auto px-6 pb-5 space-y-3 ${r ? 'pt-4 border-t border-slate-100' : 'text-center'}`}>
         {erro && <p role="alert" className="text-sm text-red-600">{erro}</p>}
         {!navegadorOuve() && <p className="text-sm text-amber-800">Este navegador não ouve a voz. Use o Chrome ou o Edge, ou digite o pedido.</p>}
         {r && (
           <>
-            <p className="text-base font-semibold text-slate-800">{r.texto}</p>
+            <p className="text-lg font-semibold text-slate-800">{r.texto}</p>
             {r.valores?.length > 0 && (
               <dl className="rounded-lg border border-slate-200 divide-y divide-slate-100">
                 {r.valores.map(v => <div key={v.rotulo} className="flex justify-between gap-3 px-3 py-2 text-sm"><dt className="text-slate-500">{v.rotulo}</dt><dd className="font-bold text-slate-800">{v.valor}</dd></div>)}
@@ -187,5 +216,7 @@ export default function AssistenteVoz() {
         </div>
       </form>
     </section>
+    </div>
+    </>
   );
 }
