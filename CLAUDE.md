@@ -353,6 +353,7 @@ Relatórios → botão **"MEI e contador"** (`MeiContador.jsx`, rota `src/servid
 - Usa as mesmas rotas das telas, para os números e as permissões baterem. A pessoa é a do login: não reconhece pela voz.
 - **Dinheiro e telefone só na tela, nunca em voz alta** (pode ter cliente perto). Preço de venda pode ser falado.
 - Período que ele não sabe calcular: diz que não sabe, nunca responde com outro. "Mês" é o mês da loja.
+- **Treino ao vivo** (16.3): as frases que o dono falou, do jeito que o Chrome ouviu ("iOS 001" = "a OS 001"), estão no começo de `casos` no script de teste. Não tire. Imprimir: ele só abre a prévia (`/ordens/:id?abrir=cupom` ou `etiqueta`); quem imprime é a pessoa.
 - Só ouve depois do clique e para no silêncio. Não fica escutando a loja, porque o áudio vai para o Google ou a Microsoft. Conversas não são guardadas.
 
 ## Canceladas e filtro por status (Versão 12.1, 28/12/2026)

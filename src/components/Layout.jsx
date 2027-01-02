@@ -453,6 +453,14 @@ export default function Layout() {
     return () => clearInterval(t);
   }, [verContas]);
 
+  // Assistente de voz: "abrir contas". Só atende quem tem o botão no menu
+  useEffect(() => {
+    if (!verContas) return undefined;
+    const abrir = e => { e.preventDefault(); setPainelContas(true); };
+    window.addEventListener('abrir-contas', abrir);
+    return () => window.removeEventListener('abrir-contas', abrir);
+  }, [verContas]);
+
   // Fix iPad/touch: impede que swipe acidental no sidebar capture o gesto e trave a tela.
   // Permite scroll interno se algum filho (ex: <nav>) tiver overflow real.
   useEffect(() => {

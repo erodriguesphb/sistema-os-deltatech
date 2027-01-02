@@ -112,7 +112,7 @@ export default function AssistenteVoz() {
     calar(); vez.current++;
     setOuvido(textos[0]); setDigitado('');
     const t = preparar(textos[0]), c = comando(textos[0]), antes = ultima.current;
-    if (c === 'cancelar' || /^(obrigad[oa]|valeu|tchau|so isso|pode parar|pronto)\b/.test(t)) { fechar(); return; }
+    if (c === 'cancelar' || /^(obrigad[oa]|valeu|tchau|so isso|pode parar|pronto)\b|^(ja )?(acabei|acabou|terminei|chega|(pode )?(fechar|encerrar)|fecha)$/.test(t)) { fechar(); return; }
     if (c === 'repetir' && antes) { mostrar({ ...antes, abrir: false }, porVoz); return; }
     if (antes?.para && !antes.abrir && /^(pode abrir|abre|abrir|abra|sim|abre ai|mostra|mostrar|ver na tela)$/.test(t)) { mostrar({ ...antes, texto: 'Abrindo.', fala: 'Abrindo.', valores: [], abrir: true }, porVoz); return; }
     const itens = antes?.itens?.slice(0, 6);

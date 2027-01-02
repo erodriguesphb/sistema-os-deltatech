@@ -6,8 +6,8 @@ import { NOMES_MES, chaveMesLoja, somarMesLoja, infoMesLoja } from '../utils/mes
 // Minúsculo, sem acento nem pontuação. "Ordem de serviço", "O.S." e "O S" viram "os".
 export function preparar(texto) {
   return normalizar(texto).replace(/[^a-z0-9]+/g, ' ').replace(/\s+/g, ' ').trim()
-    .replace(/\b(orde(?:m|ns)( de servicos?)?|o s|o esse|oesse)\b/g, 'os')
-    .replace(/^(?:(?:oi|ola|ei|jarvis|assistente|por favor|bom dia|boa tarde|boa noite)\s+)+(?=.)/, '').replace(/ por favor$/, '').trim();
+    .replace(/\b(orde(?:m|ns)( de servicos?)?|o s|o esse|oesse|ios)\b/g, 'os').replace(/\baos (?=\d)/g, 'os ')   // "iOS 001", "aos 001": é assim que o navegador ouve "a OS 001"
+    .replace(/^(?:(?:oi|ola|ei|jarvis|assistente|por favor|bom dia|boa tarde|boa noite|vamos|eu quero|quero|eu queria|queria|gostaria de)\s+)+(?=.)/, '').replace(/ por favor$/, '').trim();
 }
 
 const ACAO = '(?:abr\\w*|mostr\\w*|me mostr\\w*|ver|quero ver|vai|va|ir|entr\\w*|acess\\w*|me lev\\w*)';
@@ -33,6 +33,9 @@ export function numeroDaOS(t) {
   const n = m && numeroFalado(m[1]);
   return n ? { n, ano: null } : null;
 }
+
+// A OS que está aberta na tela ("quero o cupom" sem dizer o número)
+export const osNaTela = () => Number(globalThis.location?.hash?.match(/^#\/ordens\/(\d+)/)?.[1]) || null;
 
 // ---------- Período (sempre pelo mês da loja, 22 a 21) ----------
 const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;

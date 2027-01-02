@@ -90,6 +90,7 @@ export function ouvir({ longo = false, onParcial, onComecou } = {}) {
     // Às vezes o Chrome desiste antes de ligar o microfone (visto em 02/01/2027): tenta mais uma vez
     r.onend = () => {
       if (!ligou && !tentou && !acabou) { tentou = true; setTimeout(() => { if (!acabou) try { r.start(); } catch { entregar(); } }, 250); return; }
+      if (!ligou) { fim({ erro: 'O microfone não ligou. Deixe esta aba aberta na sua frente e tente de novo.' }); return; }
       entregar();
     };
     try { r.start(); } catch { fim({ erro: 'Não consegui ligar o microfone. Tente de novo.' }); }

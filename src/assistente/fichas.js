@@ -12,7 +12,9 @@ import { normalizar } from '../utils/texto.js';
 import { tempoAtual, descrever } from '../utils/tempo.js';
 import { acharClientes } from '../utils/vozOS.js';
 import { chaveMesLoja, infoMesLoja } from '../utils/mesLoja.js';
-import { numeroDaOS, querAbrir, pedeTela, periodoFalado, nomeApos } from './entender.js';
+import { numeroDaOS, querAbrir, pedeTela, periodoFalado, nomeApos, osNaTela } from './entender.js';
+import { VERSAO_SISTEMA } from '../versaoSistema.js';
+import { estado } from '../servidor/sincronizar.js';
 
 const n = (q, um, varios) => `${q === 0 ? 'Nenhuma' : q} ${q === 0 || q === 1 ? um : varios}`;
 const nm = (q, um, varios) => `${q === 0 ? 'Nenhum' : q} ${q === 0 || q === 1 ? um : varios}`;
@@ -36,7 +38,7 @@ const TELAS = [
   ['Mensagens do WhatsApp', '/mensagens-whatsapp', 'whatsapp|mensagens|mensagens do whatsapp', 'admin'],
   ['Dados da Empresa', '/dados-empresa', 'dados da empresa|empresa', 'admin'],
   ['Sincronização', '/sincronizacao', 'sincronizacao', 'admin'],
-  ['Uso do GitHub', '/uso-github', 'uso do github|github', 'admin'],
+  ['Uso do GitHub', '/uso-github', 'uso do github|uso do git|github|git hub|git|kit', 'admin'],
 ];
 
 const SITUACOES = [
@@ -76,14 +78,32 @@ export const FICHAS = [
     responder: ({ liberadas }) => ({ texto: 'Você pode pedir, por exemplo:', fala: 'Veja na tela alguns exemplos do que eu sei fazer.', frases: liberadas.map(f => f.exemplos[0]).filter(Boolean).slice(1) }),
   },
   {
+    id: 'novo-cliente', permissao: ['clientes', 'criar'], exemplos: ['Cadastrar um cliente'],
+    quando: t => /^(?:cadastr(?:a|e|ar)|cri(?:a|e|ar)|adicion(?:a|e|ar)|abr(?:e|a|ir)|faz(?:er)?|registr(?:a|e|ar))? ?(?:o )?(?:(?:um|outro) )?(?:(?:cadastro|ficha) de )?(?:(?:um|outro) )?(?:novo )?cliente(?: novo)?$/.test(t) && !/^cliente$|^abr\w+ (o )?cliente$/.test(t) || null,
+    responder: () => ({ texto: 'Abrindo o cadastro de cliente novo.', fala: 'Pode preencher o cadastro.', para: '/clientes?novo=1', abrir: true }),
+  },
+  {
     id: 'alterar', permissao: null, exemplos: [],
     quando: t => /^(muda|mudar|mude|altera|alterar|altere|troca|trocar|apaga|apagar|apague|exclui|excluir|exclua|deleta|deletar|cancela|cancelar|cancele|marca|marcar|marque|avisa|avisar|avise|vende|vender|paga|pagar|recebe|receber|entrega|entregar|finaliza|finalizar|coloca|colocar|adiciona|adicionar|manda|mandar|envia|enviar)\b .+/.test(t) || null,
     responder: () => ({ texto: 'Por enquanto eu só consulto, abro telas e começo uma OS nova. Alterar, só na tela.' }),
   },
   {
     id: 'quem', permissao: null, exemplos: ['Quem está usando o sistema?'],
-    quando: t => /\bquem (sou eu|esta (usando|logado|conectado))\b|\bcom quem\b.*\bfalando\b|\bqual (o )?meu usuario\b/.test(t) || null,
+    quando: t => /\bquem (sou eu|esta (usando|logado|conectado))\b|\bcom quem\b.*\bfalando\b|\bqual (o )?meu usuario\b|\busuario\b.*\b(logado|conectado|usando)\b/.test(t) || null,
     responder: ({ usuario }) => ({ texto: `O sistema está aberto com o usuário ${usuario?.nome}, ${usuario?.perfil === 'admin' ? 'Administrador' : 'técnico'}. Não reconheço a pessoa pela voz.` }),
+  },
+  {
+    id: 'versao', permissao: null, exemplos: ['Qual a versão do programa?'],
+    quando: t => /\bversao\b/.test(t) || null,
+    responder: () => ({ texto: `Versão ${VERSAO_SISTEMA}.`, nota: 'Quando sai uma versão nova, o aviso aparece sozinho na tela.' }),
+  },
+  {
+    id: 'online', permissao: null, exemplos: ['O programa está online?'],
+    quando: t => /\b(online|on line|offline|off line|sincronizad[oa]|sincronizando)\b|\b(tem|esta (com|sem)|caiu a) internet\b/.test(t) || null,
+    responder() {
+      const diz = { ok: 'Está online e sincronizado.', sincronizando: 'Está online, sincronizando agora.', sem_internet: 'Está sem internet. O que for feito fica neste aparelho e sobe depois.', erro: 'A sincronização deu erro. Veja na tela de Sincronização.', desligado: 'Este aparelho não está conectado ao GitHub: os dados ficam só nele.' };
+      return { texto: navigator.onLine ? diz[estado.situacao] || diz.desligado : diz.sem_internet };
+    },
   },
   {
     id: 'hora', permissao: null, exemplos: ['Que horas são?'],
@@ -103,8 +123,37 @@ export const FICHAS = [
   },
   {
     id: 'nova-os', permissao: ['ordens', 'criar'], exemplos: ['Criar uma OS'],
-    quando: t => (!/\d/.test(t) && /\b(nova|outra) os\b|\b(cri\w+|cadastr\w+|faz|fazer|registr\w+|lanc\w+) (uma |a )?(nova )?os\b|^(quero )?abr\w+ (uma |nova )(nova )?os\b/.test(t)) || null,
+    quando: t => (!/\d/.test(t) && /\b(nova|outra) os\b|\b(cri\w+|cadastr\w+|faz|fazer|registr\w+|lanc\w+) (uma |a )?(nova )?os\b|^abr\w+ (uma |um |nova )(nova )?os\b/.test(t)) || null,
     responder: () => ({ texto: 'Vamos criar a OS.', fala: '', para: '/ordens/nova?voz=1', abrir: true }),
+  },
+  {
+    id: 'contas', permissao: null, exemplos: [],   // quem pode é o menu que diz (podeVerLembretesContas)
+    quando: t => pedeTela(t, 'contas|contas fixas|contas a pagar|contas da loja|lembretes? de contas|aluguel') || null,
+    responder: () => (window.dispatchEvent(new CustomEvent('abrir-contas', { cancelable: true })) ? { texto: 'O seu usuário não tem permissão para isso.' } : { texto: 'Abrindo Contas.' }),
+  },
+  {
+    // Abre a prévia; imprimir é sempre no clique da pessoa
+    id: 'imprimir', permissao: ['ordens', 'visualizar'], exemplos: ['Abrir o cupom da OS 2', 'Imprimir a OS 2'],
+    quando: t => {
+      const doc = /\betiquetas?\b/.test(t) ? 'etiqueta' : /\brecibos?\b/.test(t) ? 'recibo' : /\b(cupom|comprovante)\b(?! de desconto)/.test(t) ? 'cupom' : /\bimpr(im\w+|ess\w+)\b/.test(t) ? 'escolher' : null;
+      if (!doc || /\b(vendas?|desconto)\b/.test(t)) return null;
+      const num = numeroDaOS(t), id = num ? null : osNaTela();
+      if (num || id) return { doc, ...num, id };
+      return doc === 'cupom' ? null : { doc };   // "cupom" fora de uma OS é a tela de Cupons
+    },
+    async responder({ api, args }) {
+      if (!args.n && !args.id) return { texto: 'De qual OS? Diga, por exemplo: imprimir a OS 2.' };
+      const achadas = (await api.get('/ordens')).data.filter(o => { const [, ano, seq] = String(o.numero).split('-'); return args.id ? o.id === args.id : Number(seq) === args.n && (!args.ano || Number(ano) === args.ano); });
+      if (!achadas.length) return { texto: args.n ? `Não achei a OS ${args.n}.` : 'Não achei esta OS.' };
+      if (achadas.length > 1) return { texto: `Existe a OS ${args.n} em mais de um ano. Qual delas?`, escolher: true, itens: achadas.map(o => ({ ...itemOS(o), para: undefined, pedir: { ficha: 'imprimir', args: { doc: args.doc, id: o.id } } })) };
+      const o = achadas[0], q = Number(o.numero.split('-')[2]);
+      if (args.doc === 'cupom' || args.doc === 'etiqueta') return { texto: `${args.doc === 'cupom' ? 'Cupom térmico' : 'Etiqueta'} da ${o.numero}.`, fala: `${args.doc === 'cupom' ? 'Cupom' : 'Etiqueta'} da OS ${q}. Confira e clique em imprimir.`, para: `/ordens/${o.id}?abrir=${args.doc}`, abrir: true };
+      if (args.doc === 'recibo') return { texto: `${o.numero}: clique em "Imprimir Recibo", no alto da OS.`, fala: 'Clique em Imprimir Recibo, no alto da tela.', para: `/ordens/${o.id}`, abrir: true };
+      return { texto: `O que você quer imprimir da ${o.numero}?`, fala: 'O que você quer imprimir?', escolher: true, itens: [
+        { titulo: 'Cupom térmico', detalhe: 'Comprovante de entrada', pedir: { ficha: 'imprimir', args: { doc: 'cupom', id: o.id } } },
+        { titulo: 'Etiqueta', detalhe: 'Para colar no aparelho', pedir: { ficha: 'imprimir', args: { doc: 'etiqueta', id: o.id } } },
+        { titulo: 'Folha A4 ou recibo', detalhe: 'Botões no alto da OS', para: `/ordens/${o.id}` }] };
+    },
   },
   {
     id: 'tela', permissao: null, exemplos: ['Abrir Relatórios', 'Ir para o Painel', 'Abrir Clientes', 'Abrir Loja'],
@@ -148,6 +197,26 @@ export const FICHAS = [
         valores: admin && data.length ? [{ rotulo: 'Total a receber', valor: fmt.moeda(data.reduce((s, o) => s + (o.valor_total || 0), 0)) }] : [],
         itens: data.map(o => itemOS(o, `${o.data_pagamento_prometida ? `combinado para ${fmt.data(o.data_pagamento_prometida)}` : 'sem data combinada'}${admin ? ` · ${fmt.moeda(o.valor_total)}` : ''}`)),
         para: '/ordens?status=aguardando_pagamento', rotulo: 'Ver na tela' };
+    },
+  },
+  {
+    id: 'ranking', permissao: 'admin', exemplos: ['Qual o serviço mais feito?', 'Qual a peça mais usada?'],
+    quando: t => {
+      if (!/\bmais\b.*\b(feit[oa]s?|fazem|faco|fazemos|faz|vend\w+|usad[oa]s?|us[ao]|sai|saem|saiu|procurad[oa]s?|comu(m|ns)|realizad[oa]s?)\b|\bvend\w+ mais\b|\b(ranking|top)\b/.test(t)) return null;
+      if (/\bservicos?\b|\breparos?\b|\bconsertos?\b/.test(t)) return { tipo: 'servico', p: periodoFalado(t) };
+      if (/\bpecas?\b/.test(t)) return { tipo: 'produto', p: periodoFalado(t) };
+      return /\bvend\w+\b|\bprodutos?\b/.test(t) && !/\b(tecnico|cliente|usuario)s?\b/.test(t) ? { tipo: 'loja' } : null;
+    },
+    async responder({ api, args }) {
+      if (args.tipo === 'loja') return { texto: 'O ranking da Loja está no cartão "Vendas e ranking".', para: '/loja', rotulo: 'Abrir a Loja' };
+      const p = args.p, esteMes = p?.tipo === 'mes' && p.chave === chaveMesLoja();
+      if (p && !esteMes) return { texto: 'Do ranking eu só sei desde o início e o mês atual. Os outros períodos estão na tela.', para: args.tipo === 'servico' ? '/servicos' : '/produtos', rotulo: 'Abrir a tela' };
+      const { lista } = (await api.get(`/relatorios/ranking-itens?tipo=${args.tipo}&periodo=${esteMes ? 'mes' : 'tudo'}`)).data, quando = esteMes ? p.nome : 'desde o início';
+      if (!lista.length) return { texto: `Nenhuma OS entregue com ${args.tipo === 'servico' ? 'serviço' : 'peça'}: ${quando}.` };
+      const qtd = x => (args.tipo === 'servico' ? `${x.quantidade} OS` : `${x.quantidade} ${x.unidade}`);
+      const primeiros = lista.filter(x => x.quantidade === lista[0].quantidade);
+      return { texto: primeiros.length > 1 ? `Empate no primeiro lugar entre ${primeiros.length}, com ${qtd(lista[0])}.` : `${lista[0].nome}: ${qtd(lista[0])}.`, nota: `Só OS entregues, ${quando}.`,
+        itens: lista.map(x => ({ titulo: x.nome || 'sem nome', detalhe: qtd(x), para: args.tipo === 'servico' ? '/servicos' : `/produtos?busca=${encodeURIComponent(x.nome || '')}` })), para: args.tipo === 'servico' ? '/servicos' : '/produtos', rotulo: 'Abrir a tela' };
     },
   },
   {
@@ -210,13 +279,14 @@ export const FICHAS = [
   },
   {
     id: 'produto', permissao: ['produtos', 'visualizar'], exemplos: ['Tem SSD no estoque?', 'Quanto custa a formatação?'],
-    quando: t => {
+    quando: frase => {
+      const aVenda = / (?:para|pra|a) (?:vender|venda)$/, t = frase.replace(aVenda, '');
       let m = t.match(/\b(?:quanto (?:custa|e|ta|esta|sai|fica|cobr\w+)|precos?|valor)\b(?: (?:de|do|da|o|a|um|uma|por|pela|pelo|para|pra))* (.+)$/);
       if (m) return { termo: m[1], preco: true };
       m = t.match(/\bestoque (?:de|do|da) (.+)$/) || t.match(/\b(?:tem|temos|tenho|existe|quantos|quantas|procur\w+|busc\w+|ach\w+)\b (?:tem |temos )?(.+?) (?:no|em|na|nas|nos) (?:estoque|loja|pecas)$/)
         || t.match(/^(?:quantos|quantas) (.+?) (?:tem|temos|tenho)$/);
-      if (!m) m = /\bos\b|\bclientes?\b|\bgarantia\b/.test(t) ? null : t.match(/^(?:tem|temos|procur\w+) (.+)$/);
-      const termo = m?.[1].replace(/ (tem|temos|tenho)$/, '');
+      if (!m) m = /\bos\b|\bclientes?\b|\bgarantia\b|\b(fazer|entregar|receber|avisar)\b/.test(t) ? null : t.match(/^(?:tem|temos|tenho|procur\w+) (.+)$/) || (aVenda.test(frase) ? [t, t] : null);
+      const termo = m?.[1].replace(/ (tem|temos|tenho)$/, '').replace(/^(?:um|uma|uns|umas|o|a|algum|alguma) (?=.)/, '');
       return termo && !/^(os|clientes?|orcamentos?|aparelhos?|equipamentos?)\b/.test(termo) ? { termo, preco: false } : null;
     },
     async responder({ api, args, pode }) {

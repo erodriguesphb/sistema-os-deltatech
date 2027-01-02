@@ -1,6 +1,6 @@
 import { cpfValido, cnpjValido } from '../utils/mei';
 import { useEffect, useState, useRef } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { Plus, Search, ChevronRight, Trash2, Camera, Phone, MapPin, CreditCard } from 'lucide-react';
 import api, { fmt, urlUpload } from '../utils/api';
 import { Field, SelectField } from '../components/FormField';
@@ -218,6 +218,9 @@ export default function Clientes() {
   const [aberto, setAberto] = useState(null);   // cadastro como estava ao abrir (para não gravar por cima de outro aparelho)
   function abrirNovo() { limparFotoPendente(); setForm(EMPTY); setEditando(null); setModal(true); }
   function abrirEditar(c) { limparFotoPendente(); setForm(c); setAberto(c); setEditando(c.id); setModal(true); }
+  // Link ?novo=1 (assistente de voz): abre o cadastro e limpa o endereço, para não reabrir ao recarregar
+  const [params, setParams] = useSearchParams();
+  useEffect(() => { if (params.get('novo')) { if (pode('clientes', 'criar') && !modal) abrirNovo(); setParams({}, { replace: true }); } }, [params]);
   function fecharModal() { limparFotoPendente(); setModal(false); }
 
   async function enviarFoto(clienteId, blob) {

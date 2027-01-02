@@ -1,5 +1,5 @@
 import { useEffect, useState, useRef } from 'react';
-import { useParams, Link, useNavigate } from 'react-router-dom';
+import { useParams, Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, Printer, Save, Trash2, Plus, X, Camera, ImagePlus, ChevronLeft, ChevronRight, Edit2, Search, CalendarClock, MessageCircle, FileText, Upload } from 'lucide-react';
 import api, { fmt, STATUS_LABELS, STATUS_COLORS, parseSQLiteDate, urlUpload } from '../utils/api';
 import { usePermissoes } from '../context/PermissoesContext';
@@ -81,6 +81,14 @@ export default function OSDetalhe() {
   const [carrosselIdx, setCarrosselIdx] = useState(0);
   const [cupomAberto, setCupomAberto] = useState(false);
   const [etiquetaAberta, setEtiquetaAberta] = useState(false);
+  // Link ?abrir=cupom|etiqueta (assistente de voz): abre a prévia quando a OS carrega e limpa o endereço
+  const [params, setParams] = useSearchParams();
+  useEffect(() => {
+    const abrir = params.get('abrir');
+    if (!abrir || String(os?.id) !== id) return;
+    setCupomAberto(abrir === 'cupom'); setEtiquetaAberta(abrir === 'etiqueta');
+    setParams({}, { replace: true });
+  }, [params, os?.id, id]);
   const [lembreteCupom, setLembreteCupom] = useState(null); // situação da cobrança quando o modal está aberto
   const [modalClienteAberto, setModalClienteAberto] = useState(false);
   const [clientes, setClientes] = useState([]);
