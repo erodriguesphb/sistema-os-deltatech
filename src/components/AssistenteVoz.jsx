@@ -10,7 +10,8 @@ import { ehComputador, navegadorOuve, falar, ouvir, calar } from '../utils/voz';
 import { comando, escolhaFalada } from '../utils/vozOS';
 import { OrbeVoz, LuzVoz } from './OrbeVoz';
 import { FICHAS, fichasDe, temAcesso } from '../assistente/fichas';
-import { acharFicha, parecidas, preparar } from '../assistente/entender';
+import { VARIACOES } from '../assistente/variacoes';
+import { acharFicha, aproximar, parecidas, preparar } from '../assistente/entender';
 
 const PC = ehComputador();
 const ABRIR = 'assistente-voz';
@@ -113,7 +114,7 @@ export default function AssistenteVoz() {
     calar(); vez.current++;
     setOuvido(textos[0]); setDigitado('');
     const t = preparar(textos[0]), c = comando(textos[0]), antes = ultima.current;
-    if (c === 'cancelar' || /^(obrigad[oa]|valeu|tchau|so isso|pode parar|pronto)\b|^(ja )?(acabei|acabou|terminei|chega|(pode )?(fechar|encerrar)|fecha)$/.test(t)) { fechar(); return; }
+    if (c === 'cancelar' || /^(obrigad[oa]|valeu|tchau|isso e tudo|so isso|parar|pronto)\b|^(ja )?(acabei|acabou|terminei|chega|(pode )?(fechar|encerrar)|fecha)$/.test(t)) { fechar(); return; }
     if (c === 'repetir' && antes) { mostrar({ ...antes, abrir: false }, porVoz); return; }
     if (antes?.para && !antes.abrir && /^(pode abrir|abre|abrir|abra|sim|abre ai|mostra|mostrar|ver na tela)$/.test(t)) { mostrar({ ...antes, texto: 'Abrindo.', fala: 'Abrindo.', valores: [], abrir: true }, porVoz); return; }
     const itens = antes?.itens?.slice(0, 6);
@@ -127,6 +128,13 @@ export default function AssistenteVoz() {
     }
     const achou = acharFicha(textos, FICHAS);
     if (achou) { executar(achou.ficha, achou.args, porVoz); return; }
+    const { certa, sugestoes } = aproximar(textos[0], fichasDe(acesso.current), VARIACOES);
+    if (certa) { executar(certa.ficha, certa.args, porVoz); return; }
+    if (sugestoes.length) {
+      mostrar({ texto: 'Não entendi bem. Você quis dizer:', fala: sugestoes.length > 1 ? 'Não entendi bem. Se for um destes, diga o número.' : 'Não entendi bem. Se for isto, diga sim.',
+        itens: sugestoes.map(s => ({ titulo: s.frase[0].toUpperCase() + s.frase.slice(1), pedir: { ficha: s.ficha.id, args: s.args } })) }, porVoz);
+      return;
+    }
     mostrar({ texto: 'Não entendi este pedido. Tente de outro jeito, por exemplo:', fala: 'Não entendi. Veja alguns exemplos na tela.', frases: parecidas(textos[0], fichasDe(acesso.current)) }, porVoz);
   }
 

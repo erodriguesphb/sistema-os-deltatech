@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
+import { useAbrirNovo } from '../utils/abrirNovo';
 import { ShoppingCart, History, Plus, Search, Edit, Trash2, Package, AlertTriangle, X, Tag, DollarSign, Layers } from 'lucide-react';
 import api, { fmt } from '../utils/api';
 import { Field, SelectField } from '../components/FormField';
@@ -174,6 +175,7 @@ export default function Produtos({ loja = false }) {
   }
 
   function abrirNovo() { setForm(EMPTY); setFotoForm(null); setEditando(null); setModal(true); }
+  useAbrirNovo(() => { if (pode('produtos', 'criar') && !modal) abrirNovo(); });
   function abrirEditar(p) { setForm({ ...p, estoque_lido: p.estoque }); setFotoForm(fotos[p.id] || null); setEditando(p.id); setModal(true); }
 
   // Clicar na linha sempre abre o modal de informações (admin e técnico)

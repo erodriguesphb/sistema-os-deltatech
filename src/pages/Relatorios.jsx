@@ -1387,6 +1387,15 @@ export default function Relatorios() {
     }
   }
 
+  // /relatorios?tipo=mes  ou  ?de=2026-11-22&ate=2026-12-21 (assistente de voz): já gera o relatório e limpa o endereço
+  useEffect(() => {
+    const tipo = parametros.get('tipo'), de = parametros.get('de'), ate = parametros.get('ate');
+    if (!tipo && !(de && ate)) return;
+    setAba('resumo');
+    if (tipo) selecionarPeriodo(tipo); else { setInicio(de); setFim(ate); setPeriodoAtivo('custom'); buscar(de, ate, 'custom'); }
+    setParametros({}, { replace: true });
+  }, [parametros]);
+
   // Label do período para impressão
   // Vale o período do relatório que está na tela, e não as datas digitadas que ainda não foram buscadas
   const pTipo = dados?.tipo ?? periodoAtivo, pInicio = dados?.inicio ?? inicio, pFim = dados?.fim ?? fim;

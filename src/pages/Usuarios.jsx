@@ -2,6 +2,7 @@ import { useEffect, useState, useRef } from 'react';
 import { Plus, Edit, UserCog, Camera, Trash2, Mail } from 'lucide-react';
 import api, { urlUpload } from '../utils/api';
 import { useAuth } from '../context/AuthContext';
+import { useAbrirNovo } from '../utils/abrirNovo';
 import ViewToggle, { useViewMode } from '../components/ViewToggle';
 
 const EMPTY = { nome: '', email: '', senha: '', perfil: 'tecnico', ativo: 1 };
@@ -190,6 +191,7 @@ export default function Usuarios() {
   useEffect(() => { load(); }, []);
 
   function abrirNovo()    { setForm(EMPTY); setEditando(null); setModal(true); }
+  useAbrirNovo(() => { if (!modal) abrirNovo(); });
   function abrirEditar(u) { setForm({ ...u, senha: '' }); setEditando(u.id); setModal(true); }
 
   async function salvar(e) {

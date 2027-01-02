@@ -32,7 +32,7 @@ const TELAS = [
   ['Loja', '/loja', 'loja|vitrine', ['produtos', 'visualizar']],
   ['Cupons', '/cupons', 'cupons|cupom', ['cupons', 'visualizar']],
   ['Relatórios', '/relatorios', 'relatorios?', ['relatorios', 'visualizar']],
-  ['MEI e contador', () => `/relatorios?mei=${new Date().getFullYear()}`, 'mei|contador|mei e contador', 'admin'],
+  ['MEI e contador', () => `/relatorios?mei=${new Date().getFullYear()}`, 'relatorio (?:do mei|(?:do|para o|pro|pra o) contador)|documento do contador|mei|contador|mei e contador', 'admin'],
   ['Usuários', '/usuarios', 'usuarios', 'admin'],
   ['Permissões', '/permissoes', 'permissoes', 'admin'],
   ['Mensagens do WhatsApp', '/mensagens-whatsapp', 'whatsapp|mensagens|mensagens do whatsapp', 'admin'],
@@ -71,16 +71,48 @@ function procurar(lista, termo) {
   });
 }
 
+// Mais vendidos da Loja, somando como a janela "Vendas e ranking": desfeita não conta; empate, o que trouxe mais dinheiro
+async function rankingLoja(api, esteMes, p) {
+  const m = new Map();
+  for (const v of (await api.get(`/loja/vendas?periodo=${esteMes ? 'mes' : 'tudo'}`)).data) {
+    if (v.desfeita_em) continue;
+    const k = v.produto_id || `excluido ${v.codigo || v.nome}`, x = m.get(k) || { nome: v.nome, unidade: v.unidade || 'un', quantidade: 0, entrou: 0 };
+    x.quantidade += v.quantidade; x.entrou += v.entrou; m.set(k, x);
+  }
+  const l = [...m.values()].sort((a, b) => b.quantidade - a.quantidade || b.entrou - a.entrou), quando = esteMes ? p.nome : 'desde o início';
+  if (!l.length) return { texto: `Nenhuma venda na Loja: ${quando}.`, para: '/loja', rotulo: 'Abrir a Loja' };
+  return { texto: `${l[0].nome}: ${l[0].quantidade} ${l[0].unidade}.`, fala: `O mais vendido é ${l[0].nome}.`, nota: `Vendas da Loja, ${quando}.`,
+    itens: l.map(x => ({ titulo: x.nome, detalhe: `${x.quantidade} ${x.unidade}`, para: `/loja?busca=${encodeURIComponent(x.nome)}` })), para: '/loja', rotulo: 'Abrir a Loja' };
+}
+
 export const FICHAS = [
   {
     id: 'ajuda', permissao: null, exemplos: ['O que você sabe fazer?'],
-    quando: t => /^(ajuda|comandos|socorro)$|\b(que|quais)\b.*\bvoce\b.*\b(faz|fazer|sabe|pode|consegue)\b|^o que (posso|da para) (falar|perguntar|pedir)/.test(t) || null,
+    quando: t => /^(ajuda|comandos|socorro)$|\b(que|quais)\b.*\bvoce\b.*\b(faz|fazer|sabe|pode|consegue)\b|^o que (posso|da para|da pra) (falar|perguntar|pedir)|^o que voce faz\b|^como (voce funciona|te uso|usar voce)|^(me ajud\w+|preciso de ajuda)$|\bquais comandos\b/.test(t) || null,
     responder: ({ liberadas }) => ({ texto: 'Você pode pedir, por exemplo:', fala: 'Veja na tela alguns exemplos do que eu sei fazer.', frases: liberadas.map(f => f.exemplos[0]).filter(Boolean).slice(1) }),
   },
   {
     id: 'novo-cliente', permissao: ['clientes', 'criar'], exemplos: ['Cadastrar um cliente'],
-    quando: t => /^(?:cadastr(?:a|e|ar)|cri(?:a|e|ar)|adicion(?:a|e|ar)|abr(?:e|a|ir)|faz(?:er)?|registr(?:a|e|ar))? ?(?:o )?(?:(?:um|outro) )?(?:(?:cadastro|ficha) de )?(?:(?:um|outro) )?(?:novo )?cliente(?: novo)?$/.test(t) && !/^cliente$|^abr\w+ (o )?cliente$/.test(t) || null,
+    quando: t => /^(?:cadastr(?:a|e|ar)|cri(?:a|e|ar)|adicion(?:a|e|ar)|abr(?:e|a|ir)|faz(?:er)?|faca|registr(?:a|e|ar)|inclu(?:i|a|ir)|inser(?:e|ir)|lanc(?:a|ar))? ?(?:o )?(?:(?:um|outro) )?(?:(?:cadastro|ficha) de )?(?:(?:um|outro) )?(?:novo )?cliente(?: novo)?$/.test(t) && !/^cliente$|^abr\w+ (o )?cliente$/.test(t) || null,
     responder: () => ({ texto: 'Abrindo o cadastro de cliente novo.', fala: 'Pode preencher o cadastro.', para: '/clientes?novo=1', abrir: true }),
+  },
+  {
+    // Abre o formulário em branco; gravar é no clique da pessoa
+    id: 'cadastro', permissao: null, exemplos: ['Cadastrar um serviço', 'Cadastrar uma peça', 'Cadastrar um produto na Loja'],
+    quando: t => {
+      if (!/\b(cadastr(a|e|ar)|cri(a|e|ar)|adicion(a|e|ar)|registr(a|e|ar)|inclu(i|a|ir)|inser(e|ir)|lanc(a|ar)|coloc(a|ar)|bota(r)?|nov[oa])\b/.test(t) || /\d|\b(os|cliente|clientes|quant\w+|versao)\b/.test(t)) return null;
+      if (/\b(usuarios?|tecnicos?|funcionarios?|atendentes?)\b/.test(t)) return { o: 'usuario' };
+      if (/\bservicos?\b/.test(t)) return { o: 'servico' };
+      if (/\b(produtos?|itens|item|mercadorias?)\b/.test(t)) return { o: /\bloja\b|\bvitrine\b/.test(t) ? 'loja' : /\bestoque\b|\bpecas?\b/.test(t) ? 'peca' : 'produto' };
+      return /\bpecas?\b/.test(t) ? { o: /\bloja\b/.test(t) ? 'loja' : 'peca' } : null;
+    },
+    permissaoDe: a => ({ usuario: 'admin', servico: ['servicos', 'criar'] }[a.o] || ['produtos', 'criar']),
+    responder({ args }) {
+      if (args.o === 'produto') return { texto: 'Onde cadastrar o produto?', fala: 'Nas peças ou na Loja?', escolher: true,
+        itens: [{ titulo: 'Peças', detalhe: 'Estoque usado nas OS', pedir: { ficha: 'cadastro', args: { o: 'peca' } } }, { titulo: 'Loja', detalhe: 'Vitrine para venda', pedir: { ficha: 'cadastro', args: { o: 'loja' } } }] };
+      const [nome, rota] = { usuario: ['usuário novo', '/usuarios'], servico: ['serviço novo', '/servicos'], peca: ['peça nova', '/produtos'], loja: ['produto novo na Loja', '/loja'] }[args.o];
+      return { texto: `Abrindo o cadastro: ${nome}.`, fala: 'Pode preencher o cadastro.', para: `${rota}?novo=1`, abrir: true };
+    },
   },
   {
     id: 'alterar', permissao: null, exemplos: [],
@@ -89,17 +121,17 @@ export const FICHAS = [
   },
   {
     id: 'quem', permissao: null, exemplos: ['Quem está usando o sistema?'],
-    quando: t => /\bquem (sou eu|esta (usando|logado|conectado))\b|\bcom quem\b.*\bfalando\b|\bqual (o )?meu usuario\b|\busuario\b.*\b(logado|conectado|usando)\b/.test(t) || null,
+    quando: t => /\bquem (sou eu|esta (usando|logado|conectado))\b|\bcom quem\b.*\bfalando\b|\bqual (o )?meu usuario\b|\busuario\b.*\b(logado|conectado|usando|entrei|entrou)\b/.test(t) || null,
     responder: ({ usuario }) => ({ texto: `O sistema está aberto com o usuário ${usuario?.nome}, ${usuario?.perfil === 'admin' ? 'Administrador' : 'técnico'}. Não reconheço a pessoa pela voz.` }),
   },
   {
     id: 'versao', permissao: null, exemplos: ['Qual a versão do programa?'],
-    quando: t => /\bversao\b/.test(t) || null,
+    quando: t => /\bversao\b|\b(sistema|programa)\b.*\batualizado\b/.test(t) || null,
     responder: () => ({ texto: `Versão ${VERSAO_SISTEMA}.`, nota: 'Quando sai uma versão nova, o aviso aparece sozinho na tela.' }),
   },
   {
     id: 'online', permissao: null, exemplos: ['O programa está online?'],
-    quando: t => /\b(online|on line|offline|off line|sincronizad[oa]|sincronizando)\b|\b(tem|esta (com|sem)|caiu a) internet\b/.test(t) || null,
+    quando: t => /\b(online|on line|offline|off line|sincronizad[oa]|sincronizando)\b|\b(tem|esta (com|sem)|caiu a|conectado (na|a|com a)) internet\b|\b(sistema|programa|site)\b.*\bno ar\b|\bdados\b.*\b(salv|guardad|seguro)/.test(t) || null,
     responder() {
       const diz = { ok: 'Está online e sincronizado.', sincronizando: 'Está online, sincronizando agora.', sem_internet: 'Está sem internet. O que for feito fica neste aparelho e sobe depois.', erro: 'A sincronização deu erro. Veja na tela de Sincronização.', desligado: 'Este aparelho não está conectado ao GitHub: os dados ficam só nele.' };
       return { texto: navigator.onLine ? diz[estado.situacao] || diz.desligado : diz.sem_internet };
@@ -107,12 +139,12 @@ export const FICHAS = [
   },
   {
     id: 'hora', permissao: null, exemplos: ['Que horas são?'],
-    quando: t => /\bque horas? (sao|e)\b|\bque dia (e|eh) hoje\b|\bdata de hoje\b/.test(t) || null,
+    quando: t => /\bque horas? (sao|e|eh)\b|^(qual )?(a |e a )?hora( certa)?$|\bque dia (e|eh) hoje\b|\bhoje (e|eh) que dia\b|\bdata de hoje\b|^que dia (e|eh)$/.test(t) || null,
     responder: () => { const d = new Date(); return { texto: `${d.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' })}, ${d.getHours()}h${String(d.getMinutes()).padStart(2, '0')}.` }; },
   },
   {
     id: 'tempo', permissao: null, exemplos: ['Quantos graus está fazendo?'],
-    quando: t => (/\bgraus?\b|\btemperatura\b|\b(vai|esta) (chover|chovendo)\b|\bprevisao do tempo\b|\bcomo (esta|vai estar|fica) o (tempo|clima)\b|^(tempo|clima)( hoje)?$/.test(t) ? { outroDia: /\bamanha\b|\bsemana\b|\b(segunda|terca|quarta|quinta|sexta|sabado|domingo)\b/.test(t) } : null),
+    quando: t => (/\bgraus?\b|\btemperatura\b|\besta (muito )?(quente|frio|calor|fazendo (calor|frio))\b|\b(vai|esta) (chover|chovendo)\b|\bprevisao do tempo\b|\bcomo (esta|vai estar|fica) o (tempo|clima)\b|^(tempo|clima)( hoje)?$/.test(t) ? { outroDia: /\bamanha\b|\bsemana\b|\b(segunda|terca|quarta|quinta|sexta|sabado|domingo)\b/.test(t) } : null),
     responder({ args }) {
       const r = tempoAtual();
       if (!r) return { texto: 'A previsão do tempo não carregou agora.' };
@@ -122,13 +154,48 @@ export const FICHAS = [
     },
   },
   {
+    id: 'usuarios', permissao: 'admin', exemplos: ['Quais usuários estão cadastrados?'],
+    quando: t => (/\b(usuarios|tecnicos|funcionarios)\b/.test(t) && /\b(quais|quantos|quem|list\w+|cadastrad\w+|total|quantidade|temos|tenho)\b/.test(t) && !/\bmais\b/.test(t)) || /\bquem (tem|possui) (acesso|login|senha)\b/.test(t) || null,
+    async responder({ api }) {
+      const { data } = await api.get('/auth/usuarios'), ativos = data.filter(u => u.ativo);
+      return { texto: `${nm(ativos.length, 'usuário ativo', 'usuários ativos')}${data.length > ativos.length ? ` e ${data.length - ativos.length} desativado${data.length - ativos.length > 1 ? 's' : ''}` : ''}.`,
+        itens: [...ativos, ...data.filter(u => !u.ativo)].map(u => ({ titulo: u.nome, detalhe: `${u.perfil === 'admin' ? 'Administrador' : 'Técnico'}${u.ativo ? '' : ' · desativado'}`, para: '/usuarios' })), para: '/usuarios', rotulo: 'Abrir Usuários' };
+    },
+  },
+  {
+    // Resumo no meio da tela, com os mesmos números da tela de Relatórios, e o botão para o relatório completo
+    id: 'relatorio', permissao: ['relatorios', 'visualizar'], exemplos: ['Relatório mensal', 'Relatório anual', 'Relatório do mês passado'],
+    quando: t => {
+      if (/\b(mei|contador|vendas?|os)\b/.test(t)) return null;
+      const p = periodoFalado(t);
+      if (/\brelatorios?\b/.test(t)) return p ? { p, abrir: querAbrir(t) } : /^(abr\w* |ver )?(o |os )?relatorios?$/.test(t) ? null : { tela: true };
+      return p && /\b(resumo|fechamento|balanco)\b|\bcomo (foi|esta|vai|anda|ta) (o |a |este |esse |esta |essa )?(mes|ano|semana)\b/.test(t) ? p && { p, abrir: false } : null;
+    },
+    async responder({ api, args, admin }) {
+      if (args.tela) return { texto: 'Abrindo Relatórios.', para: '/relatorios', abrir: true };
+      const p = args.p;
+      if (!p || p.tipo === 'outro') return SEM_PERIODO;
+      const hoje = hojeISO(), corrente = p.fim >= hoje && ['hoje', 'mes', 'ano', 'semana'].includes(p.tipo);
+      let inicio = p.inicio; const fim = p.fim > hoje ? hoje : p.fim;
+      if (p.tipo === 'semana') { const d = new Date(); d.setDate(d.getDate() - d.getDay()); inicio = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }   // a semana dos Relatórios começa no domingo
+      const para = corrente ? `/relatorios?tipo=${p.tipo}` : `/relatorios?de=${inicio}&ate=${fim}`;
+      if (args.abrir) return { texto: `Abrindo o relatório: ${p.nome}.`, fala: 'Abrindo o relatório.', para, abrir: true };
+      const { totais: x, retornos } = (await api.get(`/relatorios/periodo?inicio=${inicio}&fim=${fim}&tipo=${corrente ? p.tipo : 'custom'}`)).data;
+      const contas = x.despesas_fixas > 0;
+      return { texto: `Relatório: ${p.nome}.`, fala: `${n(x.total_os, 'OS nova', 'OS novas')}.${admin ? ' Os valores estão na tela.' : ''}`, para, rotulo: 'Abrir o relatório completo',
+        nota: admin ? 'Só as OS. As vendas da Loja ficam à parte.' : '',
+        valores: [{ rotulo: 'OS novas', valor: x.total_os }, { rotulo: 'Retornos em garantia', valor: x.retornos ?? retornos?.length ?? 0 }, ...(admin ? [{ rotulo: 'OS pagas', valor: x.pagas }, { rotulo: 'Entrou', valor: fmt.moeda(x.faturamento) }, { rotulo: 'Custos das OS', valor: fmt.moeda(x.custo_total) },
+          ...(contas ? [{ rotulo: 'Contas fixas', valor: fmt.moeda(x.despesas_fixas) }] : []), { rotulo: contas ? 'Líquido, já sem as contas fixas' : 'Líquido', valor: fmt.moeda(x.lucro_liquido) }] : [])] };
+    },
+  },
+  {
     id: 'nova-os', permissao: ['ordens', 'criar'], exemplos: ['Criar uma OS'],
-    quando: t => (!/\d/.test(t) && /\b(nova|outra) os\b|\b(cri\w+|cadastr\w+|faz|fazer|registr\w+|lanc\w+) (uma |a )?(nova )?os\b|^abr\w+ (uma |um |nova )(nova )?os\b/.test(t)) || null,
+    quando: t => (!/\d/.test(t) && /\b(nova|outra) os\b|\b(cri\w+|cadastr\w+|faz|fazer|registr\w+|lanc\w+) (uma |a )?(nova )?os\b|^abr\w+ (uma |um |nova )(nova )?os\b/.test(t)) || /\b(dar|da|fazer) entrada (em|de|no|na|num|numa)\b.*\b(aparelho|equipamento|notebook|celular|computador|maquina)\b|\bchegou (um |uma )?(aparelho|equipamento|cliente)\b.*\b(novo|com)\b/.test(t) || null,
     responder: () => ({ texto: 'Vamos criar a OS.', fala: '', para: '/ordens/nova?voz=1', abrir: true }),
   },
   {
     id: 'contas', permissao: null, exemplos: [],   // quem pode é o menu que diz (podeVerLembretesContas)
-    quando: t => pedeTela(t, 'contas|contas fixas|contas a pagar|contas da loja|lembretes? de contas|aluguel') || null,
+    quando: t => pedeTela(t, 'contas|contas fixas|contas a pagar|contas da loja|lembretes? de contas|aluguel') || /\bcontas?\b.*\b(a|para|pra) pagar\b|\bvence\b.*\b(aluguel|luz|conta)\b|\b(aluguel|luz|conta)\b.*\bvence\b/.test(t) || null,
     responder: () => (window.dispatchEvent(new CustomEvent('abrir-contas', { cancelable: true })) ? { texto: 'O seu usuário não tem permissão para isso.' } : { texto: 'Abrindo Contas.', abrir: true }),
   },
   {
@@ -177,7 +244,7 @@ export const FICHAS = [
   },
   {
     id: 'ultima-os', permissao: ['ordens', 'visualizar'], exemplos: ['Qual a última OS aberta?'],
-    quando: t => (/\bultim[oa]s?\b/.test(t) && /\b(os|aparelho|equipamento)\b/.test(t) && !/\bmes\b|\bsemana\b|\bdias\b|\b(do|da) (cliente )?(?!os\b|loja\b|sistema\b)\w+$/.test(t) ? { entregue: /\bentreg|\bsaiu\b/.test(t) } : null),
+    quando: t => (/\bultim[oa]s?\b|\bmais recente\b/.test(t) && /\b(os|aparelho|equipamento)\b/.test(t) && !/\bmes\b|\bsemana\b|\bdias\b|\b(do|da) (cliente )?(?!os\b|loja\b|sistema\b)\w+$/.test(t) ? { entregue: /\bentreg|\bsaiu\b/.test(t) } : null),
     async responder({ api, args }) {
       const { data } = await api.get('/ordens');
       const l = args.entregue ? data.filter(o => o.status === 'entregue').sort((a, b) => String(b.data_saida || '').localeCompare(String(a.data_saida || ''))) : data;
@@ -189,7 +256,7 @@ export const FICHAS = [
   },
   {
     id: 'a-receber', permissao: ['ordens', 'visualizar'], exemplos: ['Quem está devendo?'],
-    quando: t => /\b(deve|devem|devendo|devedor\w*|fiado|cobrancas?|inadimplent\w+)\b|\b(a|para|pra) receber\b|\bnao pag(ou|aram)\b|\baguardando (o )?pagamento\b|\bpagamentos? (atrasad|pendent|vencid|em aberto)/.test(t) || null,
+    quando: t => !/\bnao (me )?(esta|estao|deve|devem|ta)\b/.test(t) && /\b(deve|devem|devendo|devedor\w*|fiado|cobrancas?|inadimplent\w+)\b|\b(a|para|pra) receber\b|\bnao pag(ou|aram)\b|\bfalta\w*\b.*\bpagar\b|\baguardando (o )?pagamento\b|\bpagamentos? (atrasad|pendent|vencid|em aberto)/.test(t) || null,
     async responder({ api, admin }) {
       const { data } = await api.get('/ordens/cobrancas');
       const atrasadas = data.filter(o => o.situacao === 'atrasado').length;
@@ -202,15 +269,15 @@ export const FICHAS = [
   {
     id: 'ranking', permissao: 'admin', exemplos: ['Qual o serviço mais feito?', 'Qual a peça mais usada?'],
     quando: t => {
-      if (!/\bmais\b.*\b(feit[oa]s?|fazem|faco|fazemos|faz|vend\w+|usad[oa]s?|us[ao]|sai|saem|saiu|procurad[oa]s?|comu(m|ns)|realizad[oa]s?)\b|\bvend\w+ mais\b|\b(ranking|top)\b/.test(t)) return null;
+      if (!/\bmais\b.*\b(feit[oa]s?|fazem|faco|fazemos|faz|vend\w+|usad[oa]s?|us[ao]|sai|saem|saiu|procurad[oa]s?|comu(m|ns)|realizad[oa]s?)\b|\b(vend\w+|sai|saem|faz|fazemos|us[ao]) mais\b|\bcampea\w*\b|\b(ranking|top)\b/.test(t)) return null;
       if (/\bservicos?\b|\breparos?\b|\bconsertos?\b/.test(t)) return { tipo: 'servico', p: periodoFalado(t) };
       if (/\bpecas?\b/.test(t)) return { tipo: 'produto', p: periodoFalado(t) };
-      return /\bvend\w+\b|\bprodutos?\b/.test(t) && !/\b(tecnico|cliente|usuario)s?\b/.test(t) ? { tipo: 'loja' } : null;
+      return /\bvend\w+\b|\bprodutos?\b|\bloja\b/.test(t) && !/\b(tecnico|cliente|usuario)s?\b/.test(t) ? { tipo: 'loja', p: periodoFalado(t) } : null;
     },
     async responder({ api, args }) {
-      if (args.tipo === 'loja') return { texto: 'O ranking da Loja está no cartão "Vendas e ranking".', para: '/loja', rotulo: 'Abrir a Loja' };
       const p = args.p, esteMes = p?.tipo === 'mes' && p.chave === chaveMesLoja();
-      if (p && !esteMes) return { texto: 'Do ranking eu só sei desde o início e o mês atual. Os outros períodos estão na tela.', para: args.tipo === 'servico' ? '/servicos' : '/produtos', rotulo: 'Abrir a tela' };
+      if (p && !esteMes) return { texto: 'Do ranking eu só sei desde o início e o mês atual. Os outros períodos estão na tela.', para: { servico: '/servicos', produto: '/produtos', loja: '/loja' }[args.tipo], rotulo: 'Abrir a tela' };
+      if (args.tipo === 'loja') return rankingLoja(api, esteMes, p);
       const { lista } = (await api.get(`/relatorios/ranking-itens?tipo=${args.tipo}&periodo=${esteMes ? 'mes' : 'tudo'}`)).data, quando = esteMes ? p.nome : 'desde o início';
       if (!lista.length) return { texto: `Nenhuma OS entregue com ${args.tipo === 'servico' ? 'serviço' : 'peça'}: ${quando}.` };
       const qtd = x => (args.tipo === 'servico' ? `${x.quantidade} OS` : `${x.quantidade} ${x.unidade}`);
@@ -245,7 +312,7 @@ export const FICHAS = [
   },
   {
     id: 'dinheiro', permissao: 'admin', exemplos: ['Quanto entrou este mês?', 'Quanto entrou hoje?', 'Qual o líquido do mês passado?'],
-    quando: t => (/\b(entrou|faturou|faturei|faturamos|faturamento|liquido|lucr\w+|ganhei|ganhou|ganhamos|recebi|recebemos|dinheiro|bruto)\b|\b(no|em|do) caixa\b/.test(t) ? { p: periodoFalado(t) } : null),
+    quando: t => (!/\bquem\b|\bjogo\b/.test(t) && /\b(entrou|faturou|faturei|faturamos|faturamento|liquido|lucr\w+|ganhei|ganhou|ganhamos|recebi|recebemos|dinheiro|bruto)\b|^quanto (que )?(deu|fizemos|fiz|rendeu|foi)\b(?=.*\b(hoje|ontem|semana|mes|dia)\b)|\b(no|em|do) caixa\b/.test(t) ? { p: periodoFalado(t) } : null),
     async responder({ api, args }) {
       const p = args.p || periodoFalado('mes');
       if (p.tipo === 'hoje') {
@@ -261,6 +328,7 @@ export const FICHAS = [
         return { texto: `Dinheiro das OS, ${p.nome}:`, fala: 'Os valores estão na tela.', nota: 'Sem a Loja e sem aluguel e luz.',
           valores: [{ rotulo: 'Entrou', valor: fmt.moeda(soma('valor_total')) }, { rotulo: 'Custos das OS', valor: fmt.moeda(soma('custo_total')) }, { rotulo: 'Líquido', valor: fmt.moeda(soma('liquido')) }], para: '/relatorios', rotulo: 'Abrir Relatórios' };
       }
+      if (p.tipo === 'ano') return FICHAS.find(f => f.id === 'relatorio').responder({ api, args: { p }, admin: true });
       if (p.tipo !== 'mes') return SEM_PERIODO;
       const { data } = await api.get(`/relatorios/caixa-mes?mes=${p.chave}`);
       return { texto: `Dinheiro das OS, ${infoMesLoja(p.chave).nome}:`, fala: 'Os valores estão na tela.', nota: `Mês da loja, ${p.nome.match(/\((.+)\)/)[1]}. Sem a Loja e sem aluguel e luz.`,
@@ -269,7 +337,7 @@ export const FICHAS = [
   },
   {
     id: 'estoque-baixo', permissao: ['produtos', 'visualizar'], exemplos: ['O que está em falta no estoque?'],
-    quando: t => /\b(estoque|pecas?|produtos?)\b.*\b(baixo|em falta|faltando|acab\w+|zerad\w+|minimo|critico)\b|\b(falta|faltando|acabou|acabando|comprar)\b.*\b(estoque|pecas?)\b|^o que (esta )?(faltando|falta|acabou)\b|\b(preciso|precisa|tem que|devo) comprar\b/.test(t) || null,
+    quando: t => !/\b(fazer|entregar|pagar)\b/.test(t) && /\b(estoque|pecas?|produtos?)\b.*\b(baixo|em falta|faltando|acab\w+|zer\w+|minimo|critico)\b|\b(falta|faltando|acabou|acabando|comprar)\b.*\b(estoque|pecas?)\b|^o que (esta |ta )?(faltando|falta|acabou|acabando|em falta)\b|\b(repor|reposicao)\b|\blista de compras?\b|\b(preciso|precisa|tem que|devo) comprar\b/.test(t) || null,
     async responder({ api }) {
       const { data } = await api.get('/relatorios/dashboard');
       const l = data.estoque_critico, falta = l.filter(p => p.estoque <= 0).length;
@@ -286,6 +354,7 @@ export const FICHAS = [
       m = t.match(/\bestoque (?:de|do|da) (.+)$/) || t.match(/\b(?:tem|temos|tenho|existe|quantos|quantas|procur\w+|busc\w+|ach\w+)\b (?:tem |temos )?(.+?) (?:no|em|na|nas|nos) (?:estoque|loja|pecas)$/)
         || t.match(/^(?:quantos|quantas) (.+?) (?:tem|temos|tenho)$/);
       if (!m) m = /\bos\b|\bclientes?\b|\bgarantia\b|\b(fazer|entregar|receber|avisar)\b/.test(t) ? null : t.match(/^(?:tem|temos|tenho|procur\w+) (.+)$/) || (aVenda.test(frase) ? [t, t] : null);
+      if (/^(alguma |mais alguma )?coisa\b|\b(vencid|atrasad|pendent|pront|parad)[oae]?s?\b|^(algum |alguma )?(consertos?|servicos?|usuarios?|pagamentos?|contas?)\b/.test(m?.[1] || '') && !/\bestoque\b/.test(t)) return null;
       const termo = m?.[1].replace(/ (tem|temos|tenho)$/, '').replace(/^(?:um|uma|uns|umas|o|a|algum|alguma) (?=.)/, '');
       return termo && !/^(os|clientes?|orcamentos?|aparelhos?|equipamentos?)\b/.test(termo) ? { termo, preco: false } : null;
     },
@@ -334,12 +403,12 @@ export const FICHAS = [
   },
   {
     id: 'clientes-total', permissao: ['clientes', 'visualizar'], exemplos: ['Quantos clientes temos?'],
-    quando: t => /^quantos clientes( (tem|temos|tenho|cadastrados|estao cadastrados|no cadastro|a loja tem))*$/.test(t) || null,
+    quando: t => /^(quantos|(o )?numero de|(o )?total de|(a )?quantidade de) clientes( (que )?(eu|a gente|nos|ja|a loja|loja|tem|temos|tenho|possuo|cadastrad[oa]s?|estao|no cadastro|na loja|ao todo|no total))*$/.test(t) || null,
     responder: async ({ api }) => ({ texto: `${(await api.get('/relatorios/dashboard')).data.total_clientes} clientes cadastrados.`, para: '/clientes', rotulo: 'Abrir Clientes' }),
   },
   {
     id: 'prontas', permissao: ['ordens', 'visualizar'], exemplos: ['Quais aparelhos estão prontos?'],
-    quando: t => /\bpront[oa]s?\b|\bfinalizad[oa]s?\b|\bretirad\w*\b|\bretirar\b|\bquem\b.*\bavisar\b/.test(t) || null,
+    quando: t => /\bpront[oa]s?\b|^(o que|quais|qual|quem|aparelhos?|os|tem)\b.*\b(entregar|ser entregues?)\b|\bfinalizad[oa]s?\b|\bretirad\w*\b|\bretirar\b|\bquem\b.*\bavisar\b/.test(t) || null,
     async responder({ api }) {
       const { data } = await api.get('/ordens/prontas'), faltam = data.filter(o => o.situacao !== 'avisado').length;
       const diz = { avisar: 'falta avisar o cliente', avisado: 'cliente já avisado', lembrar: 'avisado, mas não retirou: lembrar' };
@@ -365,7 +434,7 @@ export const FICHAS = [
   },
   {
     id: 'abertas', permissao: ['ordens', 'visualizar'], exemplos: ['Quais OS estão abertas?'],
-    quando: t => /\bos\b.*\b(abert[oa]s?|pendentes?|paradas?)\b|\bem aberto\b|\b(tem|tenho|temos|falta|ha)\b.*\b(pra|para|que|a) fazer\b|^quantas os( (tem|temos|tenho|estao|na loja|ha))*$/.test(t) || null,
+    quando: t => /\b(os|aparelhos?|equipamentos?|servicos?|consertos?|coisa|o que)\b.*\b(abert[oa]s?|pendentes?|parad[oa]s?)\b|^(tem|temos|tenho|existe)( algum| alguma| mais)? os$|^(lista(r)? d[eao]s? |minhas |todas as )os$|^servicos (de|para|pra) hoje$|\bem aberto\b|\b(tem|tenho|temos|falta|ha)\b.*\b(pra|para|que|a) fazer\b|\bfalta fazer\b|^quantas os( (tem|temos|tenho|estao|na loja|ha))*$/.test(t) || null,
     async responder({ api }) {
       const { data } = await api.get('/ordens/abertas');
       const l = data.filter(o => o.status !== 'finalizado'), prontas = data.length - l.length;   // mesmo número do Painel

@@ -4,10 +4,17 @@ import { periodoDe, limitesPeriodo } from '../servidor/previsao.js';
 import { NOMES_MES, chaveMesLoja, somarMesLoja, infoMesLoja } from '../utils/mesLoja.js';
 
 // Minúsculo, sem acento nem pontuação. "Ordem de serviço", "O.S." e "O S" viram "os".
+// Enfeites de quem fala: saem do começo e do fim, e sobra o pedido. "Você pode me dizer quem está devendo, por favor?" → "quem esta devendo"
+const ENFEITE = '(?:oi|ola|ei|opa|jarvis|assistente|por favor|por gentileza|bom dia|boa tarde|boa noite|entao|e ai|agora|vamos|vamo|bora|(?:eu )?(?:quero|queria|gostaria)(?: de)?|(?:eu )?preciso (?:de )?(?:saber|ver|que voce)|saber|sera que|(?:voce )?(?:pode|poderia|consegue)|da para|da pra|tem como|deixa eu|(?:me )?(?:diz|diga|dizer|fala|fale|falar|informa|informe|informar|responde|responda)|me (?:da|de|dar|conta|conte|contar|passa|passe|passar|traz|traga|manda|mande|arruma))';
+const FIM = '(?:por favor|por gentileza|pra mim|para mim|pra gente|agora|ai|rapidinho|no sistema|no programa|nesse programa|neste programa|ne|hein|obrigad[oa])';
+const INICIO = new RegExp(`^(?:${ENFEITE}\\s+)+(?=.)`), FINAL = new RegExp(`^(\\S+ \\S+.*?)(?:\\s+${FIM})+$`);
 export function preparar(texto) {
   return normalizar(texto).replace(/[^a-z0-9]+/g, ' ').replace(/\s+/g, ' ').trim()
     .replace(/\b(orde(?:m|ns)( de servicos?)?|o s|o esse|oesse|ios)\b/g, 'os').replace(/\baos (?=\d)/g, 'os ')   // "iOS 001", "aos 001": é assim que o navegador ouve "a OS 001"
-    .replace(/^(?:(?:oi|ola|ei|jarvis|assistente|por favor|bom dia|boa tarde|boa noite|vamos|eu quero|quero|eu queria|queria|gostaria de)\s+)+(?=.)/, '').replace(/ por favor$/, '').trim();
+    .replace(/\b(alguma|nenhuma|quantas|uma|nova|ultima) (?:s|esse|ess)\b(?! (?:mes|ano|dia|cliente|aparelho))/g, '$1 os')   // "tem alguma S vencida"
+    .replace(/\b(\w{4,}) \1\b/g, '$1')   // "um produto produto na loja"
+    .replace(/\bmaquinas\b(?! de)/g, 'aparelhos')
+    .replace(INICIO, '').replace(FINAL, '$1').trim();
 }
 
 const ACAO = '(?:abr\\w*|mostr\\w*|me mostr\\w*|ver|quero ver|vai|va|ir|entr\\w*|acess\\w*|me lev\\w*)';
@@ -47,21 +54,23 @@ export function periodoFalado(t, hoje = new Date()) {
     return { ...dias(i, f, `${info.nome} (${info.inicio} a ${info.fim})`, 'mes'), chave };
   };
   const atual = chaveMesLoja(hoje);
-  if (/\bhoje\b/.test(t)) return dias(hoje, hoje, 'hoje', 'hoje');
+  if (/\bhoje\b|\bdiari[oa]\b/.test(t)) return dias(hoje, hoje, 'hoje', 'hoje');
   if (/\bontem\b/.test(t)) return dias(menos(1), menos(1), 'ontem', 'ontem');
-  if (/\bsemana\b/.test(t)) { if (/passad/.test(t)) return { tipo: 'outro' }; return dias(menos((hoje.getDay() + 6) % 7), hoje, 'esta semana', 'semana'); }
-  if (/\bmes (passado|anterior)\b|\bultimo mes\b/.test(t)) return mes(somarMesLoja(atual, -1));
+  if (/\bsemana(l|is)?\b/.test(t)) { if (/passad/.test(t)) return { tipo: 'outro' }; return dias(menos((hoje.getDay() + 6) % 7), hoje, 'esta semana', 'semana'); }
+  if (/\bmes (passado|anterior)\b|\bultimo mes\b|\bmes que passou\b/.test(t)) return mes(somarMesLoja(atual, -1));
   const nomeado = NOMES_MES.findIndex(n => new RegExp(`\\b${normalizar(n)}\\b`).test(t)) + 1;
   if (nomeado) {
     const { ano, mes: m } = periodoDe(hoje, 'ciclo');
     const dito = Number(t.match(/\b(20\d\d)\b/)?.[1]) || (nomeado > m ? ano - 1 : ano);
     return mes(`${dito}-${String(nomeado).padStart(2, '0')}`);
   }
-  if (/\bano\b|\b20\d\d\b|\bdias\b|\bdia \w+|\btrimestre\b/.test(t)) {
-    if (/\b(este|esse|neste|nesse|no) ano\b/.test(t)) return dias(limitesPeriodo(periodoDe(hoje, 'ciclo').ano, 1, 'ciclo')[0], hoje, 'este ano da loja', 'ano');
+  if (/\bano\b|\banua(l|is)\b|\b20\d\d\b|\bdias\b|\bdia \w+|\btrimestr/.test(t)) {
+    const atualAno = periodoDe(hoje, 'ciclo').ano, dito = Number(t.match(/\b(20\d\d)\b/)?.[1]) || (/\bano (passado|anterior)\b|\bultimo ano\b/.test(t) ? atualAno - 1 : 0);
+    if (dito && dito < atualAno) return dias(limitesPeriodo(dito, 1, 'ciclo')[0], limitesPeriodo(dito, 12, 'ciclo')[1], `${dito} (ano da loja)`, 'ano');
+    if (dito === atualAno || (!dito && /\banual\b|\b(este|esse|neste|nesse|no|do|deste|desse|o) ano\b/.test(t))) return dias(limitesPeriodo(atualAno, 1, 'ciclo')[0], hoje, 'este ano da loja', 'ano');
     return { tipo: 'outro' };   // período que o assistente não sabe: nunca responde com outro no lugar
   }
-  if (/\bmes\b/.test(t)) return mes(atual);
+  if (/\bmes\b|\bmensa(l|is)\b/.test(t)) return mes(atual);
   return null;
 }
 
@@ -86,6 +95,44 @@ export function acharFicha(textos, fichas) {
     }
   }
   return null;
+}
+// Nenhuma ficha reconheceu: compara as palavras com os jeitos de pedir que já conhece (variacoes.js).
+// Só responde direto se TODAS as palavras ditas são conhecidas naquele pedido e nenhum outro pedido chega perto.
+// Senão devolve sugestões ("você quis dizer"), sem adivinhar.
+const ENCHER = new Set('o a os as um uma uns umas de do da dos das no na nos nas em e eh que qual quais quem como para pra por com me meu minha meus minhas nosso nossa eu voce a gente nos ele ela isso este esta esse essa deste desta desse dessa neste nesta nesse nessa tem tenho temos ter ha existe algum alguma alguns algumas coisa esta estao estou estamos foi foram ser sao era ja ainda la aqui hoje ontem semana mes ano mensal anual sistema programa ver mostra mostrar lista quanto quantos quantas quantidade numero total'.split(' '));
+const IDEIAS = [
+  ['cadastrar', /^(cadastr|cri(a|e|ar)$|adicion|registr|inclu|inser|lanc|nov[oa]s?$|coloc|bota)/], ['devendo', /^(dev(e|em|endo|edor\w*)$|fiad|inadimpl|cobr|pagament|pag(ar|ou|aram|o|a)$|receber$|pendent)/],
+  ['aberto', /^(abert|pendent|parad|fazer|falta)/], ['pronto', /^(pront|finaliz|termin|conclui|retir|entreg|busca)/], ['atrasado', /^(atras|venc|prazo)/],
+  ['dinheiro', /^(dinheir|fatur|ganh|lucr|liquid|caixa|receb|receita|rend|entr(ou|aram)$|apur)/], ['aparelho', /^(aparelh|equipament|maquin|notebook|celular|computador)/],
+  ['mais', /^(mais|ranking|campea|top|melhor)/], ['feito', /^(feit|faz|fazem|realiz|execut|us(ad|a|am)|sai|sa(em|iu)$|repet)/], ['vender', /^vend/],
+  ['acabar', /^(acab|falt|zer(ou|ad|ar)|baix|repor|compr|minim|critic)/], ['estoque', /^(estoq|pec(a|as)$|produt|materia)/], ['usuario', /^(usuari|funcionari|tecnic|acess|login|logad)/],
+  ['relatorio', /^(relatori|resum|balanc|fecham|extrat)/], ['cliente', /^(client|fregues)/], ['entrada', /^(entr|cheg|receb)/], ['espera', /^(esper|aguard)/],
+];
+const ideias = frase => preparar(frase).split(' ').filter(p => p && !ENCHER.has(p)).map(p => [p.replace(/(oes|aes)$/, 'ao').replace(/s$/, '').slice(0, 6), ...IDEIAS.filter(([, re]) => re.test(p)).map(([n]) => n)]);
+const casa = (a, b) => a.some(x => b.includes(x));
+export function aproximar(texto, fichas, variacoes) {
+  const fala = ideias(texto), t = preparar(texto), porFicha = [];
+  if (!fala.length) return { sugestoes: [] };
+  for (const ficha of fichas) {
+    let melhor = null;
+    for (const frase of [...(variacoes[ficha.id] || [])]) {
+      const dela = ideias(frase);
+      if (!dela.length) continue;
+      const ditas = fala.filter(f => dela.some(d => casa(f, d))).length / fala.length, cobertas = dela.filter(d => fala.some(f => casa(f, d))).length / dela.length;
+      const nota = ditas && cobertas ? 2 * ditas * cobertas / (ditas + cobertas) : 0;
+      if (nota > (melhor?.nota || 0)) melhor = { ficha, frase, nota, ditas };
+    }
+    if (melhor && melhor.nota >= 0.4) porFicha.push(melhor);
+  }
+  porFicha.sort((a, b) => b.nota - a.nota);
+  const sugestoes = porFicha.slice(0, 3).map(m => {
+    const args = m.ficha.quando(preparar(m.frase));
+    return args && { ...m, args: { ...(args === true ? {} : args), ...(args !== true && 'p' in args ? { p: periodoFalado(t) } : {}) } };
+  }).filter(Boolean);
+  const [a, b] = sugestoes;
+  // Uma palavra só ("aparelho") diz pouco, e "não" muda o sentido: aí sugere, não responde
+  const certa = a && !/\bnao\b/.test(t) && fala.length > 1 && a.ditas === 1 && a.nota >= 0.8 && (!b || a.nota - b.nota >= 0.15) ? a : null;
+  return { certa, sugestoes };
 }
 // Não entendeu: os exemplos com mais palavras em comum, só do que a pessoa pode usar
 const VAZIAS = new Set(['o', 'a', 'os', 'as', 'de', 'do', 'da', 'no', 'na', 'e', 'que', 'um', 'uma', 'este', 'esta', 'tem', 'qual', 'quais', 'para', 'me']);

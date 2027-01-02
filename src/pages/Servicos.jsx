@@ -3,6 +3,7 @@ import { Plus, Search, Edit, Trash2, Wrench, X, TrendingUp } from 'lucide-react'
 import api, { fmt } from '../utils/api';
 import { Field, SelectField } from '../components/FormField';
 import { usePermissoes } from '../context/PermissoesContext';
+import { useAbrirNovo } from '../utils/abrirNovo';
 import { useAuth } from '../context/AuthContext';
 import { IconeServico, tipoDoServico } from '../utils/iconeServico';
 import { normalizar } from '../utils/iconePeca';
@@ -114,6 +115,7 @@ export default function Servicos() {
   const mesmoNome = modal && form.nome?.trim() ? outros.filter(s => normalizar(s.nome).trim() === normalizar(form.nome).trim()) : [];
 
   function abrirNovo() { setForm(EMPTY); setEditando(null); setModal(true); }
+  useAbrirNovo(() => { if (pode('servicos', 'criar') && !modal) abrirNovo(); });
   function abrirEditar(s) { setForm(s); setEditando(s.id); setModal(true); }
 
   async function salvar(e) {
