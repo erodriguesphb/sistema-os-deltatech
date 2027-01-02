@@ -21,12 +21,14 @@ export const TOPICOS = [
   ['solucao', /\b(solucao|solucoes|o que (foi|fo) feito|o que (fizemos|fizeram|fez)|conserto|reparo)\b/],
   ['itens', /\b(servicos?|pecas?|itens|item|produtos?|materia(l|is))\b/],
   ['valor', /\b(valor(es)?|precos?|total|quanto (ficou|deu|custou|custa|e|eh|foi|vai (ficar|custar)|(ele|ela) (paga|pagou|vai pagar)))\b/],
-  ['pagamento', /\b(forma de pagamento|pagamento|como (ele |ela )?pagou|(ja )?(foi pag[oa]|pagou|esta pag[oa]))\b/],
+  ['pagamento', /\b(forma de pagamento|(data d[eo] |promessa de )?pagamento|promessa|(prometeu|combinou)( de)?( pagar)?( quando)?|(ficou|marcou) de pagar|(quando|que dia) (ele |ela )?(vai pagar|paga|prometeu( pagar)?)|como (ele |ela )?pagou|(ja )?(foi pag[oa]|pagou|esta pag[oa]))\b/],
   ['entrada', /\b(data de entrada|entrada|entrou|chegou|deixou)\b/],
   ['tempo', /\b(((ha|a|faz|por) )?(quanto|muito) tempo|(ha |faz )?quant[oa]s (dias|horas|semanas)|desde quando|linha do tempo|tempo (de|da|do|na|no|em|total|que)|demor\w*|(cada|as|por) (etapas?|status)|historico)\b/],
   ['previsao', /\b(previsao|prazo|(quando|que dia) (fica|vai ficar|vai estar|entrega)( pront[oa])?|entrega)\b/],
   ['saida', /\b(data de saida|saida|saiu|retirou|levou|foi entregue|entregou)\b/],
   ['garantia', /\bgarantia\b/],
+  ['aviso', /\b(avisad[oa]s?|avis(aram|ou|amos|ei)|avisos?|comunicad[oa]|informad[oa]|notificad[oa]|(ja )?sab(e|ia)|(falta|preciso|precisa|tem que|temos que|tenho que) (avisar|falar)|(falaram|falamos|falou|falei) com (ele|ela|o cliente|a cliente)|ligaram|ligamos|ligou|(mandaram|mandou|mandamos|mandei|enviaram|enviou|enviamos|enviei|enviad[oa]|mandad[oa])( (a |o )?(mensagem|orcamento|whatsapp|recado))?)\b/],
+  ['aprovacao', /\b(aprovad[oa]|aprov(ou|aram)|aprovacao|autoriz(ou|ado|ada|acao|aram)|aceit(ou|o|a|aram)|concord(ou|a)|deu (o )?(ok|aval)|respond(eu|ido)|resposta)\b/],
   ['tecnico', /\b(tecnico|responsavel|quem (esta )?(fazendo|fez|consertou|mexendo|cuidando|arrumou))\b/],
   ['observacoes', /\b(observac(ao|oes)|obs|anotac(ao|oes))\b/],
   ['senha', /\bsenha\b/],
@@ -46,13 +48,15 @@ function topicosDe(t) {
   if (ids.includes('valor')) ids = ids.filter(id => !['solucao', 'itens'].includes(id) || /\b(e|com) (os |as |a |o )?(servicos?|pecas?|solucao)\b/.test(t));
   if (ids.includes('defeito')) ids = ids.filter(id => id !== 'cliente' || /\b(nome|quem)\b/.test(t));
   if (ids.includes('valor') && /\brecibo\b/.test(t) && !ids.includes('pagamento')) ids.push('pagamento');
+  // "O cliente já foi avisado do orçamento?", "já avisaram que está pronto?": a pergunta é o aviso; o resto diz de quê
+  for (const x of ['aviso', 'aprovacao']) if (ids.includes(x) && !ids.includes('tempo')) ids = ids.includes('aviso') && ids.includes('aprovacao') ? ['aviso', 'aprovacao'] : [x];
   // "Há quanto tempo está nesse status?", "quanto tempo ficou esperando a peça?": é pergunta de tempo, as outras palavras só dizem de quê
   if (ids.includes('tempo')) ids = ids.includes('garantia') ? ['garantia'] : /\bfalta\w*\b/.test(t) ? ['previsao'] : ids.includes('senha') ? ['senha'] : ['tempo'];
   if (ids.includes('pagamento') && ids.includes('entrada') && !/\bentrada\b/.test(t)) ids = ids.filter(i => i !== 'entrada');
   return ids;
 }
 const DO_TEMPO = /\b(abert[oa]|parad[oa]|loja|assistencia|oficina|bancada|atual|lev(ou|a|amos)|fic(ou|a|ar)|esper(a|ando|ou)|aguard(ando|ou)|andamento|consert(o|ar|ado|ada)|arrumar|entregar|falta\w*|pass(ou|aram)|faz|corrid[oa]s?|total|status|etapas?|mexer|resposta|responder|orcamento|finalizad[oa]|trabalh(o|ando)|conosco|gente|nossa?|comigo|com a|estamos|estou|la|dessa vez|ate|agora|vai|deu|cada|muito|tempo)\b/g;
-const sobra = t => { const ids = topicosDe(t), doTempo = ids.join() === 'tempo' || /\bfalta\w*\b/.test(t); return TOPICOS.reduce((s, [, re]) => s.replace(new RegExp(re, 'g'), ' '), t).replace(new RegExp(RESUMO, 'g'), ' ').replace(doTempo ? DO_TEMPO : /$^/, ' ').replace(ids.includes('valor') ? /\b(orcamento|orcado|recibo|conserto|cobrad[oa]|cobrar|cobramos|proposta)\b/g : /$^/, ' ').replace(/\b(que o|pelo|do) (cliente|tecnico)\b|\b(cliente|tecnico) (disse|falou|contou|relatou|reclamou|deu|aplicou|fez|colocou|escreveu|passou)\b|\b(disse|falou|contou|deu|aplicou|fez|pel[oa]|escreveu|passou|aplicad[oa]|relatad[oa]|dad[oa])\b/g, ' ').replace(LIGACAO, ' ').replace(/\s+/g, ' ').trim(); };
+const sobra = t => { const ids = topicosDe(t), doAviso = ids.includes('aviso') || ids.includes('aprovacao'), doTempo = ids.join() === 'tempo' || /\bfalta\w*\b/.test(t); return TOPICOS.reduce((s, [, re]) => s.replace(new RegExp(re, 'g'), ' '), t).replace(new RegExp(RESUMO, 'g'), ' ').replace(doTempo ? DO_TEMPO : /$^/, ' ').replace(doAviso ? /\b(tinha|tinham|havia|sido|algum|alguma|foram|falaram|falamos|falou|falei|ligaram|ligou|orcamento|orcado|valor|preco|servico|conserto|reparo|pront[oa]|retirar|retirada|buscar|pegar|vir|precisa|falta|alguem|a gente|nos|mensagem|whatsapp|zap|telefone|recado|ok|ainda|nao|com|cliente|disso|estava|ficou|loja|pel[oa]|faz(er)?)\b/g : /$^/, ' ').replace(ids.includes('valor') ? /\b(orcamento|orcado|recibo|conserto|cobrad[oa]|cobrar|cobramos|proposta)\b/g : /$^/, ' ').replace(/\b(que o|pelo|do) (cliente|tecnico)\b|\b(cliente|tecnico) (disse|falou|contou|relatou|reclamou|deu|aplicou|fez|colocou|escreveu|passou)\b|\b(disse|falou|contou|deu|aplicou|fez|pel[oa]|escreveu|passou|aplicad[oa]|relatad[oa]|dad[oa])\b/g, ' ').replace(LIGACAO, ' ').replace(/\s+/g, ' ').trim(); };
 
 // Palavras que não são de ligação nem de assunto: têm de estar na resposta mostrada ("o defeito do notebook da Maria")
 const texto = x => normalizar([x?.sobre, x?.texto, x?.titulo, x?.detalhe, ...(x?.valores || []).filter(v => !v.oculto).map(v => v.valor)].filter(Boolean).join(' '));
@@ -64,7 +68,8 @@ const palavrasDe = s => s.split(' ').filter(Boolean);
 export function perguntaDeOS(t, aceitaSobra) {
   let resto = t;
   for (const p of POSICAO) resto = resto.replace(p, ' ');
-  if (/^(abr|imprim|cadastr|cri|nov[oa]|mud|alter|troc|apag|exclu|cancel|marc|avis|vend|receb|entregar|finaliz|coloc|adicion|mand|envi|ir|vai)\w*\b/.test(t)) return null;
+  if (/^(quem|alguem|quais|(tem|temos|ha|existe) (os|alguem|algum|alguma|cliente|pagamento|promessa))\b.*\b(pag\w+|promet\w+|promessas?)\b/.test(t)) return null;   // pergunta de todas, não da OS de antes
+  if (!/^(avisad[oa]|avisaram|avisou|avisamos|avisei|(mand|envi)(aram|ou|amos|ei|ad[oa]))\b/.test(t) && /^(abr|imprim|cadastr|cri|nov[oa]|mud|alter|troc|apag|exclu|cancel|marc|avis|vend|receb|entregar|finaliz|coloc|adicion|mand|envi|ir|vai)\w*\b/.test(t)) return null;
   if (/\b(quant[oa]s (?!dias|horas|semanas)|mais|outr[oa]s?|ultim[oa]s?|clientes|aparelhos|tecnicos|usuarios)\b/.test(t)) return null;
   const topicos = topicosDe(resto);
   if (!topicos.length && !RESUMO.test(resto)) return null;
@@ -129,12 +134,26 @@ function sobreResposta(t, r, lista) {
   }
   return null;
 }
+// Formas de pagamento ditas na frase, com o nome que fica gravado na OS. "Cartão" sozinho = crédito e débito
+export function formasFaladas(t, solto) {
+  const cred = /\bcredito\b/.test(t), deb = /\bdebito\b/.test(t), cartao = /\bcart(ao|oes)\b/.test(t) && !cred && !deb;
+  const f = [/\b(pix|pics|piques)\b/.test(t) && 'Pix', (cred || cartao) && 'Cartão de Crédito', (deb || cartao) && 'Cartão de Débito', /\bboletos?\b/.test(t) && 'Boleto'].filter(Boolean);
+  // "quanto dinheiro entrou" é o total; "em dinheiro", "em espécie" ou junto de outra forma é a forma de pagamento
+  return /\b(em|no|so) dinheiro\b|\bespecie\b|\bdinheiro vivo\b/.test(t) || ((f.length || solto) && /\bdinheiro\b/.test(t)) ? [...f, 'Dinheiro'] : f;
+}
+// Qual parte das promessas de pagamento: vencidas, de hoje, sem data…
+export const qualPromessa = t => (/\bsem (data|promessa|prazo)|\bnao (combin|promet|marc)\w*/.test(t) ? 'semdata' : /\b(vencid|atrasad|quebrad|descumprid)[oa]s?\b|\bvenc(eu|eram)\b|\bnao (cumpri\w+|pag(ou|aram))\b.*\bpromessa|\bnao cumpri\w+|\bpromet\w+.*\bnao pag/.test(t) ? 'vencidas' : /\bhoje\b/.test(t) ? 'hoje' : /\bamanha\b/.test(t) ? 'amanha' : /\bsemana\b/.test(t) ? 'semana' : null);
 // A mesma pergunta com outro alvo, conforme o que foi perguntado antes: "e o endereço?" depois do CNPJ, "e das peças?" depois do ranking
 function mesmaLinha(t, m) {
   const id = m.ficha?.id, a = m.ficha?.args || {}, curto = t.replace(/^e /, '').replace(/^(?:(?:qual|quais|o|a|os|as|de|do|da|dos|das|em|no|na|nos|nas|e|eh|quanto|foi|tem|so) )+/, '');
   if (id === 'empresa' && /^(telefone|whatsapp|zap|endereco|e ?mail|razao social|nome fantasia|inscricao( estadual)?|pix|chave pix|cnpj|horario)$/.test(curto)) return { pedir: `${curto} da empresa` };
   if (id === 'ranking' && /^(pecas?|servicos?|loja|produtos?( da loja)?)$/.test(curto)) return { pedir: `ranking ${/^(loja|produto)/.test(curto) ? 'da loja' : `de ${curto}`}` };
+  if (id === 'a-receber' && qualPromessa(t) && !t.replace(/\b(vencid[oa]s?|atrasad[oa]s?|venc(eu|eram)|hoje|amanha|semana|sem|data|promessas?|prazo|combinad[oa]s?|prometeu|prometeram|pagar|paga|vai|nao|pagou|cumpriu|cumpriram|pagamentos?|quant[oa]s|alguem|algum|alguma|clientes?|quem|marcad[oa]s?)\b/g, ' ').replace(LIGACAO, ' ').trim()) return { ficha: 'a-receber', args: { f: qualPromessa(t) } };
   if (id === 'ranking' && /^(marcas?|modelos?|equipamentos?|aparelhos?|tipos?)$/.test(curto)) return { ficha: 'ranking', args: { tipo: 'aparelho', por: [/^ma/.test(curto) ? 'marca' : /^mo/.test(curto) ? 'modelo' : 'tipo'], p: a.p } };
+  if (['formas', 'dinheiro', 'relatorio'].includes(id) && !a.tela) {   // "e em dinheiro?", "e no cartão?", "e por forma de pagamento?"
+    const todas = /^(por |cada |todas as )?formas? de pagamento$/.test(curto), f = formasFaladas(curto, true);
+    if (todas || (f.length && !curto.replace(/\b(pix|pics|piques|dinheiro|vivo|especie|cart(ao|oes)|credito|debito|boletos?|recebi|recebemos|entrou|de|do|no|na|em|e|ou|o|eu)\b/g, ' ').trim())) return { ficha: 'formas', args: { f, p: a.p || null } };
+  }
   if (id === 'dinheiro' && /^(loja|vendas( da loja)?)$/.test(curto)) return { ficha: 'vendas-loja', args: { p: a.p } };
   if (id === 'vendas-loja' && /^(os|servicos|assistencia)$/.test(curto)) return { ficha: 'dinheiro', args: { p: a.p } };
   if (id === 'tempo' && /\b(amanha|semana|segunda|terca|quarta|quinta|sexta|sabado|domingo)\b/.test(t) && t.split(' ').length < 6) return { pedir: `previsao do tempo ${t}` };
@@ -173,7 +192,7 @@ export function seguir(frase, memoria) {
   // De qual OS? Dita no número, escolhida numa posição da lista, ou a última de que falamos
   if (m.espera && viva && r?.pergunta) {
     const num = numeroDaOS(/^\d|^[a-z]/.test(t) && !/\bos\b/.test(t) ? `os ${t.replace(/^(a|da|e a|numero|a numero) /, '')}` : t);
-    if (num && !sobra(t.replace(/\d+|\bnumero\b/g, ' ')).replace(/\b[a-z]+\b/g, x => (numeroDaOS(`os ${x}`) ? '' : x)).trim()) return { ficha: 'os-detalhe', args: { ...num, topicos: m.espera } };
+    if (num && !topicosDe(t).length && !sobra(t.replace(/\d+|\bnumero\b/g, ' ')).replace(/\b[a-z]+\b/g, x => (numeroDaOS(`os ${x}`) ? '' : x)).trim()) return { ficha: 'os-detalhe', args: { ...num, topicos: m.espera } };
   }
   // "e da segunda?", "e da OS 5?": a mesma pergunta sobre outra OS; "me fala da primeira" = tudo
   const mesmos = r && m.ficha?.id === 'os-detalhe' ? m.ficha.args.topicos || [] : [], outraOS = mesmos.length && /^e (a|da|na|o|do) os [\w ]+$/.test(t) && numeroDaOS(t);
@@ -181,6 +200,9 @@ export function seguir(frase, memoria) {
   const posicao = /^(e (a|o|da|do|na)|da|do|sobre a|sobre o) \w+$/.test(t) ? POSICAO.findIndex(re => re.test(t)) : -1, escolhida = posicao >= 0 && osDe(lista?.itens?.[posicao]);
   if (escolhida) return { ficha: 'os-detalhe', args: { id: escolhida, topicos: mesmos } };
   if (assunto?.os && /^(e )?(sobre )?(dela|dele|ela|ele|essa os|dessa os|desta os|esta os)$/.test(t)) return { ficha: 'os-detalhe', args: { id: assunto.os, topicos: [] } };
+  // "O cliente já foi avisado?" logo depois de uma lista de OS: responde de cada uma
+  const daLista = r?.itens?.length > 1 && r.itens.every(osDe) && !r.escolher && (/\b(ele|ela|dele|dela|essa os|esta os)\b/.test(t) ? null : perguntaDeOS(t.replace(/\b(clientes|eles|elas|deles|delas|todos|todas)\b/g, 'cliente')));
+  if (daLista && daLista.topicos.length === 1 && ['aviso', 'aprovacao'].includes(daLista.topicos[0]) && POSICAO.every(re => !re.test(t))) return { ficha: 'os-avisos', args: { ids: r.itens.map(osDe), topico: daLista.topicos[0] } };
   const daResposta = r && sobreResposta(t, r, lista);
   if (daResposta?.item && osDe(daResposta.item)) return { ficha: 'os-detalhe', args: { id: osDe(daResposta.item), topicos: mesmos } };
   if (daResposta) return daResposta;
@@ -200,6 +222,7 @@ export function seguir(frase, memoria) {
     const doCadastro = p.topicos.filter(x => ['telefone', 'cliente'].includes(x));
     if (assunto?.cliente && doCadastro.length === p.topicos.length) return { ficha: 'cliente-detalhe', args: { id: assunto.cliente } };
     if (assunto?.cliente && !linhas.length) return { ficha: 'cliente-detalhe', args: { id: assunto.cliente, ordens: true, topicos: p.topicos } };
+    if (linhas.length > 1 && ['aviso', 'aprovacao'].includes(p.topicos.join())) return { ficha: 'os-avisos', args: { ids: linhas.map(osDe), topico: p.topicos[0] } };
     if (linhas.length) return { escolher: linhas.map(x => ({ ...x, para: undefined, pedir: { ficha: 'os-detalhe', args: { ...args, id: osDe(x) } } })) };
     if (/^(itens|valor|status|cliente|aparelho|entrada)$/.test(p.topicos.join()) || (!p.topicos.length && !/\bos\b/.test(t))) return null;   // solto demais para adivinhar que é de uma OS
     return { qualOS: p.topicos };

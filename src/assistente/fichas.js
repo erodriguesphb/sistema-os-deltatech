@@ -15,7 +15,7 @@ import { chaveMesLoja, infoMesLoja } from '../utils/mesLoja.js';
 import { numeroDaOS, querAbrir, pedeTela, periodoFalado, nomeApos, osNaTela } from './entender.js';
 import { textoHoras } from '../utils/horarioLoja.js';
 import { procurar, parecidos, ehNomeDePeca } from './pecas.js';
-import { perguntaDeOS, cnpj } from './conversa.js';
+import { perguntaDeOS, cnpj, qualPromessa, formasFaladas } from './conversa.js';
 import { dataLocal } from '../utils/mesLoja.js';
 import { nomeItem } from '../utils/textosLei.js';
 import { taxaDaOS } from '../utils/taxaBancada.js';
@@ -114,14 +114,30 @@ const TEMPOS = [
   ['tempo', 'Esperando o cliente', o => { const h = somaHoras(o, l => l.status === 'aguardando_cliente'); return h > 0 ? porExtenso(h) : ''; }],
 ];
 
+// Aviso de retirada ("Já avisei") e aprovação do orçamento. O envio do orçamento não fica gravado: diz isso, não adivinha.
+const haDias = n => (n === 0 ? 'hoje' : `há ${n} ${n === 1 ? 'dia' : 'dias'} de loja aberta`);
+function avisoDe(o) {
+  const a = o.pronta;
+  if (a) return a.avisado_em ? `Sim, que está pronto: em ${fmt.data(a.avisado_em)}${a.avisado_por ? `, por ${a.avisado_por}` : ''}${a.situacao === 'lembrar' ? '. Ainda não retirou: vale lembrar' : ''}` : `Ainda não${a.dias_pronto == null ? '' : `. Está pronto ${haDias(a.dias_pronto).replace('hoje', 'desde hoje')}`}`;
+  if (['orcamento', 'aguardando_cliente'].includes(o.status)) return o.aprovacao ? 'Sim, do orçamento: o cliente já respondeu' : 'Não sei dizer: o sistema não registra o envio do orçamento';
+  if (['entregue', 'aguardando_pagamento'].includes(o.status)) return 'O aparelho já saiu da loja';
+  if (['sem_reparo', 'cancelado'].includes(o.status)) return `A OS está como ${STATUS_LABELS[o.status]}; não há aviso registrado`;
+  return `O aparelho ainda não está pronto (${STATUS_LABELS[o.status]}). O aviso só é registrado quando a OS fica como Finalizado`;
+}
+const mudouTotal = o => o.aprovacao && Math.abs((Number(o.valor_total) || 0) - (Number(o.aprovacao.valor) || 0)) > 0.005;
+
 const DETALHES = [
   ...TEMPOS,
+  ['aviso', 'Cliente avisado', avisoDe],
+  ['aprovacao', 'Aprovação do orçamento', o => (o.aprovacao ? `aprovado por ${o.aprovacao.nome}, em ${fmt.data(o.aprovacao.dia)}, por ${o.aprovacao.canal}${mudouTotal(o) ? '. O total mudou depois disso' : ''}` : 'nenhuma aprovação registrada')],
+  ['aprovacao', 'Valor aprovado', o => (o.aprovacao ? fmt.moeda(o.aprovacao.valor) : ''), true],
   ['status', 'Status', o => STATUS_LABELS[o.status]], ['cliente', 'Cliente', o => o.cliente_nome], ['telefone', 'Telefone', o => o.cliente_telefone, true], ['aparelho', 'Aparelho', o => equip(o)],
   ['serie', 'Número de série', o => o.numero_serie], ['serie', 'IMEI', o => o.imei], ['acessorios', 'Acessórios', o => o.acessorios], ['defeito', 'Problema relatado', o => o.problema_descrito],
   ['diagnostico', 'Diagnóstico', o => o.diagnostico], ['solucao', 'Solução aplicada', o => o.solucao],
   ['itens', 'Serviços e peças', o => (o.itens || []).map(i => `${Number(i.quantidade) > 1 ? `${i.quantidade} x ` : ''}${nomeItem(i)}`).join('; ')],
   ['valor', 'Total', o => (['sem_reparo', 'cancelado'].includes(o.status) ? `${fmt.moeda(o.valor_analise)} (cobrado pela análise)` : o.valor_total > 0 ? fmt.moeda(o.valor_total) : ''), true], ['valor', 'Análise Técnica combinada', o => (taxaDaOS(o) > 0 ? fmt.moeda(taxaDaOS(o)) : ''), true],
-  ['pagamento', 'Pagamento', o => (o.status === 'entregue' && o.valor_total > 0 ? `${o.forma_pagamento || 'forma não informada'}${o.pago_em ? `, em ${fmt.data(o.pago_em)}` : ''}` : o.status === 'aguardando_pagamento' ? `ainda não pagou${o.data_pagamento_prometida ? `, combinado para ${fmt.data(o.data_pagamento_prometida)}` : ''}` : '')],
+  ['pagamento', 'Pagamento', o => (o.status === 'entregue' && o.valor_total > 0 ? `${o.forma_pagamento || 'forma não informada'}${o.pago_em ? `, em ${fmt.data(o.pago_em)}` : ''}` : o.status === 'aguardando_pagamento' ? `ainda não pagou${o.data_pagamento_prometida ? `. Prometeu pagar em ${fmt.data(o.data_pagamento_prometida)}${String(o.data_pagamento_prometida).slice(0, 10) < new Date().toLocaleDateString('sv-SE') ? ' (já venceu)' : ''}` : ', sem data combinada'}` : 'ainda não há pagamento')],
+  ['pagamento', 'Observação do pagamento', o => (o.status === 'aguardando_pagamento' ? o.obs_pagamento_cliente : ''), true],
   ['entrada', 'Entrada', o => { const dias = Math.round((new Date().setHours(0, 0, 0, 0) - dataLocal(o.data_entrada)?.setHours(0, 0, 0, 0)) / 864e5); return `${fmt.data(o.data_entrada)}${['entregue', 'sem_reparo', 'cancelado'].includes(o.status) || !(dias >= 0) ? '' : dias ? `, há ${dias} ${dias === 1 ? 'dia' : 'dias'}` : ', hoje'}`; }],
   ['previsao', 'Previsão de entrega', o => o.data_previsao && fmt.data(o.data_previsao)], ['saida', 'Saída', o => o.data_saida && fmt.data(o.data_saida)],
   ['garantia', 'Garantia', o => { const d = ['entregue', 'aguardando_pagamento'].includes(o.status) && parseSQLiteDate(o.data_saida || o.updated_at); if (!d || isNaN(d)) return ''; /* mesma conta do selo da tela (GarantiaBadge) */ d.setDate(d.getDate() + 90); d.setHours(23, 59); return `${d >= new Date() ? 'vale até' : 'venceu em'} ${d.toLocaleDateString('pt-BR')}`; }],
@@ -185,6 +201,30 @@ export const FICHAS = [
     responder() {
       const diz = { ok: 'Está online e sincronizado.', sincronizando: 'Está online, sincronizando agora.', sem_internet: 'Está sem internet. O que for feito fica neste aparelho e sobe depois.', erro: 'A sincronização deu erro. Veja na tela de Sincronização.', desligado: 'Este aparelho não está conectado ao GitHub: os dados ficam só nele.' };
       return { texto: navigator.onLine ? diz[estado.situacao] || diz.desligado : diz.sem_internet };
+    },
+  },
+  {
+    id: 'formas', permissao: 'admin', exemplos: ['Quanto recebi em Pix este mês?', 'Quanto recebi por forma de pagamento?'],
+    quando: t => {
+      const f = formasFaladas(t), todas = /\bformas? de pagamentos?\b/.test(t);
+      if ((!f.length && !todas) || !/\b(receb\w+|entr(ou|aram|a)|ganh\w+|caiu|cairam|quanto|relatorios?|total|totais|valor(es)?|por formas?|formas de)\b/.test(t)) return null;
+      // Sobrou palavra desconhecida ("do João", "da OS 5", "na loja"): não é o total do período
+      const resto = t.replace(/\b(cartao|cartoes|credito|debito|pix|pics|piques|dinheiro|especie|vivo|boletos?|formas?|pagamentos?|receb\w+|entr(ou|aram|a)|ganh\w+|caiu|cairam|quanto|relatorios?|total|totais|valor(es)?|hoje|ontem|semana|mes|mensal|semanal|diario|anual|ano|passad[oa]|anterior|ultimo|atual|janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro|20\d\d|a|o|as|os|e|ou|de|do|da|dos|das|em|no|na|nos|nas|n?esse|n?este|n?essa|n?esta|desse|deste|dessa|desta|eu|nos|gente|loja ja|ja|foi|foram|que|qual|quais|por|pelo|pela|com|via|cada|separad[oa]s?|um|uma|me|quero|tudo|so|tambem|deu|tive|temos|tenho|feito|pag[oa]s?)\b/g, ' ').trim();
+      return resto ? null : { f, p: periodoFalado(t) };
+    },
+    async responder({ api, args }) {
+      const p = args.p || periodoFalado('mes'), hoje = hojeISO();
+      if (p.tipo === 'outro') return SEM_PERIODO;
+      const fim = p.fim > hoje ? hoje : p.fim;
+      const l = (await api.get(`/relatorios/periodo?inicio=${p.inicio}&fim=${fim}&tipo=custom`)).data.formas_pagamento;   // os mesmos números da tela de Relatórios
+      const chave = x => ['credito', 'debito', 'pix', 'dinheiro', 'boleto'].find(k => normalizar(x).includes(k));   // OS antigas têm "pix" em minúsculo
+      const linha = forma => l.filter(x => chave(x.forma) === chave(forma)).reduce((s, x) => ({ forma, qtd: s.qtd + x.qtd, total: s.total + x.total }), { forma, qtd: 0, total: 0 });
+      const quais = args.f?.length ? args.f.map(linha) : l, sem = l.find(x => x.forma === 'Não informado');
+      const valores = quais.map(x => ({ rotulo: `${x.forma} (${n(x.qtd, 'OS', 'OS')})`, valor: fmt.moeda(x.total), oculto: true }));
+      if (quais.length > 1) valores.push({ rotulo: 'Total', valor: fmt.moeda(quais.reduce((s, x) => s + x.total, 0)), oculto: true });
+      return { texto: quais.length ? `Recebido ${args.f?.length === 1 ? `em ${args.f[0]}` : 'por forma de pagamento'}, ${p.nome}:` : `Nada recebido: ${p.nome}.`, fala: quais.length ? 'Os valores estão na tela.' : 'Nada recebido nesse período.',
+        valores, nota: `Só as OS, pela data do pagamento. As vendas da Loja ficam à parte.${sem && args.f?.length ? ` Há ${n(sem.qtd, 'OS paga', 'OS pagas')} sem a forma informada, fora desta conta.` : ''}`,
+        para: `/relatorios?de=${p.inicio}&ate=${fim}`, rotulo: 'Abrir Relatórios' };
     },
   },
   {
@@ -322,11 +362,13 @@ export const FICHAS = [
         id = achadas[0].id;
       }
       const { data: o } = await api.get(`/ordens/${id}`);
+      if (args.topicos.includes('aviso') && o.status === 'finalizado') o.pronta = (await api.get('/ordens/prontas')).data.find(x => x.id === o.id);
+      const topicos = args.topicos.includes('aviso') && ['orcamento', 'aguardando_cliente'].includes(o.status) ? [...args.topicos, 'aprovacao'] : args.topicos;
       if (args.topicos.includes('tempo')) o.historico = (await api.get(`/ordens/${id}/historico-status`)).data;
       const q = Number(o.numero.split('-')[2]), todos = !args.topicos.length;
       const base = { para: `/ordens/${o.id}`, rotulo: 'Abrir a OS', assunto: { os: o.id }, sobre: `${o.cliente_nome || ''} ${equip(o)}`, nota: telaOS.temNaoSalvo?.() ? 'Aqui está o que já foi salvo. Há mudanças na tela que ainda não foram salvas.' : '' };
       if (args.topicos.includes('senha')) return { ...base, texto: 'A senha do aparelho eu não mostro nem falo. Veja na tela da OS.' };
-      const pedidos = DETALHES.filter(([t]) => (todos ? NO_RESUMO : args.topicos).includes(t) && (t !== 'telefone' || pode('clientes', 'visualizar')))
+      const pedidos = DETALHES.filter(([t]) => (todos ? NO_RESUMO : topicos).includes(t) && (t !== 'telefone' || pode('clientes', 'visualizar')))
         .map(([, rotulo, valor, oculto]) => ({ rotulo, valor: String(valor(o) || '').trim(), oculto })), valores = pedidos.filter(v => v.valor);
       if (!valores.length) {
         const falta = args.topicos.includes('garantia') ? (['sem_reparo', 'cancelado'].includes(o.status) ? 'sem garantia, porque não teve reparo.' : 'a garantia começa quando o aparelho é entregue.') : `nada preenchido em ${pedidos[0]?.rotulo || 'telefone'}.`;
@@ -339,6 +381,21 @@ export const FICHAS = [
       const falados = valores.filter(v => !v.oculto);
       return { ...base, texto: todos ? `O que tem na ${o.numero}:` : `${o.numero}:`, valores,
         fala: `OS ${q}. ${falados.map(v => `${v.rotulo}: ${v.valor}.`).join(' ')}${valores.length > falados.length ? ` ${todos ? 'O valor está' : `${valores.find(v => v.oculto).rotulo} está`} na tela.` : ''}`.replace(/\.\./g, '.') };
+    },
+  },
+  {
+    // Só pela conversa, depois de uma lista de OS: "os clientes já foram avisados?", "algum aprovou?"
+    id: 'os-avisos', permissao: ['ordens', 'visualizar'], exemplos: [], quando: () => null,
+    async responder({ api, args }) {
+      const [prontas, ...l] = await Promise.all([api.get('/ordens/prontas'), ...args.ids.map(id => api.get(`/ordens/${id}`))]);
+      const os = l.map(r => ({ ...r.data, pronta: prontas.data.find(x => x.id === r.data.id) }));
+      const aprovadas = os.filter(o => o.aprovacao).length, propostas = os.filter(o => ['orcamento', 'aguardando_cliente'].includes(o.status));
+      const aprovou = o => (o.aprovacao ? `aprovado por ${o.aprovacao.nome}, em ${fmt.data(o.aprovacao.dia)}` : 'sem aprovação registrada');
+      const itens = os.map(o => itemOS(o, args.topico === 'aprovacao' || propostas.includes(o) ? aprovou(o) : avisoDe(o)));
+      if (args.topico === 'aprovacao' || propostas.length === os.length) return { texto: `${aprovadas} de ${os.length} com aprovação registrada.`, nota: args.topico === 'aviso' ? 'O sistema não registra quando o orçamento é enviado, só quando o cliente aprova.' : '',
+        fala: `${args.topico === 'aviso' ? 'O envio do orçamento não fica registrado. ' : ''}${aprovadas} de ${os.length} com aprovação registrada.`, itens };
+      const faltam = os.filter(o => o.pronta && !o.pronta.avisado_em).length, sim = os.filter(o => o.pronta?.avisado_em).length;
+      return { texto: `${sim} com o cliente avisado${faltam ? `, ${faltam} para avisar` : ''}.`, nota: propostas.length ? 'O sistema não registra quando o orçamento é enviado, só quando o cliente aprova.' : '', itens };
     },
   },
   {
@@ -393,14 +450,23 @@ export const FICHAS = [
     },
   },
   {
-    id: 'a-receber', permissao: ['ordens', 'visualizar'], exemplos: ['Quem está devendo?'],
-    quando: t => !/\bnao (me )?(esta|estao|deve|devem|ta)\b/.test(t) && /\b(deve|devem|devendo|devedor\w*|fiado|cobrancas?|inadimplent\w+)\b|\b(a|para|pra) receber\b|\bnao pag(ou|aram)\b|\bfalta\w*\b.*\bpagar\b|\baguardando (o )?pagamento\b|\bpagamentos? (atrasad|pendent|vencid|em aberto)/.test(t) || null,
-    async responder({ api, admin }) {
-      const { data } = await api.get('/ordens/cobrancas');
-      const atrasadas = data.filter(o => o.situacao === 'atrasado').length;
-      return { texto: `${n(data.length, 'OS aguardando pagamento', 'OS aguardando pagamento')}${atrasadas ? `, ${atrasadas} com a data vencida` : ''}.`,
-        valores: admin && data.length ? [{ rotulo: 'Total a receber', valor: fmt.moeda(data.reduce((s, o) => s + (o.valor_total || 0), 0)) }] : [],
-        itens: data.map(o => itemOS(o, `${o.data_pagamento_prometida ? `combinado para ${fmt.data(o.data_pagamento_prometida)}` : 'sem data combinada'}${admin ? ` · ${fmt.moeda(o.valor_total)}` : ''}`)),
+    id: 'a-receber', permissao: ['ordens', 'visualizar'], exemplos: ['Quem está devendo?', 'Quem prometeu pagar?'],
+    quando: t => {
+      if (/\bnao (me )?(esta|estao|deve|devem|ta)\b/.test(t) || /\b(fornecedor\w*|aluguel|luz|boletos?|contas? (a pagar|fixas?))\b/.test(t)) return null;
+      const promessa = /\bpromessas?\b|\bpromet(eu|eram|ido|idos|ida|idas)\b|\b(combin(ou|aram|ado|ados)|ficou|ficaram|marc(ou|aram))\b.*\b(pagar|pagamentos?)\b|\bpagamentos? (combinad|marcad|prometid|agendad)|\bquem (vai pagar|paga)\b|\bdatas? (de|do|para o|pro) pagamento\b|\bsem data (combinada|marcada)\b/.test(t);
+      return promessa || /\b(deve|devem|devendo|devedor\w*|fiado|cobrancas?|inadimplent\w+)\b|\b(a|para|pra) receber\b|\bnao pag(ou|aram)\b|\bfalta\w*\b.*\bpagar\b|\b(aguardando|esperando|espera de|aguardam|esperam) (o |os |de )?pagamentos?\b|\bpagamentos? (atrasad|pendent|vencid|em aberto)/.test(t) ? { f: qualPromessa(t) || (promessa ? 'promessas' : null) } : null;
+    },
+    async responder({ api, admin, args }) {
+      const { data } = await api.get('/ordens/cobrancas'), f = args.f, d = o => o.dias_ate_pagamento;
+      const agora = new Date(), ateDomingo = (7 - agora.getDay()) % 7;
+      const FILTROS = { promessas: ['com pagamento prometido', o => d(o) != null], vencidas: ['com a promessa vencida', o => d(o) < 0 && d(o) != null], hoje: ['com pagamento prometido para hoje', o => d(o) === 0],
+        amanha: ['com pagamento prometido para amanhã', o => d(o) === 1], semana: ['com pagamento prometido até domingo', o => d(o) != null && d(o) >= 0 && d(o) <= ateDomingo], semdata: ['aguardando pagamento sem data combinada', o => d(o) == null] };
+      const l = f && FILTROS[f] ? data.filter(FILTROS[f][1]) : data, vencidas = l.filter(o => o.situacao === 'atrasado').length, semData = data.filter(o => d(o) == null).length;
+      const quando = o => (d(o) == null ? 'sem data combinada' : `prometeu pagar em ${fmt.data(o.data_pagamento_prometida)}${d(o) < 0 ? ` (venceu há ${n(-d(o), 'dia', 'dias')})` : d(o) === 0 ? ' (hoje)' : d(o) === 1 ? ' (amanhã)' : ''}`);
+      return { texto: `${l.length ? n(l.length, 'OS', 'OS') : 'Nenhuma OS'} ${f && FILTROS[f] ? FILTROS[f][0] : 'aguardando pagamento'}${vencidas && f !== 'vencidas' ? `, ${vencidas} com a data vencida` : ''}.`,
+        nota: f && FILTROS[f] && data.length > l.length ? `Ao todo, ${n(data.length, 'OS', 'OS')} aguardando pagamento${f === 'promessas' && semData ? `, ${semData} sem data combinada` : ''}.` : '',
+        valores: admin && l.length ? [{ rotulo: 'Total a receber', valor: fmt.moeda(l.reduce((s, o) => s + (o.valor_total || 0), 0)), oculto: true }] : [],
+        itens: l.map(o => itemOS(o, `${quando(o)}${admin ? ` · ${fmt.moeda(o.valor_total)}` : ''}`)),
         para: '/ordens?status=aguardando_pagamento', rotulo: 'Ver na tela' };
     },
   },
