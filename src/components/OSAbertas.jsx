@@ -151,15 +151,15 @@ export function RankingAparelhos({ sinal }) {
       {por === 'tipo' ? <IconeAparelho tipo={p.nome} escolhidos={icones} size={tam}/> : <span className="font-bold" style={{ fontSize: tam * 0.8 }}>{p.nome[0].toUpperCase()}</span>}
     </div>
   );
-  const nota = d => `Conta as OS novas pela data de entrada, sem os retornos em garantia. Cada OS conta uma vez.${d?.sem ? ` ${d.sem} OS sem ${por === 'tipo' ? 'tipo' : 'marca'} no cadastro não ${d.sem === 1 ? 'entra' : 'entram'} na lista.` : ''}`;
+  const nota = d => `Conta as OS novas pela data de entrada, sem os retornos em garantia. Cada OS conta uma vez.${d?.sem ? ` ${d.sem} OS sem ${por} no cadastro não ${d.sem === 1 ? 'entra' : 'entram'} na lista.` : ''}`;
   return (
     <>
       <CartaoRanking titulo="Aparelhos e ranking" quantidade={`${total} OS ${total === 1 ? 'recebida' : 'recebidas'}`} primeiro={primeiro && `Mais recebido: ${primeiro.nome}`} vazio="Nenhum aparelho ainda" onClick={() => setAberto(true)}/>
       {aberto && (
         <JanelaRanking titulo="Aparelhos que mais chegam" ler={p => buscar(por, p)} sinal={por} contar={['OS', 'OS']} vazio="Nenhum aparelho neste período." nota={nota} figura={figura}
           detalhe={p => p.mais ? `${por === 'tipo' ? 'Marca' : 'Tipo'} mais comum: ${p.mais}` : ''} onFechar={() => setAberto(false)}>
-          <div className="grid grid-cols-2 rounded-lg bg-slate-100 p-1 max-w-xs">
-            {[['tipo', 'Por tipo'], ['marca', 'Por marca']].map(([k, nome]) => (
+          <div className="grid grid-cols-3 rounded-lg bg-slate-100 p-1 max-w-sm">
+            {[['tipo', 'Por tipo'], ['marca', 'Por marca'], ['modelo', 'Por modelo']].map(([k, nome]) => (
               <button key={k} type="button" onClick={() => setPor(k)} aria-pressed={por === k}
                 className={`rounded-md py-1.5 text-sm font-semibold ${por === k ? 'bg-white text-slate-800 shadow-sm' : 'text-slate-500'}`}>{nome}</button>
             ))}

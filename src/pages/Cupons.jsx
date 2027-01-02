@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
+import { useAbrirNovo } from '../utils/abrirNovo';
 import {
   TicketPercent, Plus, Layers, Search, Copy, Edit2, Trash2, Pause, Play, Users, X, Save,
   Cake, Settings2, TrendingUp, MessageCircle, Check, Download, Gift,
@@ -460,6 +461,7 @@ function AbaCupons({ clientes }) {
   const [usosDe, setUsosDe] = useState(null);
   const [copiado, setCopiado] = useState(null);
   const [codigoDe, setCodigoDe] = useState(null);
+  useAbrirNovo(() => { if (pode('cupons', 'criar') && !editando && !lote) setEditando('novo'); });
 
   function carregar() {
     const q = new URLSearchParams();
@@ -850,6 +852,7 @@ export default function Cupons() {
   const [params] = useSearchParams();
   const [aba, setAba] = useState(() => params.get('aba') || 'cupons');
   const [clientes, setClientes] = useState([]);
+  useEffect(() => { if (params.get('novo')) setAba('cupons'); }, [params]);   // "criar um cupom" no assistente de voz
 
   useEffect(() => { api.get('/clientes').then(r => setClientes(r.data)).catch(() => {}); }, []);
 

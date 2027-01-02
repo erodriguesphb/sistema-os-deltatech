@@ -7,13 +7,15 @@
 //     itens [{ titulo, detalhe, para | pedir: { ficha, args } }] · para (link da tela) · abrir: true = já abre a tela e o painel desce para a barra
 // Só consulta e abre telas: nada aqui grava. Gravar exige clique da pessoa (etapa 2).
 // A ordem importa: vale a primeira ficha que reconhecer a frase.
-import { fmt, STATUS_LABELS } from '../utils/api.js';
+import { fmt, parseSQLiteDate, STATUS_LABELS } from '../utils/api.js';
 import { normalizar } from '../utils/texto.js';
 import { tempoAtual, descrever } from '../utils/tempo.js';
 import { acharClientes } from '../utils/vozOS.js';
 import { chaveMesLoja, infoMesLoja } from '../utils/mesLoja.js';
 import { numeroDaOS, querAbrir, pedeTela, periodoFalado, nomeApos, osNaTela } from './entender.js';
-import { perguntaDeOS } from './conversa.js';
+import { textoHoras } from '../utils/horarioLoja.js';
+import { procurar, parecidos, ehNomeDePeca } from './pecas.js';
+import { perguntaDeOS, cnpj } from './conversa.js';
 import { dataLocal } from '../utils/mesLoja.js';
 import { nomeItem } from '../utils/textosLei.js';
 import { taxaDaOS } from '../utils/taxaBancada.js';
@@ -67,16 +69,6 @@ async function escolherCliente(api, nome, ficha, args) {
     itens: lista.slice(0, 6).map(c => ({ titulo: c.nome, detalhe: c.telefone || '', pedir: { ficha, args: { ...args, cliente: c } } })) } };
 }
 
-// Palavras todas presentes, sem ligar para plural nem para espaço ("480 giga" acha "480GB")
-function procurar(lista, termo) {
-  const palavras = termo.replace(/\bgigas?\b/g, 'gb').replace(/\bteras?\b/g, 'tb').split(' ').filter(p => p && !/^(de|do|da|o|a|os|as|um|uma|para|pra|algum|alguma)$/.test(p));
-  if (!palavras.length) return [];
-  return lista.filter(p => {
-    const t = normalizar([p.nome, p.categoria, p.marca, p.modelo, p.codigo, p.codigo_interno].filter(Boolean).join(' ')), junto = t.replace(/\s/g, '');
-    return p.ativo !== 0 && palavras.every(w => { const r = w.length > 3 ? w.replace(/s$/, '') : w; return t.includes(r) || junto.includes(r); });
-  });
-}
-
 // Mais vendidos da Loja, somando como a janela "Vendas e ranking": desfeita não conta; empate, o que trouxe mais dinheiro
 async function rankingLoja(api, esteMes, p) {
   const m = new Map();
@@ -104,7 +96,26 @@ const horaFalada = h => `${Math.floor(h)}h${h % 1 ? String(Math.round(h % 1 * 60
 const turnos = d => HORARIO[d].map(([a, b]) => `${horaFalada(a)} às ${horaFalada(b)}`).join(' e ') || 'fechado';
 
 // Cada informação da OS que dá para perguntar: [nome, rótulo, valor]. oculto = aparece na tela, mas não é falado.
+// Tempos da OS, com a mesma conta da Linha do tempo: só loja aberta, e a espera do cliente à parte
+const porExtenso = h => textoHoras(h).replace(/(\d+) d\b/, (_, n) => `${n} ${n === '1' ? 'dia' : 'dias'}`).replace(/(\d+) h\b/, (_, n) => `${n} ${n === '1' ? 'hora' : 'horas'}`).replace(/(dias?) (\d)/, '$1 e $2').replace(/(horas?) (\d+ min)/, '$1 e $2').replace(/(\d+) min$/, '$1 minutos');
+const FECHADAS = ['entregue', 'sem_reparo', 'cancelado'];
+function diasNaLoja(o) {
+  const de = dataLocal(o.data_entrada), saida = o.data_saida && parseSQLiteDate(o.data_saida);
+  const fechou = FECHADAS.includes(o.status), ate = saida || (fechou ? dataLocal(o.historico?.at(-1)?.inicio) : new Date());
+  if (!de || !ate || isNaN(ate)) return '';
+  const n = Math.max(0, Math.round((new Date(ate).setHours(0, 0, 0, 0) - new Date(de).setHours(0, 0, 0, 0)) / 864e5));
+  return `${n === 0 ? (saida || fechou ? 'saiu no mesmo dia' : 'entrou hoje') : `${n} ${n === 1 ? 'dia' : 'dias'}`}${n && (saida || fechou) ? `, até ${fmt.data(o.data_saida || o.historico?.at(-1)?.inicio)}` : ''}`;
+}
+const somaHoras = (o, serve) => (o.historico || []).filter(l => l.horas != null && serve(l)).reduce((s, l) => s + l.horas, 0);
+const TEMPOS = [
+  ['tempo', 'Entrada', o => fmt.data(o.data_entrada)], ['tempo', 'Tempo na loja, em dias corridos', diasNaLoja],
+  ['tempo', 'Tempo com a loja aberta', o => { const h = somaHoras(o, l => l.status !== 'aguardando_cliente'); return h > 0 ? `${o.historico.some(l => l.parcial) ? 'pelo menos ' : ''}${porExtenso(h)}` : ''; }],
+  ['tempo', 'Status atual', o => { const l = o.historico?.find(x => x.em_curso); return l ? `${STATUS_LABELS[l.status]} há ${l.parcial ? 'pelo menos ' : ''}${porExtenso(l.horas)}` : FECHADAS.includes(o.status) ? STATUS_LABELS[o.status] : ''; }],
+  ['tempo', 'Esperando o cliente', o => { const h = somaHoras(o, l => l.status === 'aguardando_cliente'); return h > 0 ? porExtenso(h) : ''; }],
+];
+
 const DETALHES = [
+  ...TEMPOS,
   ['status', 'Status', o => STATUS_LABELS[o.status]], ['cliente', 'Cliente', o => o.cliente_nome], ['telefone', 'Telefone', o => o.cliente_telefone, true], ['aparelho', 'Aparelho', o => equip(o)],
   ['serie', 'Número de série', o => o.numero_serie], ['serie', 'IMEI', o => o.imei], ['acessorios', 'Acessórios', o => o.acessorios], ['defeito', 'Problema relatado', o => o.problema_descrito],
   ['diagnostico', 'Diagnóstico', o => o.diagnostico], ['solucao', 'Solução aplicada', o => o.solucao],
@@ -113,7 +124,7 @@ const DETALHES = [
   ['pagamento', 'Pagamento', o => (o.status === 'entregue' && o.valor_total > 0 ? `${o.forma_pagamento || 'forma não informada'}${o.pago_em ? `, em ${fmt.data(o.pago_em)}` : ''}` : o.status === 'aguardando_pagamento' ? `ainda não pagou${o.data_pagamento_prometida ? `, combinado para ${fmt.data(o.data_pagamento_prometida)}` : ''}` : '')],
   ['entrada', 'Entrada', o => { const dias = Math.round((new Date().setHours(0, 0, 0, 0) - dataLocal(o.data_entrada)?.setHours(0, 0, 0, 0)) / 864e5); return `${fmt.data(o.data_entrada)}${['entregue', 'sem_reparo', 'cancelado'].includes(o.status) || !(dias >= 0) ? '' : dias ? `, há ${dias} ${dias === 1 ? 'dia' : 'dias'}` : ', hoje'}`; }],
   ['previsao', 'Previsão de entrega', o => o.data_previsao && fmt.data(o.data_previsao)], ['saida', 'Saída', o => o.data_saida && fmt.data(o.data_saida)],
-  ['garantia', 'Garantia', o => { const d = ['entregue', 'aguardando_pagamento'].includes(o.status) && (/Z$|^\d{4}-\d{2}-\d{2}$/.test(o.data_saida || '') ? dataLocal(o.data_saida) : o.data_saida && new Date(o.data_saida)); if (!d || isNaN(d)) return ''; d.setDate(d.getDate() + 90); d.setHours(23, 59); return `${d >= new Date() ? 'vale até' : 'venceu em'} ${d.toLocaleDateString('pt-BR')}`; }],
+  ['garantia', 'Garantia', o => { const d = ['entregue', 'aguardando_pagamento'].includes(o.status) && parseSQLiteDate(o.data_saida || o.updated_at); if (!d || isNaN(d)) return ''; /* mesma conta do selo da tela (GarantiaBadge) */ d.setDate(d.getDate() + 90); d.setHours(23, 59); return `${d >= new Date() ? 'vale até' : 'venceu em'} ${d.toLocaleDateString('pt-BR')}`; }],
   ['garantia', 'Retorno em garantia de', o => o.retorno_de?.numero], ['tecnico', 'Técnico', o => o.tecnico_nome], ['observacoes', 'Observações', o => o.observacoes], ['observacoes', 'Observação do aparelho', o => o.equip_obs],
 ];
 const NO_RESUMO = ['status', 'cliente', 'aparelho', 'defeito', 'diagnostico', 'solucao', 'itens', 'valor', 'previsao', 'tecnico'];
@@ -131,19 +142,25 @@ export const FICHAS = [
   },
   {
     // Abre o formulário em branco; gravar é no clique da pessoa
-    id: 'cadastro', permissao: null, exemplos: ['Cadastrar um serviço', 'Cadastrar uma peça', 'Cadastrar um produto na Loja'],
+    id: 'cadastro', permissao: null, exemplos: ['Cadastrar um serviço', 'Cadastrar uma peça', 'Cadastrar um produto na Loja', 'Criar um cupom'],
     quando: t => {
+      const cria = /\b(cadastr(a|e|ar)|cri(a|e|ar)|adicion(a|e|ar)|registr(a|e|ar)|inclu(i|a|ir)|lanc(a|ar)|ger(a|e|ar)|faz(er)?|faca|nov[oa])\b/.test(t);
+      if (cria && /\bcup(om|ons)\b/.test(t) && !/\b(os|termico|impr\w+|venda)\b/.test(t)) return { o: 'cupom' };
+      if (cria && /\b(contas?( fixas?)?|lembretes?)\b/.test(t) && !/\b(os|cliente|receber)\b/.test(t)) return { o: 'conta' };
+      if (cria && /\bvendas?\b/.test(t) && !/\b(os|relatorio|quant\w+|produto|peca)\b/.test(t)) return { o: 'venda' };
       if (!/\b(cadastr(a|e|ar)|cri(a|e|ar)|adicion(a|e|ar)|registr(a|e|ar)|inclu(i|a|ir)|inser(e|ir)|lanc(a|ar)|coloc(a|ar)|bota(r)?|nov[oa])\b/.test(t) || /\d|\b(os|cliente|clientes|quant\w+|versao)\b/.test(t)) return null;
       if (/\b(usuarios?|tecnicos?|funcionarios?|atendentes?)\b/.test(t)) return { o: 'usuario' };
       if (/\bservicos?\b/.test(t)) return { o: 'servico' };
       if (/\b(produtos?|itens|item|mercadorias?)\b/.test(t)) return { o: /\bloja\b|\bvitrine\b/.test(t) ? 'loja' : /\bestoque\b|\bpecas?\b/.test(t) ? 'peca' : 'produto' };
       return /\bpecas?\b/.test(t) ? { o: /\bloja\b/.test(t) ? 'loja' : 'peca' } : null;
     },
-    permissaoDe: a => ({ usuario: 'admin', servico: ['servicos', 'criar'] }[a.o] || ['produtos', 'criar']),
+    permissaoDe: a => (a.o === 'conta' ? null : { usuario: 'admin', cupom: ['cupons', 'criar'], venda: ['produtos', 'visualizar'], servico: ['servicos', 'criar'] }[a.o] || ['produtos', 'criar']),
     responder({ args }) {
+      if (args.o === 'conta') { const r = FICHAS.find(f => f.id === 'contas').responder(); return r.abrir ? { ...r, texto: 'Abrindo Contas. Cadastre a conta por lá.' } : r; }
+      if (args.o === 'venda') return { texto: 'Abrindo a Loja. Clique em "Venda rápida" para lançar a venda.', para: '/loja', abrir: true };
       if (args.o === 'produto') return { texto: 'Onde cadastrar o produto?', fala: 'Nas peças ou na Loja?', escolher: true,
         itens: [{ titulo: 'Peças', detalhe: 'Estoque usado nas OS', pedir: { ficha: 'cadastro', args: { o: 'peca' } } }, { titulo: 'Loja', detalhe: 'Vitrine para venda', pedir: { ficha: 'cadastro', args: { o: 'loja' } } }] };
-      const [nome, rota] = { usuario: ['usuário novo', '/usuarios'], servico: ['serviço novo', '/servicos'], peca: ['peça nova', '/produtos'], loja: ['produto novo na Loja', '/loja'] }[args.o];
+      const [nome, rota] = { usuario: ['usuário novo', '/usuarios'], cupom: ['cupom novo', '/cupons'], servico: ['serviço novo', '/servicos'], peca: ['peça nova', '/produtos'], loja: ['produto novo na Loja', '/loja'] }[args.o];
       return { texto: `Abrindo o cadastro: ${nome}.`, fala: 'Pode preencher o cadastro.', para: `${rota}?novo=1`, abrir: true };
     },
   },
@@ -189,7 +206,7 @@ export const FICHAS = [
       if (!tem.length) return { texto: `Não está preenchido em Dados da Empresa: ${falta.join(', ')}.`, fala: 'Esse dado não está preenchido.', ...abrir };
       const soNumero = tem.every(([, , , campo]) => campo === 'cnpj'), pix = args.dados.includes('pix');
       return { texto: pix ? 'A chave Pix da empresa é o CNPJ.' : tem.length === 1 ? `${tem[0][2]} da empresa.` : 'Dados da empresa.',
-        fala: soNumero ? `${pix ? 'A chave Pix é o CNPJ' : 'O CNPJ é'}: ${String(e.cnpj).replace(/\D/g, '').split('').join(' ')}.` : 'Está na tela.',
+        fala: soNumero ? `${pix ? 'A chave Pix é o CNPJ' : 'O CNPJ é'}: ${cnpj(e.cnpj)}.` : 'Está na tela.',
         valores: tem.map(([, , rotulo, campo]) => ({ rotulo, valor: e[campo] })), nota: falta.length ? `Não preenchido: ${falta.join(', ')}.` : '', ...abrir };
     },
   },
@@ -258,24 +275,31 @@ export const FICHAS = [
     // Abre a prévia; imprimir é sempre no clique da pessoa
     id: 'imprimir', permissao: ['ordens', 'visualizar'], exemplos: ['Abrir o cupom da OS 2', 'Imprimir a OS 2'],
     quando: t => {
-      const doc = /\betiquetas?\b/.test(t) ? 'etiqueta' : /\brecibos?\b/.test(t) ? 'recibo' : /\b(cupom|comprovante)\b(?! de desconto)/.test(t) ? 'cupom' : /\bimpr(im\w+|ess\w+)\b/.test(t) ? 'escolher' : null;
+      if (/\b(valor|quanto|precos?|total)\b/.test(t)) return null;   // "qual o valor do recibo?" é pergunta
+      const doc = /\b(cupom|nota) fiscal\b/.test(t) && /\b(cupom|impr\w+|emit\w+|tirar?)\b/.test(t) ? 'fiscal' : /\betiquetas?\b/.test(t) ? 'etiqueta' : /\brecibos?\b/.test(t) ? 'recibo' : /\b(folha|a4)\b/.test(t) || /\bimpr(im\w+|ess\w+) (a |da |de |essa |esta |uma )?os$/.test(t) ? 'os' : /\b(cupom|comprovante)\b(?! de desconto)/.test(t) ? 'cupom' : /\bimpr(im\w+|ess\w+)\b/.test(t) ? 'escolher' : null;
       if (!doc || /\b(vendas?|desconto)\b/.test(t)) return null;
       const num = numeroDaOS(t), id = num ? null : osNaTela();
       if (num || id) return { doc, ...num, id };
-      return doc === 'cupom' ? null : { doc };   // "cupom" fora de uma OS é a tela de Cupons
+      return doc === 'cupom' && !/\b(impr\w+|termico|comprovante)\b/.test(t) ? null : { doc };   // "cupom" fora de uma OS é a tela de Cupons
     },
     async responder({ api, args }) {
-      if (!args.n && !args.id) return { texto: 'De qual OS? Diga, por exemplo: imprimir a OS 2.' };
+      const fiscal = 'O sistema não emite cupom fiscal nem nota: isso depende da SEFAZ.';
+      if (!args.n && !args.id) return { texto: `${args.doc === 'fiscal' ? `${fiscal} ` : ''}De qual OS? Diga o número.` };
       const achadas = (await api.get('/ordens')).data.filter(o => { const [, ano, seq] = String(o.numero).split('-'); return args.id ? o.id === args.id : Number(seq) === args.n && (!args.ano || Number(ano) === args.ano); });
       if (!achadas.length) return { texto: args.n ? `Não achei a OS ${args.n}.` : 'Não achei esta OS.' };
       if (achadas.length > 1) return { texto: `Existe a OS ${args.n} em mais de um ano. Qual delas?`, escolher: true, itens: achadas.map(o => ({ ...itemOS(o), para: undefined, pedir: { ficha: 'imprimir', args: { doc: args.doc, id: o.id } } })) };
       const o = achadas[0], q = Number(o.numero.split('-')[2]);
       if (args.doc === 'cupom' || args.doc === 'etiqueta') return { texto: `${args.doc === 'cupom' ? 'Cupom térmico' : 'Etiqueta'} da ${o.numero}.`, fala: `${args.doc === 'cupom' ? 'Cupom' : 'Etiqueta'} da OS ${q}. Confira e clique em imprimir.`, para: `/ordens/${o.id}?abrir=${args.doc}`, abrir: true };
-      if (args.doc === 'recibo') return { texto: `${o.numero}: clique em "Imprimir Recibo", no alto da OS.`, fala: 'Clique em Imprimir Recibo, no alto da tela.', para: `/ordens/${o.id}`, abrir: true };
+      if (args.doc === 'fiscal') return { texto: `${fiscal} Da ${o.numero}, posso abrir:`, fala: `${fiscal} Posso abrir o cupom térmico ou o recibo. Qual?`, escolher: true, itens: [
+        { titulo: 'Cupom térmico', detalhe: 'Comprovante de entrada', pedir: { ficha: 'imprimir', args: { doc: 'cupom', id: o.id } } }, { titulo: 'Recibo', detalhe: 'Comprovante de pagamento', pedir: { ficha: 'imprimir', args: { doc: 'recibo', id: o.id } } }] };
+      if (args.doc === 'os') return { texto: `Folha da ${o.numero}.`, fala: `Folha da OS ${q}. Clique em abrir para imprimir.`, para: `/ordens/${o.id}?abrir=os`, abrir: true };
+      if (args.doc === 'recibo' && !['entregue', 'sem_reparo', 'cancelado'].includes(o.status)) return { texto: `A ${o.numero} ainda não foi paga. O recibo sai depois que ela virar Entregue.`, fala: `A OS ${q} ainda não foi paga. O recibo sai depois que ela for entregue.`, para: `/ordens/${o.id}`, rotulo: 'Abrir a OS', assunto: { os: o.id } };
+      if (args.doc === 'recibo') return { texto: `Recibo da ${o.numero}.`, fala: `Recibo da OS ${q}. Clique em abrir para imprimir.`, para: `/ordens/${o.id}?abrir=recibo`, abrir: true };
       return { texto: `O que você quer imprimir da ${o.numero}?`, fala: 'O que você quer imprimir?', escolher: true, itens: [
         { titulo: 'Cupom térmico', detalhe: 'Comprovante de entrada', pedir: { ficha: 'imprimir', args: { doc: 'cupom', id: o.id } } },
         { titulo: 'Etiqueta', detalhe: 'Para colar no aparelho', pedir: { ficha: 'imprimir', args: { doc: 'etiqueta', id: o.id } } },
-        { titulo: 'Folha A4 ou recibo', detalhe: 'Botões no alto da OS', para: `/ordens/${o.id}` }] };
+        { titulo: 'Folha A4 da OS', detalhe: 'A OS completa', pedir: { ficha: 'imprimir', args: { doc: 'os', id: o.id } } },
+        { titulo: 'Recibo', detalhe: 'Comprovante de pagamento', pedir: { ficha: 'imprimir', args: { doc: 'recibo', id: o.id } } }] };
     },
   },
   {
@@ -297,14 +321,20 @@ export const FICHAS = [
         if (achadas.length > 1) return { texto: `Existe a OS ${args.n} em mais de um ano. Qual delas?`, escolher: true, itens: achadas.map(o => ({ ...itemOS(o), para: undefined, pedir: { ficha: 'os-detalhe', args: { id: o.id, topicos: args.topicos } } })) };
         id = achadas[0].id;
       }
-      const { data: o } = await api.get(`/ordens/${id}`), q = Number(o.numero.split('-')[2]), todos = !args.topicos.length;
-      const base = { para: `/ordens/${o.id}`, rotulo: 'Abrir a OS', assunto: { os: o.id }, nota: telaOS.temNaoSalvo?.() ? 'Aqui está o que já foi salvo. Há mudanças na tela que ainda não foram salvas.' : '' };
+      const { data: o } = await api.get(`/ordens/${id}`);
+      if (args.topicos.includes('tempo')) o.historico = (await api.get(`/ordens/${id}/historico-status`)).data;
+      const q = Number(o.numero.split('-')[2]), todos = !args.topicos.length;
+      const base = { para: `/ordens/${o.id}`, rotulo: 'Abrir a OS', assunto: { os: o.id }, sobre: `${o.cliente_nome || ''} ${equip(o)}`, nota: telaOS.temNaoSalvo?.() ? 'Aqui está o que já foi salvo. Há mudanças na tela que ainda não foram salvas.' : '' };
       if (args.topicos.includes('senha')) return { ...base, texto: 'A senha do aparelho eu não mostro nem falo. Veja na tela da OS.' };
       const pedidos = DETALHES.filter(([t]) => (todos ? NO_RESUMO : args.topicos).includes(t) && (t !== 'telefone' || pode('clientes', 'visualizar')))
         .map(([, rotulo, valor, oculto]) => ({ rotulo, valor: String(valor(o) || '').trim(), oculto })), valores = pedidos.filter(v => v.valor);
       if (!valores.length) {
         const falta = args.topicos.includes('garantia') ? (['sem_reparo', 'cancelado'].includes(o.status) ? 'sem garantia, porque não teve reparo.' : 'a garantia começa quando o aparelho é entregue.') : `nada preenchido em ${pedidos[0]?.rotulo || 'telefone'}.`;
         return { ...base, texto: `${o.numero}: ${falta}`, fala: `OS ${q}: ${falta}` };
+      }
+      if (args.topicos.join() === 'tempo') {
+        base.nota = `Tempo com a loja aberta: sem noite, almoço, domingo e feriado${valores.some(v => v.rotulo === 'Esperando o cliente') ? ', e sem a espera do cliente' : ''}. 1 dia = 7h30.`;
+        if (o.historico.length > 1) base.itens = o.historico.map(l => ({ titulo: STATUS_LABELS[l.status] || l.status, detalhe: [fmt.dataHora(l.inicio), l.horas != null && `ficou ${l.parcial ? 'pelo menos ' : ''}${porExtenso(l.horas)}${l.em_curso ? ' até agora' : ''}`].filter(Boolean).join(' · ') }));
       }
       const falados = valores.filter(v => !v.oculto);
       return { ...base, texto: todos ? `O que tem na ${o.numero}:` : `${o.numero}:`, valores,
@@ -319,7 +349,18 @@ export const FICHAS = [
       if (!id) return { texto: 'Esta OS está sem cliente.' };
       const { data: c } = await api.get(`/clientes/${id}`), para = `/clientes/${id}`;
       if (args.abrir) return { texto: `Abrindo o cadastro de ${c.nome}.`, para, abrir: true };
-      if (args.ordens) return pode('ordens', 'visualizar') ? FICHAS.find(f => f.id === 'os-cliente').responder({ api, args: { cliente: c } }) : { texto: 'O seu usuário não tem permissão para isso.' };
+      if (args.ordens || args.deve) {
+        if (!pode('ordens', 'visualizar')) return { texto: 'O seu usuário não tem permissão para isso.' };
+        const { data } = await api.get(`/ordens?cliente_id=${id}`);
+        if (args.deve) {
+          const l = data.filter(o => o.status === 'aguardando_pagamento');
+          return { texto: l.length ? `${c.nome}: ${l.length} OS aguardando pagamento.` : `${c.nome} não tem OS aguardando pagamento.`, para, rotulo: 'Abrir o cadastro', assunto: { cliente: id },
+            valores: l.length ? [{ rotulo: 'Total a receber', valor: fmt.moeda(l.reduce((s, o) => s + (o.valor_total || 0), 0)), oculto: true }] : [], itens: l.map(o => itemOS(o, o.data_pagamento_prometida ? `combinado para ${fmt.data(o.data_pagamento_prometida)}` : 'sem data combinada')) };
+        }
+        if (!args.topicos || !data.length) return FICHAS.find(f => f.id === 'os-cliente').responder({ api, args: { cliente: c } });
+        if (data.length === 1) return FICHAS.find(f => f.id === 'os-detalhe').responder({ api, pode, args: { id: data[0].id, topicos: args.topicos } });
+        return { texto: `${c.nome} tem ${data.length} OS. De qual delas?`, fala: 'De qual delas? Diga o número.', escolher: true, itens: data.map(o => ({ ...itemOS(o), para: undefined, pedir: { ficha: 'os-detalhe', args: { id: o.id, topicos: args.topicos } } })) };
+      }
       const end = [c.logradouro, c.numero, c.bairro, c.cidade].filter(Boolean).join(', ');
       return { texto: `${c.nome}:`, fala: `${c.nome}. Os dados estão na tela.`, para, rotulo: 'Abrir o cadastro', assunto: args.os ? { os: args.os } : { cliente: id },
         valores: [{ rotulo: 'Telefone', valor: c.telefone || 'não preenchido', oculto: true }, { rotulo: 'E-mail', valor: c.email || 'não preenchido', oculto: true }, { rotulo: 'Endereço', valor: end || 'não preenchido', oculto: true }] };
@@ -334,7 +375,7 @@ export const FICHAS = [
       if (!achadas.length) return { texto: `Não achei a OS ${args.n}${args.ano ? ` de ${args.ano}` : ''}.` };
       if (achadas.length > 1) return { texto: `Existe a OS ${args.n} em mais de um ano. Qual delas?`, escolher: true, itens: achadas.map(o => itemOS(o)) };
       const o = achadas[0];
-      if (args.abrir) return { texto: `Abrindo a ${o.numero}.`, fala: `Abrindo a OS ${args.n}.`, para: `/ordens/${o.id}`, abrir: true };
+      if (args.abrir) return { texto: `Abrindo a ${o.numero}.`, fala: `Abrindo a OS ${args.n}.`, para: `/ordens/${o.id}`, abrir: true, sobre: `${o.cliente_nome || ''} ${equip(o)}` };
       return { texto: `${o.numero}: ${STATUS_LABELS[o.status]}.`, fala: `OS ${args.n}: ${STATUS_LABELS[o.status]}. ${equip(o)}.`, para: `/ordens/${o.id}`, rotulo: 'Abrir a OS',
         itens: [{ titulo: o.cliente_nome || 'sem cliente', detalhe: [equip(o), o.problema_descrito, `entrou em ${fmt.data(o.data_entrada)}`].filter(Boolean).join(' · '), para: `/ordens/${o.id}` }] };
     },
@@ -364,17 +405,38 @@ export const FICHAS = [
     },
   },
   {
-    id: 'ranking', permissao: 'admin', exemplos: ['Qual o serviço mais feito?', 'Qual a peça mais usada?'],
+    id: 'ranking', permissao: 'admin', exemplos: ['Qual o serviço mais feito?', 'Qual a peça mais usada?', 'Qual equipamento eu mais recebi?'],
     quando: t => {
-      if (!/\bmais\b.*\b(feit[oa]s?|fazem|faco|fazemos|faz|vend\w+|usad[oa]s?|us[ao]|sai|saem|saiu|procurad[oa]s?|comu(m|ns)|realizad[oa]s?)\b|\b(vend\w+|sai|saem|faz|fazemos|us[ao]) mais\b|\bcampea\w*\b|\b(ranking|top)\b/.test(t)) return null;
+      // "Qual marca, modelo e equipamento eu mais recebi?": o "Aparelhos e ranking" das Ordens de Serviço
+      const por = [['tipo', /\b(aparelhos?|equipamentos?|tipos?)\b/], ['marca', /\bmarcas?\b/], ['modelo', /\bmodelos?\b/]].filter(([, re]) => re.test(t)).map(([x]) => x);
+      const CHEGA = '(receb\\w*|cheg\\w*|entr(a|am|ou|aram)|aparec\\w*|vem|veio|vieram|traz\\w*|trouxe\\w*|consert\\w*|arrum\\w*|atend\\w*|comu(m|ns)|frequentes?|pego|pegamos)';
+      if (por.length && !/\b(vend\w*|usad\w*|recentes?|antig\w*|parad\w*|tempo|tecnicos?|clientes?|dias?)\b/.test(t) && (new RegExp(`\\bmais\\b.*\\b${CHEGA}\\b|\\b${CHEGA} (o )?mais\\b`).test(t) || /\b(ranking|top)\b/.test(t))) return { tipo: 'aparelho', por, produto: /\bprodutos?\b/.test(t), p: periodoFalado(t) };
+      if (!/\bmais\b.*\b(feit[oa]s?|fazem|faco|fazemos|faz|vend\w+|receb(i|emos|id[oa]s?)|usad[oa]s?|us[ao]|sai|saem|saiu|procurad[oa]s?|comu(m|ns)|realizad[oa]s?)\b|\b(vend\w+|sai|saem|faz|fazemos|us[ao]) mais\b|\bcampea\w*\b|\b(ranking|top)\b/.test(t)) return null;
       if (/\bservicos?\b|\breparos?\b|\bconsertos?\b/.test(t)) return { tipo: 'servico', p: periodoFalado(t) };
       if (/\bpecas?\b/.test(t)) return { tipo: 'produto', p: periodoFalado(t) };
       return /\bvend\w+\b|\bprodutos?\b|\bloja\b/.test(t) && !/\b(tecnico|cliente|usuario)s?\b/.test(t) ? { tipo: 'loja', p: periodoFalado(t) } : null;
     },
     async responder({ api, args }) {
       const p = args.p, esteMes = p?.tipo === 'mes' && p.chave === chaveMesLoja();
-      if (p && !esteMes) return { texto: 'Do ranking eu só sei desde o início e o mês atual. Os outros períodos estão na tela.', para: { servico: '/servicos', produto: '/produtos', loja: '/loja' }[args.tipo], rotulo: 'Abrir a tela' };
+      if (p && !esteMes) return { texto: 'Do ranking eu só sei desde o início e o mês atual. Os outros períodos estão na tela.', para: { servico: '/servicos', produto: '/produtos', loja: '/loja', aparelho: '/ordens' }[args.tipo], rotulo: 'Abrir a tela' };
       if (args.tipo === 'loja') return rankingLoja(api, esteMes, p);
+      if (args.tipo === 'aparelho') {
+        const nomes = { tipo: 'Equipamento', marca: 'Marca', modelo: 'Modelo' }, desde = esteMes ? p.nome : 'desde o início', tela = { para: '/ordens', rotulo: 'Abrir Ordens de Serviço' };
+        const r = await Promise.all(args.por.map(async x => [x, (await api.get(`/ordens/ranking-aparelhos?por=${x}&periodo=${esteMes ? 'mes' : 'tudo'}`)).data]));
+        const nota = `OS novas pela data de entrada, sem retornos em garantia: ${desde}.`;
+        // Empate no primeiro lugar: diz todos, não escolhe um
+        const primeiro = l => { const e = l.filter(x => x.quantidade === l[0]?.quantidade); return !e.length ? 'nenhum no cadastro' : e.length > 3 ? `empate entre ${e.length}, com ${e[0].quantidade} OS cada` : `${e.map(x => x.nome).join(' e ')}, ${e[0].quantidade} OS${e.length > 1 ? ' cada' : ''}`; };
+        if (r.length === 1 && !args.produto) {
+          const [x, d] = r[0];
+          return { ...tela, texto: `${nomes[x]} mais recebido: ${primeiro(d.lista)}.`.replace('Marca mais recebido', 'Marca mais recebida'), nota: `${nota}${d.sem ? ` ${d.sem} OS sem ${x} no cadastro.` : ''}`, itens: d.lista.map(o => ({ titulo: o.nome, detalhe: `${o.quantidade} OS`, para: '/ordens' })) };
+        }
+        const valores = r.map(([x, d]) => ({ rotulo: nomes[x], valor: primeiro(d.lista) }));
+        if (args.produto) {
+          const loja = await rankingLoja(api, esteMes, p), pecas = (await api.get(`/relatorios/ranking-itens?tipo=produto&periodo=${esteMes ? 'mes' : 'tudo'}`)).data.lista;
+          valores.push({ rotulo: 'Produto mais vendido na Loja', valor: loja.itens ? `${loja.itens[0].titulo}, ${loja.itens[0].detalhe}` : 'nenhuma venda' }, { rotulo: 'Peça mais usada', valor: pecas.length ? `${pecas[0].nome}, ${pecas[0].quantidade} ${pecas[0].unidade}` : 'nenhuma' });
+        }
+        return { ...tela, texto: 'O que você mais recebeu:', fala: valores.map(v => `${v.rotulo}: ${v.valor}.`).join(' '), valores, nota };
+      }
       const { lista } = (await api.get(`/relatorios/ranking-itens?tipo=${args.tipo}&periodo=${esteMes ? 'mes' : 'tudo'}`)).data, quando = esteMes ? p.nome : 'desde o início';
       if (!lista.length) return { texto: `Nenhuma OS entregue com ${args.tipo === 'servico' ? 'serviço' : 'peça'}: ${quando}.` };
       const qtd = x => (args.tipo === 'servico' ? `${x.quantidade} OS` : `${x.quantidade} ${x.unidade}`);
@@ -445,7 +507,7 @@ export const FICHAS = [
   {
     id: 'produto', permissao: ['produtos', 'visualizar'], exemplos: ['Tem SSD no estoque?', 'Quanto custa a formatação?'],
     quando: frase => {
-      const aVenda = / (?:para|pra|a) (?:vender|venda)$/, t = frase.replace(aVenda, '');
+      const aVenda = / (?:para|pra|a) (?:vender|venda)$/, t = frase.replace(aVenda, '').replace(/^(?:(?:voces?|a gente|nos|eu|aqui|ainda|hoje|na loja|no estoque|a loja|nao) )*(?:tem|tinha|tinham|temos|tenho|ha|existe|existem|possui|possuimos|sobrou|sobraram|resta|restam|chegou) (?:ainda |aqui |ai |algum |alguma )*(?=\S)/, 'tem ').replace(/^(tem .+?) (?:ainda|aqui|disponivel|disponiveis|sobrando|guardad[oa]s?|pra venda)$/, '$1').replace(/^(tem .+?) em estoque$/, '$1 no estoque');
       let m = t.match(/\b(?:quanto (?:custa|e|ta|esta|sai|fica|cobr\w+)|precos?|valor)\b(?: (?:de|do|da|o|a|um|uma|por|pela|pelo|para|pra))* (.+)$/);
       if (m) return { termo: m[1], preco: true };
       m = t.match(/\bestoque (?:de|do|da) (.+)$/) || t.match(/\b(?:tem|temos|tenho|existe|quantos|quantas|procur\w+|busc\w+|ach\w+)\b (?:tem |temos )?(.+?) (?:no|em|na|nas|nos) (?:estoque|loja|pecas)$/)
@@ -461,6 +523,13 @@ export const FICHAS = [
       const de = (r, onde, rota) => procurar(r.data, args.termo).map(p => ({ p, item: { titulo: p.nome, para: rota === '/servicos' ? rota : `${rota}?busca=${encodeURIComponent(p.nome)}`,
         detalhe: `${onde} · ${fmt.moeda(p.preco_venda ?? p.preco)}${p.estoque === undefined ? '' : ` · ${p.estoque} em estoque`}` } }));
       const achados = [...de(pecas, 'Peças', '/produtos'), ...de(loja, 'Loja', '/loja'), ...de(servicos, 'Serviço', '/servicos')];
+      if (!achados.length) {
+        // Nenhum igual: mostra os parecidos (pelo som ou por parte do nome), dizendo que não é igual
+        const perto = [[pecas, 'Peças', '/produtos'], [loja, 'Loja', '/loja']].map(([r, onde, rota]) => ({ ...parecidos(r.data, args.termo), onde, rota }));
+        const quais = perto.some(x => x.todas) ? perto.filter(x => x.todas) : perto;
+        const itens = quais.flatMap(({ lista, onde, rota }) => lista.map(p => ({ titulo: p.nome, para: `${rota}?busca=${encodeURIComponent(p.nome)}`, detalhe: `${onde} · ${fmt.moeda(p.preco_venda ?? p.preco)} · ${p.estoque} em estoque` })));
+        if (itens.length) return { texto: `Não achei "${args.termo}" igual no cadastro. ${itens.length === 1 ? 'O mais parecido' : 'Parecidos'}:`, fala: itens.length === 1 ? `Não achei igual. O mais parecido é ${itens[0].titulo}. Veja na tela.` : `Não achei igual. Veja os ${itens.length} parecidos na tela.`, itens };
+      }
       if (!achados.length) return { texto: `Não achei "${args.termo}" ${veServicos ? 'nas peças, na Loja nem nos serviços' : 'nas peças nem na Loja'}.`, para: '/produtos', rotulo: 'Abrir Peças' };
       const um = achados.length === 1 && achados[0].p;
       const fala = um ? (args.preco ? `${um.nome}: ${fmt.moeda(um.preco_venda ?? um.preco)}.` : um.estoque > 0 ? `Tem. ${um.nome}: ${um.estoque} em estoque.` : `${um.nome} está em falta.`)
@@ -540,6 +609,17 @@ export const FICHAS = [
   },
 ];
 
+// Falou só o nome ("chip bios"): é um produto se TODAS as palavras estão num cadastro. Usado quando nenhuma ficha entendeu.
+// solta = aceita também só parte do nome ("conector de carga" mostra os conectores); use quando não há outra sugestão.
+export async function produtoFalado(api, frase, solta) {
+  const t = frase.replace(/^(?:(?:eu|me|quero|queria|preciso|pode|ver|veja|ve|mostra|mostrar|mostre|procura|procurar|procure|busca|buscar|busque|acha|achar|ache|encontra|encontrar|consulta|consultar|abre|abrir|de|do|da|o|a|os|as|um|uma|por|se|tem|ai|pra mim|produto|produtos|peca|pecas) )+(?=\S)/, '')
+    .replace(/(?: (?:aqui|ai|ainda|pra mim|(?:na|da|no|do|nas|das|em) (?:loja|estoque|pecas|produtos)))+$/, '');
+  if (t.split(' ').length > 6 || t.length < 2 || /^(loja|estoque|pecas?|produtos?)$/.test(t) && t === frase) return null;
+  const listas = (await Promise.all([api.get('/produtos'), api.get('/loja')])).map(r => r.data);
+  const serve = listas.some(l => procurar(l, t).length || parecidos(l, t).todas)
+    || (solta && t.split(' ').length < 5 && t.split(' ')[0].length > 3 && listas.some(l => procurar(l, t.split(' ')[0]).length));
+  return serve || (solta && ehNomeDePeca(t)) ? { termo: t, preco: false } : null;
+}
 export function temAcesso(exige, { usuario, pode }) {
   return !exige || (exige === 'admin' ? usuario?.perfil === 'admin' : pode(exige[0], exige[1]));
 }

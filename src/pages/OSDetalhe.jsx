@@ -81,12 +81,13 @@ export default function OSDetalhe() {
   const [carrosselIdx, setCarrosselIdx] = useState(0);
   const [cupomAberto, setCupomAberto] = useState(false);
   const [etiquetaAberta, setEtiquetaAberta] = useState(false);
-  // Link ?abrir=cupom|etiqueta (assistente de voz): abre a prévia quando a OS carrega e limpa o endereço
+  const [folhaPronta, setFolhaPronta] = useState(null);   // 'os' | 'recibo', pedidos pela voz: o navegador só abre a folha com um clique
+  // Link ?abrir=cupom|etiqueta|os|recibo (assistente de voz): abre a prévia quando a OS carrega e limpa o endereço
   const [params, setParams] = useSearchParams();
   useEffect(() => {
     const abrir = params.get('abrir');
     if (!abrir || String(os?.id) !== id) return;
-    setCupomAberto(abrir === 'cupom'); setEtiquetaAberta(abrir === 'etiqueta');
+    setCupomAberto(abrir === 'cupom'); setEtiquetaAberta(abrir === 'etiqueta'); setFolhaPronta(['os', 'recibo'].includes(abrir) ? abrir : null);
     setParams({}, { replace: true });
   }, [params, os?.id, id]);
   const [lembreteCupom, setLembreteCupom] = useState(null); // situação da cobrança quando o modal está aberto
@@ -442,6 +443,17 @@ export default function OSDetalhe() {
 
   return (
     <div className="space-y-5 max-w-[1600px] w-full">
+      {folhaPronta && (
+        <div className="card flex items-center justify-between gap-3 flex-wrap border-2 border-blue-300">
+          <p className="font-semibold text-slate-800">{folhaPronta === 'os' ? 'Folha da OS pronta para abrir.' : 'Recibo pronto para abrir.'}</p>
+          <div className="flex gap-2">
+            <button type="button" className="btn-secondary" onClick={() => setFolhaPronta(null)}>Fechar</button>
+            <button type="button" className="btn-primary" onClick={() => { (folhaPronta === 'os' ? imprimirOS : imprimirRecibo)(os, itens, empresa); setFolhaPronta(null); }}>
+              <Printer size={15}/> {folhaPronta === 'os' ? 'Abrir e imprimir a OS' : 'Abrir e imprimir o recibo'}
+            </button>
+          </div>
+        </div>
+      )}
       {/* Cabeçalho */}
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div className="flex items-center gap-3">

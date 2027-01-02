@@ -204,16 +204,16 @@ router.get('/abertas', (req, res) => {
     ORDER BY status_desde, id`).all());
 });
 
-// GET /api/ordens/ranking-aparelhos?por=tipo|marca&periodo= — aparelhos que mais chegam, pela data de entrada.
+// GET /api/ordens/ranking-aparelhos?por=tipo|marca|modelo&periodo= — aparelhos que mais chegam, pela data de entrada.
 // Igual ao "Total de OS": conta toda OS nova, menos retorno em garantia. Só o Administrador vê (pedido do dono, 15.6).
 // IMPORTANTE: precisa vir ANTES de /:id
 router.get('/ranking-aparelhos', apenasAdmin, (req, res) => {
-  const por = req.query.por === 'marca' ? 'marca' : 'tipo', outro = por === 'marca' ? 'tipo' : 'marca';
+  const por = ['marca', 'modelo'].includes(req.query.por) ? req.query.por : 'tipo', outro = por === 'tipo' ? 'marca' : 'tipo';
   const [inicio, fim] = limitesRanking(req.query.periodo);
   const limpo = v => String(v || '').trim().replace(/\s+/g, ' ');
   const chave = v => limpo(v).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-  const vazio = v => /^(|-+|n\/?a|s\/?m|sem marca|nao informad[oa])$/.test(chave(v));
-  const linhas = db.prepare(`SELECT e.tipo, e.marca FROM ordens_servico os LEFT JOIN equipamentos e ON e.id = os.equipamento_id
+  const vazio = v => /^(|-+|n\/?a|s\/?m|sem (marca|modelo)|nao informad[oa]|desconhecid[oa])$/.test(chave(v));
+  const linhas = db.prepare(`SELECT e.tipo, e.marca, e.modelo FROM ordens_servico os LEFT JOIN equipamentos e ON e.id = os.equipamento_id
     WHERE NOT ${RETORNO} AND date(os.data_entrada, 'localtime') BETWEEN ? AND ? ORDER BY os.id DESC`).all(inicio, fim);
   const soma = (m, v) => { const k = chave(v), p = m.get(k) || { k, nome: limpo(v), n: 0 }; p.n++; m.set(k, p); return p; };
   const maior = m => [...m.values()].sort((a, b) => b.n - a.n)[0]?.nome || null;
@@ -222,6 +222,8 @@ router.get('/ranking-aparelhos', apenasAdmin, (req, res) => {
   for (const l of linhas) {
     l.tipo = padronizarTipo(l.tipo);
     if (chave(padronizarTipo(l.marca)) === 'cpu') l.marca = '';   // "CPU" no campo da marca não é marca
+    // O modelo leva a marca junto: "15" de duas marcas não é o mesmo aparelho
+    if (por === 'modelo' && !vazio(l.modelo) && !vazio(l.marca) && !chave(l.modelo).startsWith(chave(l.marca))) l.modelo = `${limpo(l.marca)} ${l.modelo}`;
     if (vazio(l[por])) { sem++; continue; }
     const { k } = soma(mapa, l[por]);
     if (!dentro.has(k)) dentro.set(k, new Map());

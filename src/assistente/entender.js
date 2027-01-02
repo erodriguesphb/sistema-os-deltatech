@@ -5,17 +5,18 @@ import { NOMES_MES, chaveMesLoja, somarMesLoja, infoMesLoja } from '../utils/mes
 
 // Minúsculo, sem acento nem pontuação. "Ordem de serviço", "O.S." e "O S" viram "os".
 // Enfeites de quem fala: saem do começo e do fim, e sobra o pedido. "Você pode me dizer quem está devendo, por favor?" → "quem esta devendo"
-const ENFEITE = '(?:oi|ola|ei|opa|jarvis|assistente|por favor|por gentileza|bom dia|boa tarde|boa noite|entao|e ai|agora|vamos|vamo|bora|(?:eu )?(?:quero|queria|gostaria)(?: de)?|(?:eu )?preciso (?:de )?(?:saber|ver|que voce)|saber|sera que|(?:voce )?(?:pode|poderia|consegue)|da para|da pra|tem como|deixa eu|(?:me )?(?:diz|diga|dizer|fala|fale|falar|informa|informe|informar|responde|responda)|me (?:da|de|dar|conta|conte|contar|passa|passe|passar|traz|traga|manda|mande|arruma))';
+const ENFEITE = '(?:oi|ola|ei|opa|ok|okay|certo|beleza|legal|otimo|perfeito|entendi|mas|ah|jarvis|assistente|por favor|por gentileza|bom dia|boa tarde|boa noite|entao|e ai|agora|vamos|vamo|bora|(?:eu )?(?:quero|queria|gostaria)(?: de)?|(?:eu )?preciso (?:de )?(?:saber|ver|que voce)|saber|(?:verifi(?:ca|que)|olh[ae]|confere|confira|ve|veja) se|se(?= \\S+ \\S)|sera que|(?:voce )?(?:pode|poderia|consegue)|da para|da pra|tem como|deixa eu|(?:me )?(?:diz|diga|dizer|fala|fale|falar|informa|informe|informar|responde|responda)|me (?:da|de|dar|conta|conte|contar|passa|passe|passar|traz|traga|manda|mande|arruma))';
 const FIM = '(?:por favor|por gentileza|pra mim|para mim|pra gente|agora|ai|rapidinho|no sistema|no programa|nesse programa|neste programa|ne|hein|obrigad[oa])';
 const INICIO = new RegExp(`^(?:${ENFEITE}\\s+)+(?=.)`), FINAL = new RegExp(`^(\\S+ \\S+.*?)(?:\\s+${FIM})+$`);
 export function preparar(texto) {
-  return normalizar(texto).replace(/[^a-z0-9]+/g, ' ').replace(/\s+/g, ' ').trim()
+  return arrumarNumeroOS(normalizar(texto).replace(/[^a-z0-9]+/g, ' ').replace(/\s+/g, ' ').trim()
+    .replace(/\b(bius|byos|baios|bayos|bio s|bi os)\b/g, 'bios').replace(/\b((?:re)?grava\w*|chips?)( de| da| do)? (?:ios|os|o s)\b/g, '$1$2 bios')   // "chip iOS" = chip BIOS
     .replace(/\b(orde(?:m|ns)( de servicos?)?|o s|o esse|oesse|ios)\b/g, 'os').replace(/\baos (?=\d)/g, 'os ')   // "iOS 001", "aos 001": é assim que o navegador ouve "a OS 001"
-    .replace(/\bc ?n ?p ?j\b/g, 'cnpj')
+    .replace(/\bc ?n ?p ?j\b/g, 'cnpj').replace(/\b(copom|cupon|cupao)\b/g, 'cupom')
     .replace(/\b(alguma|nenhuma|quantas|uma|nova|ultima) (?:s|esse|ess)\b(?! (?:mes|ano|dia|cliente|aparelho))/g, '$1 os')   // "tem alguma S vencida"
     .replace(/\b(\w{4,}) \1\b/g, '$1')   // "um produto produto na loja"
     .replace(/\bmaquinas\b(?! de)/g, 'aparelhos')
-    .replace(INICIO, '').replace(FINAL, '$1').trim();
+    .replace(INICIO, '').replace(FINAL, '$1').trim());
 }
 
 const ACAO = '(?:abr\\w*|mostr\\w*|me mostr\\w*|ver|quero ver|vai|va|ir|entr\\w*|acess\\w*|me lev\\w*)';
@@ -27,16 +28,45 @@ export const pedeTela = (t, nomes) => new RegExp(`^(?:(?:pode )?${ACAO} )?(?:(?:
 const UNIDADES = { um: 1, uma: 1, dois: 2, duas: 2, tres: 3, quatro: 4, cinco: 5, seis: 6, meia: 6, sete: 7, oito: 8, nove: 9, dez: 10, onze: 11, doze: 12, treze: 13,
   quatorze: 14, catorze: 14, quinze: 15, dezesseis: 16, dezessete: 17, dezoito: 18, dezenove: 19, vinte: 20, trinta: 30, quarenta: 40, cinquenta: 50, sessenta: 60,
   setenta: 70, oitenta: 80, noventa: 90, cem: 100, cento: 100, duzentos: 200, duzentas: 200, trezentos: 300, trezentas: 300, quatrocentos: 400, quinhentos: 500 };
+// Junta o que foi dito: "zero zero meia cinco" → 65, "00 65" → 65, "cento e dois" → 102, "seis cinco" → 65 (dígito por dígito, não soma)
 function numeroFalado(t) {
-  const p = t.split(' ').filter(x => x && x !== 'e' && x !== 'zero');
-  return p.length && p.every(x => UNIDADES[x]) ? p.reduce((s, x) => s + UNIDADES[x], 0) : null;
+  const p = t.split(' ').filter(x => x && x !== 'e');
+  if (!p.length || !p.every(x => x === 'zero' || UNIDADES[x] || /^\d+$/.test(x))) return null;
+  let junto = '', grupo = 0;
+  const fecha = () => { if (grupo) junto += grupo; grupo = 0; };
+  for (const x of p) {
+    const v = UNIDADES[x];
+    if (!v) { fecha(); junto += x === 'zero' ? '0' : x; }
+    else if (grupo && ((grupo % 100 === 0 && v < 100) || (grupo >= 20 && grupo % 10 === 0 && v < 10))) grupo += v;
+    else { fecha(); grupo = v; }
+  }
+  fecha();
+  const n = Number(junto);
+  return n > 0 && n < 10000 ? n : null;
+}
+const PARTE = `(?:\\d+|zero|${Object.keys(UNIDADES).join('|')})`;
+// O número da OS do jeito que o navegador escreve: "os 00 65", "os zero zero 65", "os n 65", "os0065", "status da 0065" → "os 65"
+function arrumarNumeroOS(t) {
+  return t.replace(/\b(?:oss|oes|ose)\b/g, 'os').replace(/\bos(\d{1,5})\b/g, 'os $1')
+    .replace(/\b(a|da|na|essa|status|situacao) (?:s|esse|oeste|hoje|nota|ordem) (\d{1,5})\b/g, '$1 os $2').replace(/^(?:s|esse|oeste|hoje|nota) (0\d{1,4})\b/, 'os $1')
+    .replace(/^((?:(?:qual|o|e|eh|me|ver) )*(?:status|situacao|andamento)) (?:d[aeo] )?(?=\d{1,5}$|zero )/, '$1 da os ').replace(/(^|\b(?:a|da|de|na|essa) )(?=0\d{2,3}\b)/g, '$1os ').replace(/\bos os\b/g, 'os')
+    .replace(/\bos (?:de )?(?:numero|num|nro|n|no|e|eh) (?=\d|zero\b)/g, 'os ')
+    .replace(new RegExp(`\\bos ((?:${PARTE})(?: (?:e )?${PARTE})*)(?=$| )`, 'g'), (tudo, nums) => {
+      const p = nums.split(' ');
+      if (/^20\d\d$/.test(p[0])) return tudo;   // "os 2026 0065"
+      if (!/^(0|zero)/.test(p[0]) && p.length === 1 && !/^\d/.test(p[0])) return tudo;   // "os dois clientes"
+      let ano = '';
+      if (p.length > 1 && /^20\d\d$/.test(p[p.length - 1])) ano = p.pop();
+      const n = numeroFalado(p.join(' '));
+      return n ? `os ${ano ? `${ano} ` : ''}${n}` : tudo;
+    }).replace(/\bos (\d{1,4}) (?:de|do ano de|do ano) (20\d\d)\b/g, 'os $2 $1');
 }
 // "os 67", "os numero sessenta e sete", "os 2026 0067" → { n: 67, ano }
 export function numeroDaOS(t) {
   let m = t.match(/\bos(?: de)?(?: numero)? (20\d\d) ?(\d{1,4})\b/);
   if (m) return { n: Number(m[2]), ano: Number(m[1]) };
   m = t.match(/\bos(?: de)?(?: numero)? (\d{1,4})\b(?! dias| ultim)/) || t.match(/^(?:abr\w*|mostr\w*) a (\d{1,4})$/);
-  if (m) return { n: Number(m[1]), ano: null };
+  if (m) return Number(m[1]) && !/^20[2-9]\d$/.test(m[1]) ? { n: Number(m[1]), ano: null } : null;
   m = t.match(/\bos(?: de)?(?: numero)? ([a-z ]+)$/);
   const n = m && numeroFalado(m[1]);
   return n ? { n, ano: null } : null;

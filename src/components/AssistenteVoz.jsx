@@ -9,9 +9,9 @@ import { usePermissoes } from '../context/PermissoesContext';
 import { ehComputador, navegadorOuve, falar, ouvir, calar } from '../utils/voz';
 import { comando, escolhaFalada } from '../utils/vozOS';
 import { OrbeVoz, LuzVoz } from './OrbeVoz';
-import { FICHAS, fichasDe, temAcesso } from '../assistente/fichas';
+import { FICHAS, fichasDe, temAcesso, produtoFalado } from '../assistente/fichas';
 import { VARIACOES } from '../assistente/variacoes';
-import { seguir, trocarAlvo, lembrar, leitura } from '../assistente/conversa';
+import { seguir, trocarAlvo, lembrar, leitura, limpo, SECRETO } from '../assistente/conversa';
 import { acharFicha, aproximar, parecidas, preparar } from '../assistente/entender';
 
 const PC = ehComputador();
@@ -115,9 +115,15 @@ export default function AssistenteVoz() {
     if (s.ficha) executar(FICHAS.find(f => f.id === s.ficha), s.args, porVoz, s.ler && 'tudo');
     else if (s.ler) mostrar({ ...antes, abrir: false }, porVoz, { ler: s.ler, devagar: s.devagar });
     else if (s.pedir) pedir([s.pedir], porVoz);
+    else if (s.valor) { const v = s.valor, secreto = v.oculto || SECRETO.test(String(v.valor)); mostrar({ texto: `${v.rotulo}:`, fala: secreto ? 'Está na tela.' : `${v.rotulo}: ${v.valor}.`, valores: [v], nota: s.base.nota, para: s.base.para, rotulo: s.base.rotulo, base: s.base }, porVoz); }
+    else if (s.contar) mostrar({ ...antes, texto: `São ${s.contar}.`.replace('São 1.', 'É só 1.'), fala: undefined, abrir: false }, porVoz);
+    else if (s.item) mostrar({ texto: s.item.titulo, fala: `${s.item.titulo}. ${limpo(s.item.detalhe)}`, itens: [s.item], base: m.lista }, porVoz);
+    else if (s.semItem) mostrar({ texto: `A lista só tem ${m.lista.itens.length}.` }, porVoz, { solto: true });
+    else if (s.filtrar) mostrar({ texto: s.filtrar.length ? `${s.filtrar.length} de ${m.lista.itens.length}.` : 'Nenhum deles.', itens: s.filtrar, base: m.lista }, porVoz);
     else if (s.mais) mostrar({ ...antes, texto: 'Os próximos:', fala: 'Veja os próximos na tela.', itens: antes.itens.slice(6) }, porVoz);
     else if (s.voltar) mostrar({ ...m.lista, fala: 'Voltei para a lista.' }, porVoz);
     else if (s.abrir) mostrar({ texto: 'Abrindo.', para: s.abrir, abrir: true }, porVoz);
+    else if (s.escolherAbrir) mostrar({ texto: 'Qual deles?', fala: 'Qual deles? Diga o número.', escolher: true, itens: s.escolherAbrir }, porVoz);
     else if (s.escolher) mostrar({ texto: 'De qual delas?', fala: 'De qual delas? Diga o número.', escolher: true, itens: s.escolher }, porVoz);
     else if (s.qualOS) { m.espera = s.qualOS; mostrar({ texto: 'De qual OS? Diga o número.', pergunta: true }, porVoz); }
     else if (s.semLeitura) mostrar({ texto: 'Esta tela eu ainda não leio inteira. Pergunte o que você quer saber dela.' }, porVoz);
@@ -130,7 +136,7 @@ export default function AssistenteVoz() {
     if (item.para) mostrar({ ...ultima.current, texto: `Abrindo ${item.titulo}.`, fala: 'Abrindo.', valores: [], nota: '', escolher: false, para: item.para, abrir: true }, porVoz);
   }
 
-  function pedir(textos, porVoz) {
+  async function pedir(textos, porVoz) {
     calar(); vez.current++;
     setOuvido(textos[0]); setDigitado('');
     const t = preparar(textos[0]), c = comando(textos[0]), antes = ultima.current;
@@ -140,7 +146,8 @@ export default function AssistenteVoz() {
     if (itens?.length === 1 && !antes.para && /^(pode abrir|abre|abrir|abra|sim|abre ai|mostra|mostrar)$/.test(t)) { usarItem(itens[0], porVoz); return; }
     if (itens?.length) {
       for (const x of textos) {
-        if (!antes.escolher && !ORDINAL.test(preparar(x))) continue;
+        // "e a segunda?" depois de uma lista pede informação (conversa.js); "a segunda" abre
+        if (!antes.escolher && (!ORDINAL.test(preparar(x)) || /^e /.test(preparar(x)))) continue;
         const i = escolhaFalada(preparar(x).replace(/^(abr\w*|quero) /, '').replace(/^(?:(?:a|o|e|da|de|do|os|ano) )+(?=20\d\d$)/, ''), itens.map(o => o.titulo));
         if (typeof i === 'number') { usarItem(itens[i], porVoz); return; }
       }
@@ -156,6 +163,16 @@ export default function AssistenteVoz() {
     if (outro) { continuar(outro, porVoz); return; }
     const { certa, sugestoes } = aproximar(textos[0], fichasDe(acesso.current), VARIACOES);
     if (certa) { executar(certa.ficha, certa.args, porVoz); return; }
+    if (acesso.current.pode('produtos', 'visualizar')) {
+      const minha = ++vez.current;
+      setFase('pensando');
+      let produto = null;
+      // Primeiro o que está no cadastro, em qualquer alternativa que o navegador ouviu; só depois as buscas mais soltas
+      for (const x of textos) produto = produto || await produtoFalado(api, preparar(x)).catch(() => null);
+      if (!produto && !sugestoes.length) produto = await produtoFalado(api, t, true).catch(() => null);
+      if (minha !== vez.current) return;
+      if (produto) { executar(FICHAS.find(f => f.id === 'produto'), produto, porVoz); return; }
+    }
     if (sugestoes.length) {
       mostrar({ texto: 'Não entendi bem. Você quis dizer:', fala: sugestoes.length > 1 ? 'Não entendi bem. Se for um destes, diga o número.' : 'Não entendi bem. Se for isto, diga sim.',
         itens: sugestoes.map(s => ({ titulo: s.frase[0].toUpperCase() + s.frase.slice(1), pedir: { ficha: s.ficha.id, args: s.args } })) }, porVoz, { solto: true });
