@@ -1,5 +1,5 @@
 import { useEffect, useState, useRef } from 'react';
-import { useNavigate, useSearchParams, Link } from 'react-router-dom';
+import { useNavigate, useSearchParams, useLocation, Link } from 'react-router-dom';
 import { ArrowLeft, Search, Camera, ImagePlus, X, ChevronLeft, ChevronRight, Plus, Check, ShieldCheck, Mic } from 'lucide-react';
 import { EscolhaAnalise } from '../components/AnaliseTecnica';
 import { lerNumeroBR } from '../utils/numeroBR';
@@ -23,6 +23,7 @@ export default function NovaOS() {
   const navigate = useNavigate();
   const selos = useSelosClientes();
   const [searchParams] = useSearchParams();
+  const { key } = useLocation();
   const [salvando, setSalvando] = useState(false);
   const [clientes, setClientes] = useState([]);
   const [buscaCliente, setBuscaCliente] = useState('');
@@ -251,6 +252,8 @@ export default function NovaOS() {
   // Nova OS por voz (só no computador): cria na hora ou passa as respostas para a tela
   const [vozAberta, setVozAberta] = useState(false);
   const [temVoz] = useState(ehComputador);
+  // Pedido ao assistente de voz. Tira o ?voz= do endereço, para recarregar a página não ligar o microfone
+  useEffect(() => { if (searchParams.get('voz')) { if (temVoz) setVozAberta(true); navigate('/ordens/nova', { replace: true }); } }, [key]);
   function usarVoz(d, criar) {
     const novo = !d.equipamento_id;
     const dados = { ...form, cliente_id: d.cliente.id, retorno_de: '', equipamento_id: d.equipamento_id || '', problema_descrito: d.problema,

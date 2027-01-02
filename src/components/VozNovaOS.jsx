@@ -21,7 +21,7 @@ export default function VozNovaOS({ tipos, taxa, criando, onFechar, onUsar }) {
   const [dados, setDados] = useState(VAZIO);
   const [passo, setPasso] = useState('cliente');        // um dos PASSOS ou 'conferir'
   const [pergunta, setPergunta] = useState('');
-  const [fase, setFase] = useState('parado');            // falando | ouvindo | parado
+  const [fase, setFase] = useState('parado');            // falando | ligando | ouvindo | parado
   const [parcial, setParcial] = useState('');
   const [erro, setErro] = useState('');
   const [digitado, setDigitado] = useState('');
@@ -47,8 +47,8 @@ export default function VozNovaOS({ tipos, taxa, criando, onFechar, onUsar }) {
 
   async function escuta() {
     const minha = ++vez.current;
-    setErro(''); setParcial(''); setFase('ouvindo');
-    const r = await ouvir({ longo: passoRef.current === 'problema', onParcial: t => minha === vez.current && setParcial(t) });
+    setErro(''); setParcial(''); setFase('ligando');   // 'ouvindo' só quando o microfone liga de verdade
+    const r = await ouvir({ longo: passoRef.current === 'problema', onComecou: () => minha === vez.current && setFase('ouvindo'), onParcial: t => minha === vez.current && setParcial(t) });
     if (minha !== vez.current || r.parado) return;
     if (r.textos) { responder(r.textos); return; }
     if (r.vazio && ++vazios.current < 2) { escuta(); return; }
@@ -262,7 +262,7 @@ export default function VozNovaOS({ tipos, taxa, criando, onFechar, onUsar }) {
 
           {!conferindo && !novo && (
             <div className="flex items-center gap-2 flex-wrap">
-              {fase === 'ouvindo'
+              {fase === 'ligando' ? <span className="text-sm text-slate-600">Ligando o microfone… se o navegador pedir, permita.</span> : fase === 'ouvindo'
                 ? <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-green-700"><Mic size={16} className="animate-pulse"/> Ouvindo… pode falar</span>
                 : <button type="button" disabled={!navegadorOuve()} onClick={() => { calar(); vazios.current = 0; escuta(); }} className="btn-primary">
                     {fase === 'falando' ? <Volume2 size={16}/> : <Mic size={16}/>} {fase === 'falando' ? 'Falar agora' : 'Falar'}

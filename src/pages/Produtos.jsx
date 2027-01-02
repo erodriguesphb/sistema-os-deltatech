@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import { ShoppingCart, History, Plus, Search, Edit, Trash2, Package, AlertTriangle, X, Tag, DollarSign, Layers } from 'lucide-react';
 import api, { fmt } from '../utils/api';
 import { Field, SelectField } from '../components/FormField';
@@ -120,7 +121,10 @@ export default function Produtos({ loja = false }) {
   const isAdmin = usuario?.perfil === 'admin';
   const [modo, setModo] = useViewMode(loja ? 'loja' : 'produtos', loja ? 'blocos' : 'lista');
   const [lista, setLista] = useState([]);
-  const [busca, setBusca] = useState('');
+  const { key, search } = useLocation();
+  const buscaDoLink = new URLSearchParams(search).get('busca') || '';   // link do assistente de voz
+  const [busca, setBusca] = useState(buscaDoLink);
+  useEffect(() => { if (buscaDoLink) setBusca(buscaDoLink); }, [key]);
   const [apenasEsgotados, setApenasEsgotados] = useState(false);
   const [modal, setModal] = useState(false);
   const [editando, setEditando] = useState(null);

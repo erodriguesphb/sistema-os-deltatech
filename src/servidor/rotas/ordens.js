@@ -238,7 +238,7 @@ router.get('/', (req, res) => {
   let sql = `
     SELECT os.id, os.numero, os.status, os.data_entrada, os.data_previsao, os.data_saida,
            os.valor_total, os.problema_descrito, os.updated_at,
-           os.data_pagamento_prometida, os.nf_pj,
+           os.data_pagamento_prometida, os.nf_pj, ${RETORNO} AS retorno,
            c.nome AS cliente_nome, c.telefone AS cliente_telefone,
            e.tipo AS equip_tipo, e.marca AS equip_marca, e.modelo AS equip_modelo,
            u.nome AS tecnico_nome,

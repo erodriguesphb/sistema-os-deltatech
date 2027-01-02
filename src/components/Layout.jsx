@@ -19,6 +19,7 @@ import LembreteCupomModal from './LembreteCupomModal';
 import IndicadorSync from './IndicadorSync';
 import SeloVersao from './SeloVersao';
 import PrevisaoTempo from './PrevisaoTempo';
+import AssistenteVoz, { BotaoAssistente } from './AssistenteVoz';
 import EquipamentoPronto, { useProntos, semAviso } from './EquipamentoPronto';
 import AtualizarSozinho from './AtualizarSozinho';
 import { lerUsoResumo } from '../servidor/usoGithub';
@@ -691,6 +692,7 @@ export default function Layout() {
           {/* Hora, Nova OS, sino e tema no mobile header */}
           <div className="ml-auto flex items-center gap-1">
             <span className="mr-1 flex items-center gap-1"><RelogioTopo compacto /><span className="hidden sm:block"><PrevisaoTempo compacto /></span></span>
+            <BotaoAssistente compacto />
             <IndicadorSync compacto />
             {pode('ordens', 'criar') && (
               <Link to="/ordens/nova" title="Nova OS" className="p-1.5 rounded-lg bg-blue-700 text-white hover:bg-blue-800"><Plus size={18} /></Link>
@@ -713,6 +715,7 @@ export default function Layout() {
         >
           <div className="flex items-center gap-2.5"><RelogioTopo /><PrevisaoTempo /></div>
           <div className="flex items-center gap-2">
+            <BotaoAssistente />
             <IndicadorSync />
             {pode('ordens', 'criar') && (
               <Link to="/ordens/nova" className="btn-primary py-1.5"><Plus size={16} /> Nova OS</Link>
@@ -731,6 +734,8 @@ export default function Layout() {
           <AtualizarSozinho onAtualizar={atualizarConteudo} />
         </main>
       </div>
+
+      <AssistenteVoz />
 
       {/* Painel de Personalização */}
       <PainelPersonalizacao

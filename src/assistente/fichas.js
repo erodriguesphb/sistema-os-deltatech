@@ -1,0 +1,310 @@
+// Tudo o que o assistente de voz sabe fazer. TODA FUNÇÃO NOVA DO SISTEMA GANHA UMA FICHA AQUI (regra do projeto).
+//   exemplos  – frases mostradas na ajuda (a primeira precisa funcionar sempre: o teste confere)
+//   permissao – ['modulo','acao'], 'admin' ou null. O servidor confere de novo.
+//   quando(t) – recebe a frase já preparada (sem acento nem pontuação) e devolve os dados do pedido, true ou null
+//   responder – usa as MESMAS rotas das telas, para os números baterem. Devolve:
+//     texto (na tela) · fala (em voz alta; sem ela, fala o texto) · valores [{rotulo, valor}] (dinheiro: SÓ na tela, nunca falado)
+//     itens [{ titulo, detalhe, para | pedir: { ficha, args } }] · para (link da tela) · abrir: true = já abre a tela
+// Só consulta e abre telas: nada aqui grava. Gravar exige clique da pessoa (etapa 2).
+// A ordem importa: vale a primeira ficha que reconhecer a frase.
+import { fmt, STATUS_LABELS } from '../utils/api.js';
+import { normalizar } from '../utils/texto.js';
+import { tempoAtual, descrever } from '../utils/tempo.js';
+import { acharClientes } from '../utils/vozOS.js';
+import { chaveMesLoja, infoMesLoja } from '../utils/mesLoja.js';
+import { numeroDaOS, querAbrir, pedeTela, periodoFalado, nomeApos } from './entender.js';
+
+const n = (q, um, varios) => `${q === 0 ? 'Nenhuma' : q} ${q === 0 || q === 1 ? um : varios}`;
+const nm = (q, um, varios) => `${q === 0 ? 'Nenhum' : q} ${q === 0 || q === 1 ? um : varios}`;
+const equip = o => [o.equip_tipo, o.equip_marca, o.equip_modelo].filter(Boolean).join(' ') || 'aparelho não informado';
+const itemOS = (o, extra) => ({ titulo: `${o.numero} · ${o.cliente_nome || 'sem cliente'}`, detalhe: [equip(o), extra || STATUS_LABELS[o.status]].filter(Boolean).join(' · '), para: `/ordens/${o.id}` });
+const hojeISO = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const SEM_PERIODO = { texto: 'Esse período eu ainda não sei calcular. Veja nos Relatórios.', para: '/relatorios', rotulo: 'Abrir Relatórios' };
+
+const TELAS = [
+  ['Painel', '/', 'painel|dashboard|inicio|tela inicial|pagina inicial', null],
+  ['Ordens de Serviço', '/ordens', 'os', ['ordens', 'visualizar']],
+  ['Clientes', '/clientes', 'clientes', ['clientes', 'visualizar']],
+  ['Serviços', '/servicos', 'servicos', ['servicos', 'visualizar']],
+  ['Peças / Estoque', '/produtos', 'pecas|estoque|pecas e estoque|pecas estoque', ['produtos', 'visualizar']],
+  ['Loja', '/loja', 'loja|vitrine', ['produtos', 'visualizar']],
+  ['Cupons', '/cupons', 'cupons|cupom', ['cupons', 'visualizar']],
+  ['Relatórios', '/relatorios', 'relatorios?', ['relatorios', 'visualizar']],
+  ['MEI e contador', () => `/relatorios?mei=${new Date().getFullYear()}`, 'mei|contador|mei e contador', 'admin'],
+  ['Usuários', '/usuarios', 'usuarios', 'admin'],
+  ['Permissões', '/permissoes', 'permissoes', 'admin'],
+  ['Mensagens do WhatsApp', '/mensagens-whatsapp', 'whatsapp|mensagens|mensagens do whatsapp', 'admin'],
+  ['Dados da Empresa', '/dados-empresa', 'dados da empresa|empresa', 'admin'],
+  ['Sincronização', '/sincronizacao', 'sincronizacao', 'admin'],
+  ['Uso do GitHub', '/uso-github', 'uso do github|github', 'admin'],
+];
+
+const SITUACOES = [
+  ['aguardando_peca', /\b(aguardando|esperando|espera de) (a |as |por )?pecas?\b/],
+  ['aguardando_cliente', /\b(aguardando|esperando) (o |a )?(resposta d[oe] )?clientes?\b|\bsem resposta\b/],
+  ['em_andamento', /\b(em )?andamento\b|\bbancada\b/],
+  ['orcamento', /\borcamentos?\b/],
+  ['entregue', /\bentregues?\b/],
+  ['sem_reparo', /\bsem reparo\b/],
+  ['cancelado', /\bcancelad[oa]s?\b/],
+];
+
+// Um cliente só → ele; vários → lista para escolher (e o pedido continua com o escolhido)
+async function escolherCliente(api, nome, ficha, args) {
+  const { data } = await api.get('/clientes');
+  const { certo, lista } = acharClientes(nome, data);
+  if (certo || lista.length === 1) return { cliente: certo || lista[0] };
+  if (!lista.length) return { resposta: { texto: `Não achei o cliente "${nome}" no cadastro.`, para: '/clientes', rotulo: 'Abrir Clientes' } };
+  return { resposta: { texto: `Achei ${lista.length} clientes parecidos. Qual deles?`, escolher: true,
+    itens: lista.slice(0, 6).map(c => ({ titulo: c.nome, detalhe: c.telefone || '', pedir: { ficha, args: { ...args, cliente: c } } })) } };
+}
+
+// Palavras todas presentes, sem ligar para plural nem para espaço ("480 giga" acha "480GB")
+function procurar(lista, termo) {
+  const palavras = termo.replace(/\bgigas?\b/g, 'gb').replace(/\bteras?\b/g, 'tb').split(' ').filter(p => p && !/^(de|do|da|o|a|os|as|um|uma|para|pra|algum|alguma)$/.test(p));
+  if (!palavras.length) return [];
+  return lista.filter(p => {
+    const t = normalizar([p.nome, p.categoria, p.marca, p.modelo, p.codigo, p.codigo_interno].filter(Boolean).join(' ')), junto = t.replace(/\s/g, '');
+    return p.ativo !== 0 && palavras.every(w => { const r = w.length > 3 ? w.replace(/s$/, '') : w; return t.includes(r) || junto.includes(r); });
+  });
+}
+
+export const FICHAS = [
+  {
+    id: 'ajuda', permissao: null, exemplos: ['O que você sabe fazer?'],
+    quando: t => /^(ajuda|comandos|socorro)$|\b(que|quais)\b.*\bvoce\b.*\b(faz|fazer|sabe|pode|consegue)\b|^o que (posso|da para) (falar|perguntar|pedir)/.test(t) || null,
+    responder: ({ liberadas }) => ({ texto: 'Você pode pedir, por exemplo:', fala: 'Veja na tela alguns exemplos do que eu sei fazer.', frases: liberadas.map(f => f.exemplos[0]).filter(Boolean).slice(1) }),
+  },
+  {
+    id: 'alterar', permissao: null, exemplos: [],
+    quando: t => /^(muda|mudar|mude|altera|alterar|altere|troca|trocar|apaga|apagar|apague|exclui|excluir|exclua|deleta|deletar|cancela|cancelar|cancele|marca|marcar|marque|avisa|avisar|avise|vende|vender|paga|pagar|recebe|receber|entrega|entregar|finaliza|finalizar|coloca|colocar|adiciona|adicionar|manda|mandar|envia|enviar)\b .+/.test(t) || null,
+    responder: () => ({ texto: 'Por enquanto eu só consulto, abro telas e começo uma OS nova. Alterar, só na tela.' }),
+  },
+  {
+    id: 'quem', permissao: null, exemplos: ['Quem está usando o sistema?'],
+    quando: t => /\bquem (sou eu|esta (usando|logado|conectado))\b|\bcom quem\b.*\bfalando\b|\bqual (o )?meu usuario\b/.test(t) || null,
+    responder: ({ usuario }) => ({ texto: `O sistema está aberto com o usuário ${usuario?.nome}, ${usuario?.perfil === 'admin' ? 'Administrador' : 'técnico'}. Não reconheço a pessoa pela voz.` }),
+  },
+  {
+    id: 'hora', permissao: null, exemplos: ['Que horas são?'],
+    quando: t => /\bque horas? (sao|e)\b|\bque dia (e|eh) hoje\b|\bdata de hoje\b/.test(t) || null,
+    responder: () => { const d = new Date(); return { texto: `${d.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' })}, ${d.getHours()}h${String(d.getMinutes()).padStart(2, '0')}.` }; },
+  },
+  {
+    id: 'tempo', permissao: null, exemplos: ['Quantos graus está fazendo?'],
+    quando: t => (/\bgraus?\b|\btemperatura\b|\b(vai|esta) (chover|chovendo)\b|\bprevisao do tempo\b|\bcomo (esta|vai estar|fica) o (tempo|clima)\b|^(tempo|clima)( hoje)?$/.test(t) ? { outroDia: /\bamanha\b|\bsemana\b|\b(segunda|terca|quarta|quinta|sexta|sabado|domingo)\b/.test(t) } : null),
+    responder({ args }) {
+      const r = tempoAtual();
+      if (!r) return { texto: 'A previsão do tempo não carregou agora.' };
+      if (args.outroDia) return { texto: 'Eu só digo o tempo de agora. Os próximos dias aparecem ao clicar na temperatura, ao lado do relógio.' };
+      const mm = Math.round(r.dias[0]?.chuva || 0);
+      return { texto: `Parnaíba agora: ${Math.round(r.atual.temp)} graus, ${descrever(r.atual.codigo).toLowerCase()}. ${mm ? `Chuva prevista para hoje: ${mm} ${mm === 1 ? 'milímetro' : 'milímetros'}.` : 'Sem chuva relevante prevista para hoje.'}`, nota: 'É previsão, não medição. A dos próximos dias está ao lado do relógio.' };
+    },
+  },
+  {
+    id: 'nova-os', permissao: ['ordens', 'criar'], exemplos: ['Criar uma OS'],
+    quando: t => (!/\d/.test(t) && /\b(nova|outra) os\b|\b(cri\w+|cadastr\w+|faz|fazer|registr\w+|lanc\w+) (uma |a )?(nova )?os\b|^(quero )?abr\w+ (uma |nova )(nova )?os\b/.test(t)) || null,
+    responder: () => ({ texto: 'Vamos criar a OS.', fala: '', para: '/ordens/nova?voz=1', abrir: true }),
+  },
+  {
+    id: 'tela', permissao: null, exemplos: ['Abrir Relatórios', 'Ir para o Painel', 'Abrir Clientes', 'Abrir Loja'],
+    quando: t => { const x = TELAS.find(([, , nomes]) => pedeTela(t, nomes)); return x ? { nome: x[0], rota: typeof x[1] === 'function' ? x[1]() : x[1], exige: x[3] } : null; },
+    permissaoDe: a => a.exige,
+    responder: ({ args }) => ({ texto: `Abrindo ${args.nome}.`, para: args.rota, abrir: true }),
+  },
+  {
+    id: 'os-numero', permissao: ['ordens', 'visualizar'], exemplos: ['Como está a OS 2?', 'Abrir a OS 2'],
+    quando: t => { const a = numeroDaOS(t); return a && { ...a, abrir: querAbrir(t) }; },
+    async responder({ api, args }) {
+      const { data } = await api.get('/ordens');
+      const achadas = data.filter(o => { const [, ano, seq] = String(o.numero).split('-'); return Number(seq) === args.n && (!args.ano || Number(ano) === args.ano); });
+      if (!achadas.length) return { texto: `Não achei a OS ${args.n}${args.ano ? ` de ${args.ano}` : ''}.` };
+      if (achadas.length > 1) return { texto: `Existe a OS ${args.n} em mais de um ano. Qual delas?`, escolher: true, itens: achadas.map(o => itemOS(o)) };
+      const o = achadas[0];
+      if (args.abrir) return { texto: `Abrindo a ${o.numero}.`, fala: `Abrindo a OS ${args.n}.`, para: `/ordens/${o.id}`, abrir: true };
+      return { texto: `${o.numero}: ${STATUS_LABELS[o.status]}.`, fala: `OS ${args.n}: ${STATUS_LABELS[o.status]}. ${equip(o)}.`, para: `/ordens/${o.id}`, rotulo: 'Abrir a OS',
+        itens: [{ titulo: o.cliente_nome || 'sem cliente', detalhe: [equip(o), o.problema_descrito, `entrou em ${fmt.data(o.data_entrada)}`].filter(Boolean).join(' · '), para: `/ordens/${o.id}` }] };
+    },
+  },
+  {
+    id: 'ultima-os', permissao: ['ordens', 'visualizar'], exemplos: ['Qual a última OS aberta?'],
+    quando: t => (/\bultim[oa]s?\b/.test(t) && /\b(os|aparelho|equipamento)\b/.test(t) && !/\bmes\b|\bsemana\b|\bdias\b|\b(do|da) (cliente )?(?!os\b|loja\b|sistema\b)\w+$/.test(t) ? { entregue: /\bentreg|\bsaiu\b/.test(t) } : null),
+    async responder({ api, args }) {
+      const { data } = await api.get('/ordens');
+      const l = args.entregue ? data.filter(o => o.status === 'entregue').sort((a, b) => String(b.data_saida || '').localeCompare(String(a.data_saida || ''))) : data;
+      const o = l[0];
+      if (!o) return { texto: 'Ainda não há nenhuma.' };
+      const quando = args.entregue ? `saiu em ${fmt.data(o.data_saida)}` : `entrou em ${fmt.data(o.data_entrada)}`;
+      return { texto: `A última é a ${o.numero}, ${quando}.`, fala: `É a OS ${Number(o.numero.split('-')[2])}: ${equip(o)}, ${STATUS_LABELS[o.status]}.`, itens: [itemOS(o)], para: `/ordens/${o.id}`, rotulo: 'Abrir a OS' };
+    },
+  },
+  {
+    id: 'a-receber', permissao: ['ordens', 'visualizar'], exemplos: ['Quem está devendo?'],
+    quando: t => /\b(deve|devem|devendo|devedor\w*|fiado|cobrancas?|inadimplent\w+)\b|\b(a|para|pra) receber\b|\bnao pag(ou|aram)\b|\baguardando (o )?pagamento\b|\bpagamentos? (atrasad|pendent|vencid|em aberto)/.test(t) || null,
+    async responder({ api, admin }) {
+      const { data } = await api.get('/ordens/cobrancas');
+      const atrasadas = data.filter(o => o.situacao === 'atrasado').length;
+      return { texto: `${n(data.length, 'OS aguardando pagamento', 'OS aguardando pagamento')}${atrasadas ? `, ${atrasadas} com a data vencida` : ''}.`,
+        valores: admin && data.length ? [{ rotulo: 'Total a receber', valor: fmt.moeda(data.reduce((s, o) => s + (o.valor_total || 0), 0)) }] : [],
+        itens: data.map(o => itemOS(o, `${o.data_pagamento_prometida ? `combinado para ${fmt.data(o.data_pagamento_prometida)}` : 'sem data combinada'}${admin ? ` · ${fmt.moeda(o.valor_total)}` : ''}`)),
+        para: '/ordens?status=aguardando_pagamento', rotulo: 'Ver na tela' };
+    },
+  },
+  {
+    id: 'vendas-loja', permissao: 'admin', exemplos: ['Quanto a Loja vendeu hoje?', 'Vendas da Loja no mês'],
+    quando: t => (/\b(vendas?|vendeu|vendemos|vendi|vendido)\b/.test(t) ? { p: periodoFalado(t) } : null),
+    async responder({ api, args }) {
+      const p = args.p || periodoFalado('mes');
+      if (p.tipo !== 'hoje' && !(p.tipo === 'mes' && p.chave === chaveMesLoja())) return { texto: 'Das vendas da Loja eu só sei hoje e o mês atual. O resto está na tela da Loja.', para: '/loja', rotulo: 'Abrir a Loja' };
+      const { data } = await api.get(`/loja/vendas?${p.tipo === 'hoje' ? 'dias=1' : 'periodo=mes'}`);
+      const ok = data.filter(v => !v.desfeita_em), soma = c => ok.reduce((s, v) => s + (v[c] || 0), 0);
+      const qtd = new Set(ok.map(v => v.grupo)).size;
+      return { texto: `Loja, ${p.nome}: ${n(qtd, 'venda', 'vendas').toLowerCase()}.`, fala: `${n(qtd, 'venda', 'vendas')} na Loja. Os valores estão na tela.`,
+        valores: [{ rotulo: 'Entrou', valor: fmt.moeda(soma('entrou')) }, { rotulo: 'Líquido da Loja', valor: fmt.moeda(soma('entrou') - soma('custo')) }], para: '/loja', rotulo: 'Abrir a Loja' };
+    },
+  },
+  {
+    id: 'os-entradas', permissao: ['ordens', 'visualizar'], exemplos: ['Quantas OS entraram hoje?', 'Quantas OS entraram este mês?'],
+    quando: t => (/\b(os|aparelhos?|equipamentos?)\b/.test(t) && (/\b(entr(ou|aram|adas?)|cheg(ou|aram)|receb(i|emos|idas?))\b/.test(t) || (/\bquant/.test(t) && periodoFalado(t) && !/\b(abert|entreg|cancel|pront|atras)/.test(t))) ? { p: periodoFalado(t) } : null),
+    async responder({ api, args }) {
+      const p = args.p || periodoFalado('mes');
+      if (p.tipo === 'outro') return SEM_PERIODO;
+      const { data } = await api.get(`/ordens?periodo_inicio=${p.inicio}&periodo_fim=${p.fim}`);
+      const novas = data.filter(o => !o.retorno), ret = data.length - novas.length;   // retorno em garantia não é OS nova
+      return { texto: `${n(novas.length, 'OS nova', 'OS novas')}: ${p.nome}.${ret ? ` Mais ${ret} de retorno em garantia.` : ''}`, itens: data.map(o => itemOS(o, `${STATUS_LABELS[o.status]}${o.retorno ? ' · retorno' : ''}`)) };
+    },
+  },
+  {
+    id: 'dinheiro', permissao: 'admin', exemplos: ['Quanto entrou este mês?', 'Quanto entrou hoje?', 'Qual o líquido do mês passado?'],
+    quando: t => (/\b(entrou|faturou|faturei|faturamos|faturamento|liquido|lucr\w+|ganhei|ganhou|ganhamos|recebi|recebemos|dinheiro|bruto)\b|\b(no|em|do) caixa\b/.test(t) ? { p: periodoFalado(t) } : null),
+    async responder({ api, args }) {
+      const p = args.p || periodoFalado('mes');
+      if (p.tipo === 'hoje') {
+        const { data } = await api.get('/relatorios/dashboard');
+        return { texto: 'Dinheiro das OS, hoje:', fala: 'O valor de hoje está na tela.', valores: [{ rotulo: 'Entrou hoje', valor: fmt.moeda(data.faturamento_hoje) }], para: '/relatorios', rotulo: 'Abrir Relatórios' };
+      }
+      if (p.tipo === 'ontem' || p.tipo === 'semana') {   // as mesmas OS do "Líquido do mês", só dos dias pedidos (a semana pode pegar dois meses da loja)
+        const dia = s => new Date(...s.split('-').map((x, i) => Number(x) - (i === 1)));
+        const chaves = [...new Set([chaveMesLoja(dia(p.inicio)), chaveMesLoja(dia(p.fim))])];
+        const ordens = (await Promise.all(chaves.map(c => api.get(`/relatorios/caixa-mes?mes=${c}`)))).flatMap(r => r.data.ordens)
+          .filter(o => { const d = String(o.pago_em).slice(0, 10); return d >= p.inicio && d <= p.fim; });
+        const soma = c => ordens.reduce((s, o) => s + (o[c] || 0), 0);
+        return { texto: `Dinheiro das OS, ${p.nome}:`, fala: 'Os valores estão na tela.', nota: 'Sem a Loja e sem aluguel e luz.',
+          valores: [{ rotulo: 'Entrou', valor: fmt.moeda(soma('valor_total')) }, { rotulo: 'Custos das OS', valor: fmt.moeda(soma('custo_total')) }, { rotulo: 'Líquido', valor: fmt.moeda(soma('liquido')) }], para: '/relatorios', rotulo: 'Abrir Relatórios' };
+      }
+      if (p.tipo !== 'mes') return SEM_PERIODO;
+      const { data } = await api.get(`/relatorios/caixa-mes?mes=${p.chave}`);
+      return { texto: `Dinheiro das OS, ${infoMesLoja(p.chave).nome}:`, fala: 'Os valores estão na tela.', nota: `Mês da loja, ${p.nome.match(/\((.+)\)/)[1]}. Sem a Loja e sem aluguel e luz.`,
+        valores: [{ rotulo: 'Entrou', valor: fmt.moeda(data.bruto) }, { rotulo: 'Custos das OS', valor: fmt.moeda(data.custos) }, { rotulo: 'Líquido do mês', valor: fmt.moeda(data.liquido) }], para: '/relatorios', rotulo: 'Abrir Relatórios' };
+    },
+  },
+  {
+    id: 'estoque-baixo', permissao: ['produtos', 'visualizar'], exemplos: ['O que está em falta no estoque?'],
+    quando: t => /\b(estoque|pecas?|produtos?)\b.*\b(baixo|em falta|faltando|acab\w+|zerad\w+|minimo|critico)\b|\b(falta|faltando|acabou|acabando|comprar)\b.*\b(estoque|pecas?)\b|^o que (esta )?(faltando|falta|acabou)\b|\b(preciso|precisa|tem que|devo) comprar\b/.test(t) || null,
+    async responder({ api }) {
+      const { data } = await api.get('/relatorios/dashboard');
+      const l = data.estoque_critico, falta = l.filter(p => p.estoque <= 0).length;
+      return { texto: l.length ? `${nm(falta, 'item em falta', 'itens em falta')} e ${l.length - falta} com estoque baixo.` : 'Nenhuma peça em falta ou com estoque baixo.',
+        itens: l.map(p => ({ titulo: p.nome, detalhe: `${p.estoque} em estoque · mínimo ${p.estoque_minimo}`, para: `/produtos?busca=${encodeURIComponent(p.nome)}` })), para: '/produtos', rotulo: 'Abrir Peças' };
+    },
+  },
+  {
+    id: 'produto', permissao: ['produtos', 'visualizar'], exemplos: ['Tem SSD no estoque?', 'Quanto custa a formatação?'],
+    quando: t => {
+      let m = t.match(/\b(?:quanto (?:custa|e|ta|esta|sai|fica|cobr\w+)|precos?|valor)\b(?: (?:de|do|da|o|a|um|uma|por|pela|pelo|para|pra))* (.+)$/);
+      if (m) return { termo: m[1], preco: true };
+      m = t.match(/\bestoque (?:de|do|da) (.+)$/) || t.match(/\b(?:tem|temos|tenho|existe|quantos|quantas|procur\w+|busc\w+|ach\w+)\b (?:tem |temos )?(.+?) (?:no|em|na|nas|nos) (?:estoque|loja|pecas)$/)
+        || t.match(/^(?:quantos|quantas) (.+?) (?:tem|temos|tenho)$/);
+      if (!m) m = /\bos\b|\bclientes?\b|\bgarantia\b/.test(t) ? null : t.match(/^(?:tem|temos|procur\w+) (.+)$/);
+      const termo = m?.[1].replace(/ (tem|temos|tenho)$/, '');
+      return termo && !/^(os|clientes?|orcamentos?|aparelhos?|equipamentos?)\b/.test(termo) ? { termo, preco: false } : null;
+    },
+    async responder({ api, args, pode }) {
+      const veServicos = args.preco && pode('servicos', 'visualizar');
+      const [pecas, loja, servicos] = await Promise.all([api.get('/produtos'), api.get('/loja'), veServicos ? api.get('/servicos?ativo=1') : { data: [] }]);
+      const de = (r, onde, rota) => procurar(r.data, args.termo).map(p => ({ p, item: { titulo: p.nome, para: rota === '/servicos' ? rota : `${rota}?busca=${encodeURIComponent(p.nome)}`,
+        detalhe: `${onde} · ${fmt.moeda(p.preco_venda ?? p.preco)}${p.estoque === undefined ? '' : ` · ${p.estoque} em estoque`}` } }));
+      const achados = [...de(pecas, 'Peças', '/produtos'), ...de(loja, 'Loja', '/loja'), ...de(servicos, 'Serviço', '/servicos')];
+      if (!achados.length) return { texto: `Não achei "${args.termo}" ${veServicos ? 'nas peças, na Loja nem nos serviços' : 'nas peças nem na Loja'}.`, para: '/produtos', rotulo: 'Abrir Peças' };
+      const um = achados.length === 1 && achados[0].p;
+      const fala = um ? (args.preco ? `${um.nome}: ${fmt.moeda(um.preco_venda ?? um.preco)}.` : um.estoque > 0 ? `Tem. ${um.nome}: ${um.estoque} em estoque.` : `${um.nome} está em falta.`)
+        : args.preco ? `Achei ${achados.length}. Os preços estão na tela.` : `Achei ${achados.length}, ${achados.filter(a => a.p.estoque > 0).length} com estoque.`;
+      return { texto: fala, itens: achados.map(a => a.item) };
+    },
+  },
+  {
+    id: 'os-cliente', permissao: ['ordens', 'visualizar'], exemplos: ['Quais as OS do cliente Maria?'],
+    quando: t => { const nome = nomeApos(t, '(?:os|aparelhos?|equipamentos?|orcamentos?|conserto|notebook|celular|computador|tablet) (?:do|da|de)'); return nome && { nome }; },
+    async responder({ api, args }) {
+      const r = args.cliente ? { cliente: args.cliente } : await escolherCliente(api, args.nome, 'os-cliente', args);
+      if (r.resposta) return r.resposta;
+      const { data } = await api.get(`/ordens?cliente_id=${r.cliente.id}`);
+      const abertas = data.filter(o => !['entregue', 'sem_reparo', 'cancelado'].includes(o.status));
+      return { texto: `${r.cliente.nome}: ${data.length} OS, ${abertas.length} ainda na loja ou a receber.`, fala: abertas.length === 1 ? `Uma em aberto: ${equip(abertas[0])}, ${STATUS_LABELS[abertas[0].status]}.` : `${data.length} OS, ${abertas.length} em aberto.`,
+        itens: [...abertas, ...data.filter(o => !abertas.includes(o))].map(o => itemOS(o)), para: `/clientes/${r.cliente.id}`, rotulo: 'Abrir o cadastro' };
+    },
+  },
+  {
+    id: 'telefone', permissao: ['clientes', 'visualizar'], exemplos: ['Qual o telefone do cliente Maria?'],
+    quando: t => { const nome = nomeApos(t, 'telefone|contato|zap|whatsapp|numero'); return nome && { nome }; },
+    async responder({ api, args }) {
+      const r = args.cliente ? { cliente: args.cliente } : await escolherCliente(api, args.nome, 'telefone', args);
+      if (r.resposta) return r.resposta;
+      const c = r.cliente;
+      return { texto: c.telefone ? `${c.nome}: ${c.telefone}` : `${c.nome} está sem telefone no cadastro.`, fala: c.telefone ? 'O telefone está na tela.' : undefined, para: `/clientes/${c.id}`, rotulo: 'Abrir o cadastro' };
+    },
+  },
+  {
+    id: 'cliente', permissao: ['clientes', 'visualizar'], exemplos: ['Abrir o cadastro do cliente Maria'],
+    quando: t => { if (/\b(aguardando|esperando)\b/.test(t)) return null; const nome = nomeApos(t, 'cadastro|ficha|cliente'); return nome && { nome }; },
+    async responder({ api, args }) {
+      const r = args.cliente ? { cliente: args.cliente } : await escolherCliente(api, args.nome, 'cliente', args);
+      return r.resposta || { texto: `Abrindo o cadastro de ${r.cliente.nome}.`, para: `/clientes/${r.cliente.id}`, abrir: true };
+    },
+  },
+  {
+    id: 'clientes-total', permissao: ['clientes', 'visualizar'], exemplos: ['Quantos clientes temos?'],
+    quando: t => /^quantos clientes( (tem|temos|tenho|cadastrados|estao cadastrados|no cadastro|a loja tem))*$/.test(t) || null,
+    responder: async ({ api }) => ({ texto: `${(await api.get('/relatorios/dashboard')).data.total_clientes} clientes cadastrados.`, para: '/clientes', rotulo: 'Abrir Clientes' }),
+  },
+  {
+    id: 'prontas', permissao: ['ordens', 'visualizar'], exemplos: ['Quais aparelhos estão prontos?'],
+    quando: t => /\bpront[oa]s?\b|\bfinalizad[oa]s?\b|\bretirad\w*\b|\bretirar\b|\bquem\b.*\bavisar\b/.test(t) || null,
+    async responder({ api }) {
+      const { data } = await api.get('/ordens/prontas'), faltam = data.filter(o => o.situacao !== 'avisado').length;
+      const diz = { avisar: 'falta avisar o cliente', avisado: 'cliente já avisado', lembrar: 'avisado, mas não retirou: lembrar' };
+      return { texto: data.length ? `${nm(data.length, 'aparelho pronto', 'aparelhos prontos')}, ${faltam} para avisar.` : 'Nenhum aparelho pronto esperando retirada.', itens: data.map(o => itemOS(o, diz[o.situacao])), para: '/ordens?status=finalizado', rotulo: 'Ver na tela' };
+    },
+  },
+  {
+    id: 'atrasadas', permissao: ['ordens', 'visualizar'], exemplos: ['Quais OS estão atrasadas?'],
+    quando: t => /\batrasad[oa]s?\b|\b(fora|passou) do prazo\b|\bvencid[oa]s?\b/.test(t) || null,
+    async responder({ api }) {
+      const l = (await api.get('/ordens/abertas')).data.filter(o => o.data_previsao && o.data_previsao.slice(0, 10) < hojeISO() && !['finalizado', 'aguardando_pagamento'].includes(o.status));
+      return { texto: l.length ? `${l.length} OS com a previsão de entrega vencida.` : 'Nenhuma OS com a previsão de entrega vencida.', itens: l.map(o => itemOS(o, `previsão ${fmt.data(o.data_previsao)} · ${STATUS_LABELS[o.status]}`)) };
+    },
+  },
+  {
+    id: 'situacao', permissao: ['ordens', 'visualizar'], exemplos: ['Quais OS estão aguardando peça?', 'Quantos orçamentos temos?', 'OS em andamento'],
+    quando: t => { const s = SITUACOES.find(([, re]) => re.test(t)); return s ? { status: s[0], p: periodoFalado(t) } : null; },
+    async responder({ api, args }) {
+      const { data } = await api.get(`/ordens?status=${args.status}`);
+      return { texto: `${data.length || 'Nenhuma'} OS em "${STATUS_LABELS[args.status]}"${args.p ? ', contando desde o início' : ''}.`, fala: `${STATUS_LABELS[args.status]}: ${data.length || 'nenhuma'} OS${args.p ? ', desde o início' : ''}.`,
+        itens: data.map(o => itemOS(o, `entrou em ${fmt.data(o.data_entrada)}`)), para: `/ordens?status=${args.status}`, rotulo: 'Ver na tela' };
+    },
+  },
+  {
+    id: 'abertas', permissao: ['ordens', 'visualizar'], exemplos: ['Quais OS estão abertas?'],
+    quando: t => /\bos\b.*\b(abert[oa]s?|pendentes?|paradas?)\b|\bem aberto\b|\b(tem|tenho|temos|falta|ha)\b.*\b(pra|para|que|a) fazer\b|^quantas os( (tem|temos|tenho|estao|na loja|ha))*$/.test(t) || null,
+    async responder({ api }) {
+      const { data } = await api.get('/ordens/abertas');
+      const l = data.filter(o => o.status !== 'finalizado'), prontas = data.length - l.length;   // mesmo número do Painel
+      return { texto: `${n(l.length, 'OS em aberto', 'OS em aberto')}${prontas ? `, e mais ${prontas} ${prontas === 1 ? 'pronta' : 'prontas'} para retirada` : ''}.`, nota: l.length > 1 ? 'Da mais parada para a mais nova.' : '', itens: l.map(o => itemOS(o)), para: '/ordens?status=ativas', rotulo: 'Ver na tela' };
+    },
+  },
+];
+
+export function temAcesso(exige, { usuario, pode }) {
+  return !exige || (exige === 'admin' ? usuario?.perfil === 'admin' : pode(exige[0], exige[1]));
+}
+export const fichasDe = ctx => FICHAS.filter(f => temAcesso(f.permissao, ctx));

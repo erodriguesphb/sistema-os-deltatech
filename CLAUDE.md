@@ -345,6 +345,16 @@ Relatórios → botão **"MEI e contador"** (`MeiContador.jsx`, rota `src/servid
 - Se o cliente já trouxe um aparelho do mesmo tipo, pergunta se é o mesmo. Com aparelho na garantia, avisa para usar "Completar na tela" e marcar o retorno.
 - O áudio vai do navegador para o Google ou a Microsoft virar texto. O sistema não guarda áudio, e a senha do aparelho não é perguntada.
 
+## Assistente de voz no topo (Versão 16.2, 02/01/2027)
+
+- Botão **Assistente** no topo (ou **F2**), só no computador, gratuito e sem IA. Tela em `AssistenteVoz.jsx`; entendimento em `src/assistente/entender.js`.
+- **Tudo o que ele sabe está em `src/assistente/fichas.js`. TODA FUNÇÃO OU TELA NOVA DO SISTEMA GANHA UMA FICHA LÁ** (pedido do dono: ele precisa conhecer o que for criado), com as frases em `scripts/testar-assistente.mjs`. Rode `node scripts/testar-assistente.mjs` antes de publicar. A ordem das fichas importa.
+- **Etapa 1 (pronta):** consultar, abrir telas e começar a Nova OS por voz. Não grava nada. **Etapa 2:** preparar ações, sempre com clique para confirmar. **Etapa 3:** cupons, MEI e relatórios em detalhe.
+- Usa as mesmas rotas das telas, para os números e as permissões baterem. A pessoa é a do login: não reconhece pela voz.
+- **Dinheiro e telefone só na tela, nunca em voz alta** (pode ter cliente perto). Preço de venda pode ser falado.
+- Período que ele não sabe calcular: diz que não sabe, nunca responde com outro. "Mês" é o mês da loja.
+- Só ouve depois do clique e para no silêncio. Não fica escutando a loja, porque o áudio vai para o Google ou a Microsoft. Conversas não são guardadas.
+
 ## Canceladas e filtro por status (Versão 12.1, 28/12/2026)
 
 - Painel → "OS por Status" conta também as canceladas (antes ficavam escondidas).

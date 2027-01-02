@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, useSearchParams, useNavigate } from 'react-router-dom';
+import { Link, useSearchParams, useNavigate, useLocation } from 'react-router-dom';
 import { Plus, Search, ChevronRight, FileText } from 'lucide-react';
 import api, { fmt, STATUS_LABELS, STATUS_COLORS } from '../utils/api';
 import { usePermissoes } from '../context/PermissoesContext';
@@ -35,6 +35,9 @@ export default function OrdensServico() {
   const [todas, setTodas] = useState([]);   // já com a busca; o status é filtrado na tela, para os botões terem a quantidade
   const [busca, setBusca] = useState('');
   const [status, setStatus] = useState(searchParams.get('status') || '');
+  const { key } = useLocation();
+  // Link com ?status= clicado com a tela já aberta (assistente de voz)
+  useEffect(() => { const s = searchParams.get('status'); if (s) { setStatus(s); setBusca(''); } }, [key]);
   const [nfPj, setNfPj] = useState('');
   const clienteId   = searchParams.get('cliente_id') || '';
   const clienteNome = searchParams.get('cliente_nome') || '';

@@ -59,7 +59,7 @@ export function ouvir({ longo = false, onParcial, onComecou } = {}) {
     const R = Reconhecedor();
     if (!R) { resolve({ erro: ERROS['service-not-allowed'] }); return; }
     const r = new R();
-    let textos = [], parcial = '', acabou = false, silencio;
+    let textos = [], parcial = '', acabou = false, silencio, ligou = false, tentou = false;
     const fim = resposta => {
       if (acabou) return;
       acabou = true;
@@ -72,7 +72,7 @@ export function ouvir({ longo = false, onParcial, onComecou } = {}) {
     const entregar = () => { const t = textos.length ? textos : parcial ? [parcial] : []; fim(t.length ? { textos: t } : { vazio: true }); };
     parar = interromper;
     r.lang = 'pt-BR'; r.continuous = longo; r.interimResults = true; r.maxAlternatives = longo ? 1 : 5;
-    r.onstart = () => onComecou?.();
+    r.onstart = () => { ligou = true; onComecou?.(); };
     r.onresult = e => {
       if (acabou) return;
       const todos = [...e.results];
@@ -87,7 +87,11 @@ export function ouvir({ longo = false, onParcial, onComecou } = {}) {
       }
     };
     r.onerror = e => { if (e.error === 'no-speech') entregar(); else if (e.error !== 'aborted') fim({ erro: ERROS[e.error] || 'Não consegui ouvir. Tente de novo ou digite a resposta.' }); };
-    r.onend = entregar;
+    // Às vezes o Chrome desiste antes de ligar o microfone (visto em 02/01/2027): tenta mais uma vez
+    r.onend = () => {
+      if (!ligou && !tentou && !acabou) { tentou = true; setTimeout(() => { if (!acabou) try { r.start(); } catch { entregar(); } }, 250); return; }
+      entregar();
+    };
     try { r.start(); } catch { fim({ erro: 'Não consegui ligar o microfone. Tente de novo.' }); }
   });
 }
