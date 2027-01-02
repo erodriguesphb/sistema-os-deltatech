@@ -87,7 +87,7 @@ export default function AssistenteVoz() {
     setResposta(r); setErro('');
     if (r.abrir && r.para) navigate(r.para);
     if (!solto) lembrar(memoria.current, r, ficha);   // solto = "não entendi": não apaga o assunto de antes
-    if (r.abrir && r.para?.startsWith('/ordens/nova')) { fechar(); return; }   // dali em diante, quem fala é a Nova OS por voz
+    if (r.abrir && (r.para?.startsWith('/ordens/nova') || r.para?.includes('?atualizar='))) { fechar(); return; }   // dali em diante, quem fala é a janela da tela
     if (!porVoz && !ler) { setFase('parado'); return; }   // "releia" fala mesmo quando o pedido foi digitado
     setFase('falando');
     const fala = ler ? leitura(r, ler) : r.fala ?? r.texto;

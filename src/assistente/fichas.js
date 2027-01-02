@@ -116,10 +116,18 @@ const TEMPOS = [
 
 // Aviso de retirada ("Já avisei") e aprovação do orçamento. O envio do orçamento não fica gravado: diz isso, não adivinha.
 const haDias = n => (n === 0 ? 'hoje' : `há ${n} ${n === 1 ? 'dia' : 'dias'} de loja aberta`);
+// Campo dito junto com "atualizar a OS": a janela já começa por ele
+const CAMPO_ATUALIZAR = [['diagnostico', /\b(diagnosticos?|laudo|levantamento)\b/], ['solucao', /\bsolucao\b/], ['problema_descrito', /\b(problema|defeito)\b/], ['equip_obs', /\bobservac(ao|oes)\b/], ['status', /\b(status|situacao)\b/], ['item', /\b(pecas?|servicos?|itens)\b/], ['acessorios', /\bacessorios?\b/], ['equip_marca', /\bmarca\b/], ['equip_modelo', /\bmodelo\b/]];
+// O orçamento foi enviado? Sem a marca "Já enviei", diz que não há registro (pode ter sido enviado e não marcado)
+function envioDe(o) {
+  const e = o.orcamento_enviado;
+  return e ? `enviado em ${fmt.data(e.enviado_em)}${e.enviado_por ? `, por ${e.enviado_por}` : ''}${Math.abs((Number(o.valor_total) || 0) - (Number(e.valor) || 0)) > 0.005 ? '. O total mudou depois do envio' : ''}` : 'sem envio marcado';
+}
+const aprovouTexto = o => (o.aprovacao ? `aprovado por ${o.aprovacao.nome}, em ${fmt.data(o.aprovacao.dia)}` : 'sem aprovação registrada');
 function avisoDe(o) {
   const a = o.pronta;
   if (a) return a.avisado_em ? `Sim, que está pronto: em ${fmt.data(a.avisado_em)}${a.avisado_por ? `, por ${a.avisado_por}` : ''}${a.situacao === 'lembrar' ? '. Ainda não retirou: vale lembrar' : ''}` : `Ainda não${a.dias_pronto == null ? '' : `. Está pronto ${haDias(a.dias_pronto).replace('hoje', 'desde hoje')}`}`;
-  if (['orcamento', 'aguardando_cliente'].includes(o.status)) return o.aprovacao ? 'Sim, do orçamento: o cliente já respondeu' : 'Não sei dizer: o sistema não registra o envio do orçamento';
+  if (['orcamento', 'aguardando_cliente'].includes(o.status)) return o.orcamento_enviado ? `Sim, do orçamento: ${envioDe(o)}` : o.aprovacao ? 'Sim, do orçamento: o cliente já respondeu' : 'Não há envio marcado. Depois de mandar o orçamento, clique em "Enviei o orçamento" na OS';
   if (['entregue', 'aguardando_pagamento'].includes(o.status)) return 'O aparelho já saiu da loja';
   if (['sem_reparo', 'cancelado'].includes(o.status)) return `A OS está como ${STATUS_LABELS[o.status]}; não há aviso registrado`;
   return `O aparelho ainda não está pronto (${STATUS_LABELS[o.status]}). O aviso só é registrado quando a OS fica como Finalizado`;
@@ -181,9 +189,29 @@ export const FICHAS = [
     },
   },
   {
+    id: 'atualizar-os', permissao: ['ordens', 'editar'], exemplos: ['Atualizar a OS 2', 'Preencher o diagnóstico da OS 2'],
+    quando: t => {
+      if (!/\b(atualiz|preench|complet|edit|alter|mud|troc|coloc|adicion|acrescent|lanc|inclu|anot|registr)\w*\b/.test(t) || !/\bos\b/.test(t) || /\b(quem|quando|quant\w+|ultima)\b/.test(t)) return null;
+      const num = numeroDaOS(t), campo = CAMPO_ATUALIZAR.find(([, re]) => re.test(t))?.[0];
+      const resto = (num ? t.replace(/\bos (?:numero |n )?(?:20\d\d )?\d+\b/, ' ') : t).replace(/\b(atualiz|preench|complet|edit|alter|mud|troc|coloc|adicion|acrescent|lanc|inclu|anot|registr)\w*\b/g, ' ').replace(campo ? CAMPO_ATUALIZAR.find(([c]) => c === campo)[1] : /$^/, ' ')
+        .replace(/\b(quero|queria|vamos|vou|pode|preciso|gostaria|de|da|do|na|no|em|a|o|as|os|um|uma|essa|esta|dessa|desta|nessa|nesta|minha|dados|campos?|informac(ao|oes)|tecnic[oa]|aplicada|relatado|por voz|com|numero|aqui)\b/g, ' ').trim();
+      if (resto || (!campo && !/\b(atualiz|preench|complet|edit|alter)/.test(t))) return null;
+      return { ...num, id: num ? null : osNaTela(), campo: campo || null };
+    },
+    async responder({ api, args }) {
+      if (!args.n && !args.id) return { texto: 'Atualizar qual OS? Diga o número.' };
+      const achadas = (await api.get('/ordens')).data.filter(o => { const [, ano, seq] = String(o.numero).split('-'); return args.id ? o.id === args.id : Number(seq) === args.n && (!args.ano || Number(ano) === args.ano); });
+      if (!achadas.length) return { texto: args.n ? `Não achei a OS ${args.n}.` : 'Não achei esta OS.' };
+      if (achadas.length > 1) return { texto: `Existe a OS ${args.n} em mais de um ano. Qual delas?`, escolher: true, itens: achadas.map(o => ({ ...itemOS(o), para: undefined, pedir: { ficha: 'atualizar-os', args: { id: o.id, campo: args.campo } } })) };
+      const o = achadas[0];
+      if (['entregue', 'aguardando_pagamento', 'sem_reparo', 'cancelado'].includes(o.status)) return { texto: `A ${o.numero} está fechada (${STATUS_LABELS[o.status]}). Só o Administrador pode reabrir, na tela da OS.`, fala: 'Esta OS está fechada. Só o Administrador pode reabrir.', para: `/ordens/${o.id}`, rotulo: 'Abrir a OS' };
+      return { texto: `Atualizando a ${o.numero}.`, fala: '', para: `/ordens/${o.id}?atualizar=${args.campo || 1}`, abrir: true };
+    },
+  },
+  {
     id: 'alterar', permissao: null, exemplos: [],
     quando: t => /^(muda|mudar|mude|altera|alterar|altere|troca|trocar|apaga|apagar|apague|exclui|excluir|exclua|deleta|deletar|cancela|cancelar|cancele|marca|marcar|marque|avisa|avisar|avise|vende|vender|paga|pagar|recebe|receber|entrega|entregar|finaliza|finalizar|coloca|colocar|adiciona|adicionar|manda|mandar|envia|enviar)\b .+/.test(t) || null,
-    responder: () => ({ texto: 'Por enquanto eu só consulto, abro telas e começo uma OS nova. Alterar, só na tela.' }),
+    responder: () => ({ texto: 'Isso eu ainda não faço pela voz, só na tela. Para preencher uma OS, diga: atualizar a OS, e o número.' }),
   },
   {
     id: 'quem', permissao: null, exemplos: ['Quem está usando o sistema?'],
@@ -390,12 +418,12 @@ export const FICHAS = [
       const [prontas, ...l] = await Promise.all([api.get('/ordens/prontas'), ...args.ids.map(id => api.get(`/ordens/${id}`))]);
       const os = l.map(r => ({ ...r.data, pronta: prontas.data.find(x => x.id === r.data.id) }));
       const aprovadas = os.filter(o => o.aprovacao).length, propostas = os.filter(o => ['orcamento', 'aguardando_cliente'].includes(o.status));
-      const aprovou = o => (o.aprovacao ? `aprovado por ${o.aprovacao.nome}, em ${fmt.data(o.aprovacao.dia)}` : 'sem aprovação registrada');
-      const itens = os.map(o => itemOS(o, args.topico === 'aprovacao' || propostas.includes(o) ? aprovou(o) : avisoDe(o)));
-      if (args.topico === 'aprovacao' || propostas.length === os.length) return { texto: `${aprovadas} de ${os.length} com aprovação registrada.`, nota: args.topico === 'aviso' ? 'O sistema não registra quando o orçamento é enviado, só quando o cliente aprova.' : '',
-        fala: `${args.topico === 'aviso' ? 'O envio do orçamento não fica registrado. ' : ''}${aprovadas} de ${os.length} com aprovação registrada.`, itens };
+      if (args.topico === 'aprovacao') return { texto: `${aprovadas} de ${os.length} com aprovação registrada.`, itens: os.map(o => itemOS(o, aprovouTexto(o))) };
+      const itens = os.map(o => itemOS(o, propostas.includes(o) ? `${envioDe(o)} · ${aprovouTexto(o)}` : avisoDe(o)));
+      const enviados = propostas.filter(o => o.orcamento_enviado).length, doOrcamento = `${enviados} de ${propostas.length} com o envio do orçamento marcado`;
+      if (propostas.length === os.length) return { texto: `${doOrcamento}, ${aprovadas} com aprovação.`, itens };
       const faltam = os.filter(o => o.pronta && !o.pronta.avisado_em).length, sim = os.filter(o => o.pronta?.avisado_em).length;
-      return { texto: `${sim} com o cliente avisado${faltam ? `, ${faltam} para avisar` : ''}.`, nota: propostas.length ? 'O sistema não registra quando o orçamento é enviado, só quando o cliente aprova.' : '', itens };
+      return { texto: `${sim} com o cliente avisado${faltam ? `, ${faltam} para avisar` : ''}.`, nota: propostas.length ? `Dos orçamentos, ${doOrcamento}.` : '', itens };
     },
   },
   {
@@ -653,6 +681,20 @@ export const FICHAS = [
     async responder({ api }) {
       const l = (await api.get('/ordens/abertas')).data.filter(o => o.data_previsao && o.data_previsao.slice(0, 10) < hojeISO() && !['finalizado', 'aguardando_pagamento'].includes(o.status));
       return { texto: l.length ? `${l.length} OS com a previsão de entrega vencida.` : 'Nenhuma OS com a previsão de entrega vencida.', itens: l.map(o => itemOS(o, `previsão ${fmt.data(o.data_previsao)} · ${STATUS_LABELS[o.status]}`)) };
+    },
+  },
+  {
+    id: 'orcamentos-envio', permissao: ['ordens', 'visualizar'], exemplos: ['Quais orçamentos faltam enviar?'],
+    quando: t => {
+      if (!/\borcamentos\b|\b(algum|qual|quantos|falta|quem|cliente) .*\borcamento\b/.test(t) || !/\b(envi|mand)\w+/.test(t) || /\d/.test(t) || /\bd[oa] (?!cliente)\w+$/.test(t)) return null;
+      return { falta: /\b(falta|faltam|faltando|nao|sem|enviar|mandar|pendentes?|preciso|ainda)\b/.test(t) };
+    },
+    async responder({ api, args }) {
+      const l = (await Promise.all(['orcamento', 'aguardando_cliente'].map(s => api.get(`/ordens?status=${s}`)))).flatMap(x => x.data);
+      const os = (await Promise.all(l.map(o => api.get(`/ordens/${o.id}`)))).map(x => x.data).filter(o => o.valor_total > 0);
+      const quais = os.filter(o => (args.falta ? !o.orcamento_enviado && !o.aprovacao : o.orcamento_enviado));
+      return { texto: `${quais.length ? n(quais.length, 'orçamento', 'orçamentos') : 'Nenhum orçamento'} ${args.falta ? 'com valor e sem envio marcado' : `com envio marcado${os.length > quais.length ? `, de ${os.length} com valor` : ''}`}.`,
+        itens: quais.map(o => itemOS(o, args.falta ? `entrou em ${fmt.data(o.data_entrada)}` : `${envioDe(o)} · ${aprovouTexto(o)}`)), para: '/ordens?status=orcamento', rotulo: 'Ver na tela' };
     },
   },
   {

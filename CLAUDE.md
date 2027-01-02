@@ -186,6 +186,7 @@ Ficou de fora, por ser de arquitetura: as permissões valem só dentro do navega
 - Em **Orçamento**, peças, serviços, mão de obra e desconto são editáveis e ficam gravados: são a proposta para o cliente. Antes tudo ficava travado e zerado ("GRÁTIS").
 - Orçamento não entra no caixa: os relatórios só somam OS Entregue (e a análise de Sem reparo).
 - **Enviar orçamento pelo WhatsApp** (8.4): botão junto do total em Orçamento e Aguardando cliente; abre a mensagem com itens, total, prazo e validade, e salva a OS.
+- **"Enviei o orçamento"** (17.0, no alto da OS ou junto do total; `OrcamentoEnviado.jsx`, tabela `os_orcamento_enviado`, rota `PUT`/`DELETE /ordens/:id/orcamento-enviado`): grava valor, dia e quem enviou, uma linha por OS. Abrir o WhatsApp não marca sozinho, só destaca o botão. Se o total muda depois, avisa para enviar de novo.
 - A impressão A4 sai com "TOTAL DO ORÇAMENTO" e o valor. O cupom de desconto só pode ser aplicado depois da aprovação.
 - A peça colocada no orçamento sai do estoque (como em qualquer OS não cancelada) e volta se a OS for cancelada.
 
@@ -362,7 +363,7 @@ Relatórios → botão **"MEI e contador"** (`MeiContador.jsx`, rota `src/servid
   - `seguir` só aceita a frase se não sobrar palavra desconhecida: "qual o defeito do notebook do João" é pedido novo, não da OS de antes.
   - Ao ler em voz alta (`leitura`), dinheiro, telefone, e-mail e endereço ficam só na tela. A senha do aparelho ele não mostra nem fala.
 - **Tempos da OS** (16.8, tópico `tempo`): "quanto tempo a OS está aberta?", "há quantos dias está na loja?", "quanto tempo está nesse status?". Mostra a entrada, os dias corridos na loja e a mesma conta da Linha do tempo (só loja aberta, espera do cliente à parte).
-- **"O cliente já foi avisado?"** (16.9, tópicos `aviso` e `aprovacao`): Finalizado usa o "Já avisei"; Orçamento e Aguardando cliente mostram a aprovação e dizem que o envio do orçamento não fica registrado. Nunca responda "sim" sem registro. Depois de uma lista de OS, responde de cada uma (`os-avisos`).
+- **"O cliente já foi avisado?"** (16.9, tópicos `aviso` e `aprovacao`): Finalizado usa o "Já avisei"; Orçamento e Aguardando cliente mostram a aprovação e o envio marcado em "Enviei o orçamento" (17.0); sem a marca, diz que não há envio marcado, e não que não foi enviado. Nunca responda "sim" sem registro. Depois de uma lista de OS, responde de cada uma (`os-avisos`).
 - **Promessa de pagamento** (16.9, ficha `a-receber`): todas, vencidas, de hoje, de amanhã, desta semana ou sem data (`qualPromessa`). Valor só na tela e só para o Administrador.
 - **Recebido por forma de pagamento** (16.9, ficha `formas`): Pix, dinheiro, crédito, débito ou todas, com os números de Relatórios (sem a Loja). "Quanto dinheiro entrou" é o total; "em dinheiro" é a forma. Forma nova em `PAGAMENTOS`: ponha em `formasFaladas`.
 - **Número da OS falado** (16.8, `arrumarNumeroOS`): "OS 00 65", "zero zero 65", "nº 65" e "meia cinco" viram 65. Dígito falado um a um é juntado, não somado.
@@ -374,6 +375,11 @@ Relatórios → botão **"MEI e contador"** (`MeiContador.jsx`, rota `src/servid
 - **Visual estilo Siri** (16.4, pedido do dono): `OrbeVoz.jsx` (esfera e luz colorida em volta da tela, só CSS). O resultado fica no **meio da tela**; quando ele abre uma tela (`abrir: true`), o painel desce para uma barra embaixo, para não cobrir. A luz também aparece na Nova OS por voz. Quem pede menos movimento no computador vê tudo parado. Não mede o volume da voz: pulsa a cada palavra reconhecida.
 - **Treino ao vivo** (16.3): as frases que o dono falou, do jeito que o Chrome ouviu ("iOS 001" = "a OS 001"), estão no começo de `casos` no script de teste. Não tire. Imprimir: ele só abre a prévia (`/ordens/:id?abrir=cupom`, `etiqueta`, `os` ou `recibo`); quem imprime é a pessoa. A folha e o recibo abrem com um clique no aviso, porque o navegador bloqueia aba aberta pela voz. "Cupom fiscal": avisa que o sistema não emite (SEFAZ) e oferece o térmico ou o recibo.
 - Só ouve depois do clique e para no silêncio. Não fica escutando a loja, porque o áudio vai para o Google ou a Microsoft. Conversas não são guardadas.
+
+- **Atualizar a OS por voz** (17.0, pedido do dono: o técnico faz o levantamento depois da OS criada): "atualizar a OS 65" ou o botão "Atualizar por voz". Janela `VozAtualizarOS.jsx`, no canto, com a OS visível; o entendimento fica em `src/utils/vozAtualizar.js` e as frases em `scripts/testar-assistente.mjs`.
+  - Preenche diagnóstico, solução, observação do aparelho (só a loja vê; o campo `observacoes` da OS não aparece na tela), problema relatado, status, peça ou serviço do cadastro, técnico, marca, modelo, cor e acessórios. **Nada é gravado sem "Salvar a OS"**. Finalizar e fechar abrem a confirmação de sempre.
+  - Texto novo entra embaixo do antigo ("trocar tudo" substitui; "desfazer" volta o último). Texto sem o campo ("placa oxidada"): pergunta onde anotar. Peça sem estoque não é lançada.
+  - Valores, custos, desconto e senha ficam de fora: só digitando.
 
 ### Treino ao vivo do assistente (processo aprovado pelo dono em 02/01/2027)
 

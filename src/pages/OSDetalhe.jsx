@@ -1,6 +1,6 @@
 import { useEffect, useState, useRef } from 'react';
 import { useParams, Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, Printer, Save, Trash2, Plus, X, Camera, ImagePlus, ChevronLeft, ChevronRight, Edit2, Search, CalendarClock, MessageCircle, FileText, Upload } from 'lucide-react';
+import { ArrowLeft, Printer, Save, Trash2, Plus, X, Camera, ImagePlus, ChevronLeft, ChevronRight, Edit2, Search, CalendarClock, MessageCircle, FileText, Upload, Mic } from 'lucide-react';
 import api, { fmt, STATUS_LABELS, STATUS_COLORS, parseSQLiteDate, urlUpload } from '../utils/api';
 import { usePermissoes } from '../context/PermissoesContext';
 import { useAuth } from '../context/AuthContext';
@@ -11,6 +11,9 @@ import OSCupomTermico from '../components/OSCupomTermico';
 import OSEtiqueta from '../components/OSEtiqueta';
 import RetornoGarantia from '../components/RetornoGarantia';
 import AprovacaoOrcamento from '../components/AprovacaoOrcamento';
+import VozAtualizarOS from '../components/VozAtualizarOS';
+import { ehComputador } from '../utils/voz';
+import OrcamentoEnviado from '../components/OrcamentoEnviado';
 import { CONDICOES_PECA } from '../utils/textosLei';
 import CorrigirItem from '../components/CorrigirItem';
 import AnaliseTecnicaOS from '../components/AnaliseTecnica';
@@ -90,6 +93,14 @@ export default function OSDetalhe() {
     setCupomAberto(abrir === 'cupom'); setEtiquetaAberta(abrir === 'etiqueta'); setFolhaPronta(['os', 'recibo'].includes(abrir) ? abrir : null);
     setParams({}, { replace: true });
   }, [params, os?.id, id]);
+  const [voz, setVoz] = useState(null);   // atualizar por voz: '1' ou o campo por onde começar
+  useEffect(() => {
+    const campo = params.get('atualizar');
+    if (!campo || String(os?.id) !== id) return;
+    if (ehComputador() && pode('ordens', 'editar') && !FECHADOS.includes(statusSalvo)) setVoz(campo);
+    setParams({}, { replace: true });
+  }, [params, os?.id, id, statusSalvo]);
+  useEffect(() => setVoz(null), [id]);
   const [lembreteCupom, setLembreteCupom] = useState(null); // situação da cobrança quando o modal está aberto
   const [modalClienteAberto, setModalClienteAberto] = useState(false);
   const [clientes, setClientes] = useState([]);
@@ -374,6 +385,20 @@ export default function OSDetalhe() {
     });
   }
 
+  function itemDaVoz(tipo, c) {
+    const preco = Number(tipo === 'servico' ? c.preco : c.preco_venda) || 0;
+    setItens(its => [...its, { tipo, item_id: c.id, descricao: c.nome, quantidade: 1, valor_unitario: preco, valor_total: centavos(preco), valor_custo: c.preco_custo || 0 }]);
+  }
+  function tirarItemDaVoz(tipo, itemId) {
+    setItens(its => { const i = its.findLastIndex(x => !x.id && x.tipo === tipo && String(x.item_id) === String(itemId)); return i < 0 ? its : its.filter((_, k) => k !== i); });
+  }
+  async function salvarDaVoz() {
+    setSalvando(true);
+    try { await gravar(); window.dispatchEvent(new Event('os-atualizada')); setVoz(null); load(); }
+    catch (err) { alert(err.response?.data?.erro || 'Erro ao salvar.'); }
+    setSalvando(false);
+  }
+
   function removeItem(i) { setItens(its => its.filter((_, idx) => idx !== i)); }
 
   async function salvar() {
@@ -392,6 +417,8 @@ export default function OSDetalhe() {
   // Muda o status pelo fluxo (botões de próximo passo) e continua na OS
   async function mudarStatus(novo, motivo, extra = {}) {
     await gravar({ status: novo, motivo_status: motivo || undefined, ...extra });
+    // Passo "Enviei o orçamento": guarda também quem enviou, quando e o valor
+    if (statusSalvo === 'orcamento' && novo === 'aguardando_cliente' && Number(os.valor_total) > 0) await api.put(`/ordens/${id}/orcamento-enviado`);
     window.dispatchEvent(new Event('os-atualizada'));
     load();
   }
@@ -401,10 +428,13 @@ export default function OSDetalhe() {
   useEffect(() => {
     if (os?.created_at) linkDaOS(os).then(i => setLinkCliente(i?.url || '')).catch(() => {});
   }, [os?.created_at, os?.status, os?.data_saida]);
+  const [abriuWhats, setAbriuWhats] = useState(false);
+  useEffect(() => setAbriuWhats(false), [id]);
   async function enviarOrcamento() {
     if (!(parseFloat(os.valor_total) > 0)) { alert('Preencha as peças, os serviços ou a mão de obra antes de enviar o orçamento.'); return; }
     const tel = normalizarTelefone(os.cliente_telefone);
     window.open(`https://wa.me/${tel}?text=${encodeURIComponent(textoOrcamentoWhatsApp(os, itens, empresa, linkCliente))}`, '_blank', 'noopener,noreferrer');
+    setAbriuWhats(true);
     // Grava o que foi enviado, para a OS ficar igual à mensagem do cliente
     if (!pode('ordens','editar')) return;
     try {
@@ -481,6 +511,9 @@ export default function OSDetalhe() {
           <button onClick={() => setEtiquetaAberta(true)} className="btn-secondary" title="Etiqueta para colar no aparelho">
             🏷️ Etiqueta
           </button>
+          {pode('ordens','editar') && !fechada && ehComputador() && (
+            <button onClick={() => setVoz('1')} className="btn-secondary"><Mic size={15}/> Atualizar por voz</button>
+          )}
           {pode('ordens','editar') && !fechada && (
             <button onClick={salvar} disabled={salvando} className="btn-primary">
               <Save size={15}/> {salvando ? 'Salvando...' : 'Salvar'}
@@ -505,6 +538,12 @@ export default function OSDetalhe() {
       )}
       {avisoJuntou && !mudouFora && (
         <div role="status" className="rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-900">{avisoJuntou}</div>
+      )}
+
+      {voz && !fechada && (
+        <VozAtualizarOS os={os} inicial={voz} tecnicos={tecnicos} usuario={usuario} servicos={servicos} produtos={produtos} temEstoque={p => estoqueParaOS(p) > 0} salvando={salvando}
+          onCampo={(campo, valor) => setOs(o => ({ ...o, [campo]: valor }))} onItem={itemDaVoz} onTirarItem={tirarItemDaVoz}
+          onStatus={s => { setVoz(null); setPedidoStatus(s); }} onSalvar={salvarDaVoz} onFechar={() => setVoz(null)}/>
       )}
 
       <FluxoStatus os={os} statusSalvo={statusSalvo} podeEditar={pode('ordens','editar')} ehAdmin={isAdmin}
@@ -1011,6 +1050,10 @@ export default function OSDetalhe() {
                   className="mt-3 w-full flex items-center justify-center gap-1.5 text-sm font-semibold bg-green-600 hover:bg-green-700 text-white rounded-lg px-3 py-2">
                   <MessageCircle size={15}/> Enviar orçamento pelo WhatsApp
                 </button>
+              )}
+              {ehOrcamento(os) && ehOrcamento({ status: statusSalvo }) && (
+                <OrcamentoEnviado os={os} podeEditar={pode('ordens','editar')} abriuWhats={abriuWhats} emOrcamento={statusSalvo === 'orcamento'} onEnviei={() => mudarStatus('aguardando_cliente')}
+                  gravar={() => gravar({ status: statusSalvo })} onMudou={() => { setAbriuWhats(false); window.dispatchEvent(new Event('os-atualizada')); recarregarMantendo(); }}/>
               )}
             </div>
 

@@ -186,6 +186,12 @@ export function seguir(frase, memoria) {
     const num = numeroDaOS(t) || numeroDaOS(preparar(`os ${t.replace(/^(a|da|e|eh|numero|de|na) /, '')}`));
     if (num && t.split(' ').length < 7) return { ficha: 'imprimir', args: { doc: m.ficha.args.doc, ...num } };
   }
+  // "atualizar qual OS?" → "a 65"; "atualiza ela", "atualizar a OS": a OS de que estamos falando
+  if (m.ficha?.id === 'atualizar-os' && r && !m.ficha.args.n && !m.ficha.args.id) {
+    const num = numeroDaOS(t) || numeroDaOS(preparar(`os ${t.replace(/^(a|da|e|eh|numero|de|na) /, '')}`));
+    if (num && t.split(' ').length < 7) return { ficha: 'atualizar-os', args: { campo: m.ficha.args.campo, ...num } };
+  }
+  if (assunto?.os && !numeroDaOS(t) && /^(?:(?:quero|vamos|pode|vou|preciso) )*(atualiz|preench|complet|edit)\w*(?: (?:a|essa|esta|ela|dela|os|dados|informacoes|da|campos))*$/.test(t)) return { ficha: 'atualizar-os', args: { id: assunto.os, campo: null } };
   const doc = assunto?.os && !/\b(valor|quanto|precos?|total|fiscal)\b/.test(t) && !/\b(cri|cadastr|nov[oa]|ger(a|e|ar)\b|faz|faca|adicion|abr\w* (a aba|a tela|os cupons))/.test(t) && !numeroDaOS(t) && !/\b(venda|desconto|cupons)\b/.test(t) && (/\betiqueta\b/.test(t) ? 'etiqueta' : /\brecibo\b/.test(t) ? 'recibo' : /\b(folha|a4)\b|^impr\w+ (a |essa |esta )?os$/.test(t) ? 'os' : /\b(cupom|comprovante)\b/.test(t) ? 'cupom' : /^impr(im|ess)/.test(t) ? 'escolher' : null);
   if (doc) return { ficha: 'imprimir', args: { doc, id: assunto.os } };
 

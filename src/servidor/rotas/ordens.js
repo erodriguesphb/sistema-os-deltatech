@@ -42,6 +42,7 @@ function gravarCondicao(ordemId, itemId, item) {
   db.prepare('DELETE FROM itens_condicao WHERE item_os_id = ?').run(itemId);
   if (nova) db.prepare('INSERT INTO itens_condicao (ordem_id, item_os_id, condicao) VALUES (?, ?, ?)').run(ordemId, itemId, nova);
 }
+const lerEnvio = id => db.prepare('SELECT s.valor, s.criado_em AS enviado_em, u.nome AS enviado_por FROM os_orcamento_enviado s LEFT JOIN usuarios u ON u.id = s.usuario_id WHERE s.ordem_id = ?').get(id) || null;
 const lerAprovacao = id => db.prepare('SELECT nome, dia, canal, valor, pecas_usadas FROM os_aprovacao WHERE ordem_id = ?').get(id) || null;
 const semCusto = ({ valor_custo, ...i }) => i;   // custos não vão para o técnico
 
@@ -319,7 +320,7 @@ router.get('/:id', (req, res) => {
   const valor_analise = db.prepare('SELECT valor FROM os_analise_cobrada WHERE ordem_id = ?').get(os.id)?.valor || 0;
   // Data do pagamento (OS fechada) e as datas originais de uma OS reaberta, para já virem preenchidas ao fechar de novo
   const pago_em = FECHADOS.includes(os.status) ? diaDoPagamento(os.id) : null;
-  res.json({ ...os, pago_em, fechamento_anterior: FECHADOS.includes(os.status) ? null : lerDatas(os.id), itens, cupom, cupom_codigo: cupom?.codigo || null, cupom_fidelidade, aprovacao: lerAprovacao(os.id), ...garantiaDaOS(os.id), valor_analise, ...lerTaxa(os.id) });
+  res.json({ ...os, pago_em, fechamento_anterior: FECHADOS.includes(os.status) ? null : lerDatas(os.id), itens, cupom, cupom_codigo: cupom?.codigo || null, cupom_fidelidade, aprovacao: lerAprovacao(os.id), orcamento_enviado: lerEnvio(os.id), ...garantiaDaOS(os.id), valor_analise, ...lerTaxa(os.id) });
 });
 
 // GET /api/ordens/:id/historico-status - linha do tempo com quanto tempo ficou em cada status
@@ -609,6 +610,21 @@ router.put('/:id/aviso-retirada', exigirPermissao('ordens', 'visualizar', 'edita
 });
 router.delete('/:id/aviso-retirada', exigirPermissao('ordens', 'visualizar', 'editar'), (req, res) => {
   db.prepare('DELETE FROM os_avisos_retirada WHERE ordem_id = ?').run(req.params.id);
+  res.json({ ok: true });
+});
+
+// PUT /api/ordens/:id/orcamento-enviado — "Já enviei": o cliente recebeu o orçamento, no valor que está gravado. DELETE desfaz.
+router.put('/:id/orcamento-enviado', exigirPermissao('ordens', 'editar'), (req, res) => {
+  const os = db.prepare('SELECT id, status, valor_total FROM ordens_servico WHERE id = ?').get(req.params.id);
+  if (!os) return res.status(404).json({ erro: 'OS não encontrada.' });
+  if (!['orcamento', 'aguardando_cliente'].includes(os.status)) return res.status(400).json({ erro: 'Esta OS não está mais em orçamento.' });
+  if (!(os.valor_total > 0)) return res.status(400).json({ erro: 'O orçamento ainda está sem valor.' });
+  db.prepare('DELETE FROM os_orcamento_enviado WHERE ordem_id = ?').run(os.id);
+  db.prepare('INSERT INTO os_orcamento_enviado (ordem_id, valor, usuario_id) VALUES (?, ?, ?)').run(os.id, os.valor_total, req.usuario.id);
+  res.json(lerEnvio(os.id));
+});
+router.delete('/:id/orcamento-enviado', exigirPermissao('ordens', 'editar'), (req, res) => {
+  db.prepare('DELETE FROM os_orcamento_enviado WHERE ordem_id = ?').run(req.params.id);
   res.json({ ok: true });
 });
 
